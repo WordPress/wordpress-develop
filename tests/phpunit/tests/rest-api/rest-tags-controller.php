@@ -72,9 +72,10 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		}
 	}
 
-	public function set_up() {
-		parent::set_up();
-
+	/**
+	 * Registers metadata fields for tests that exercise term metadata.
+	 */
+	private function register_test_meta() {
 		register_meta(
 			'term',
 			'test_single',
@@ -208,6 +209,58 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		$request->set_param( 'hide_empty', 'nothanks' );
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+	}
+
+	/**
+	 * @ticket 66903
+	 */
+	public function test_get_items_hide_empty_pages_in_the_query() {
+		$post_id = self::factory()->post->create();
+		$tag_ids = self::factory()->tag->create_many( 3 );
+
+		wp_set_object_terms( $post_id, $tag_ids, 'post_tag' );
+
+		$limits = array();
+		add_filter(
+			'terms_clauses',
+			static function ( $clauses ) use ( &$limits ) {
+				$limits[] = $clauses['limits'];
+				return $clauses;
+			}
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/tags' );
+		$request->set_param( 'hide_empty', true );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 3, $headers['X-WP-Total'], 'X-WP-Total should count the used tags.' );
+		$this->assertSame( 2, $headers['X-WP-TotalPages'], 'X-WP-TotalPages should cover the used tags.' );
+		$this->assertCount( 1, $response->get_data(), 'The last page should hold the remaining tag.' );
+		$this->assertContains( 'LIMIT 2,2', $limits, 'The page should be read with a limit in the query.' );
+	}
+
+	/**
+	 * @ticket 66915
+	 */
+	public function test_get_items_pages_tags_tied_in_the_requested_order() {
+		$tag_ids = array();
+		for ( $i = 0; $i < 30; $i++ ) {
+			$tag_ids[] = self::factory()->tag->create( array( 'name' => "Tied {$i}" ) );
+		}
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/tags' );
+		$request->set_param( 'search', 'Tied' );
+		$request->set_param( 'orderby', 'count' );
+		$request->set_param( 'per_page', 15 );
+		$first_page = wp_list_pluck( rest_get_server()->dispatch( $request )->get_data(), 'id' );
+
+		$request->set_param( 'page', 2 );
+		$second_page = wp_list_pluck( rest_get_server()->dispatch( $request )->get_data(), 'id' );
+
+		$this->assertSame( $tag_ids, array_merge( $first_page, $second_page ), 'Every tag should be listed once, with ties ordered by ID.' );
 	}
 
 	public function test_get_items_include_query() {
@@ -531,6 +584,105 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		);
 	}
 
+	/**
+	 * @ticket 66914
+	 */
+	public function test_get_items_custom_tax_post_arg_counts_with_tax_query_args() {
+		register_taxonomy( 'batman', 'post', array( 'show_in_rest' => true ) );
+		$term_ids = self::factory()->term->create_many( 3, array( 'taxonomy' => 'batman' ) );
+		$post_id  = self::factory()->post->create();
+
+		wp_set_object_terms( $post_id, $term_ids, 'batman' );
+
+		register_taxonomy(
+			'batman',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'args'         => array( 'exclude' => array( $term_ids[2] ) ),
+			)
+		);
+		$controller = new WP_REST_Terms_Controller( 'batman' );
+		$controller->register_routes();
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/batman' );
+		$request->set_param( 'post', $post_id );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSameSets( array( $term_ids[0], $term_ids[1] ), array_column( $response->get_data(), 'id' ), 'The excluded term should not be listed.' );
+		$this->assertSame( 2, $headers['X-WP-Total'], 'X-WP-Total should not count the excluded term.' );
+		$this->assertSame( 1, $headers['X-WP-TotalPages'], 'X-WP-TotalPages should not count the excluded term.' );
+	}
+
+	/**
+	 * @ticket 66914
+	 *
+	 * @dataProvider data_get_items_custom_tax_keeps_requested_page_with_tax_query_args
+	 *
+	 * @param bool $filter_by_post Whether the request has the `post` argument.
+	 */
+	public function test_get_items_custom_tax_keeps_requested_page_with_tax_query_args( $filter_by_post ) {
+		register_taxonomy(
+			'batman',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'args'         => array(
+					'number' => 1,
+					'offset' => 5,
+					'fields' => 'ids',
+				),
+			)
+		);
+		$controller = new WP_REST_Terms_Controller( 'batman' );
+		$controller->register_routes();
+		$term_ids = array();
+		foreach ( array( 'Cave', 'Cycle', 'Pod' ) as $name ) {
+			$term_ids[] = self::factory()->term->create(
+				array(
+					'name'     => $name,
+					'taxonomy' => 'batman',
+				)
+			);
+		}
+		$post_id = self::factory()->post->create();
+
+		wp_set_object_terms( $post_id, $term_ids, 'batman' );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/batman' );
+		if ( $filter_by_post ) {
+			$request->set_param( 'post', $post_id );
+		}
+		$request->set_param( 'per_page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+		$headers  = $response->get_headers();
+
+		$this->assertSame( 200, $response->get_status(), 'The first page should be returned.' );
+		$this->assertSame( array( 'Cave', 'Cycle' ), array_column( $response->get_data(), 'name' ), 'The first page should hold the requested number of terms.' );
+		$this->assertSame( 3, $headers['X-WP-Total'], 'X-WP-Total should count every term.' );
+		$this->assertSame( 2, $headers['X-WP-TotalPages'], 'X-WP-TotalPages should cover every term.' );
+
+		$request->set_param( 'page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The second page should be returned.' );
+		$this->assertSame( array( 'Pod' ), array_column( $response->get_data(), 'name' ), 'The second page should hold the remaining term.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: bool }>
+	 */
+	public function data_get_items_custom_tax_keeps_requested_page_with_tax_query_args() {
+		return array(
+			'with the post argument'    => array( true ),
+			'without the post argument' => array( false ),
+		);
+	}
+
 	public function test_get_items_search_args() {
 		$tag1 = self::factory()->tag->create( array( 'name' => 'Apple' ) );
 		$tag2 = self::factory()->tag->create( array( 'name' => 'Banana' ) );
@@ -710,6 +862,55 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 		$this->assertStringNotContainsString( 'rel="next"', $headers['Link'] );
 	}
 
+	/**
+	 * @ticket 58461
+	 * @dataProvider data_filtered_number
+	 *
+	 * @param int  $number         Filtered term query limit.
+	 * @param bool $hide_empty     Whether to hide the unused tags.
+	 * @param int  $expected_count Number of tags in the response body.
+	 * @param int  $expected_total Total number of matching tags.
+	 * @param int  $expected_pages Total number of pages.
+	 */
+	public function test_get_items_with_filtered_number( $number, $hide_empty, $expected_count, $expected_total, $expected_pages ) {
+		$tag_ids = array_slice( self::$tag_ids, 0, 3 );
+		$request = new WP_REST_Request( 'GET', '/wp/v2/tags' );
+		$request->set_param( 'include', $tag_ids );
+		$request->set_param( 'orderby', 'include' );
+		$request->set_param( 'hide_empty', $hide_empty );
+		$request->set_param( 'per_page', 1 );
+
+		add_filter(
+			'rest_post_tag_query',
+			static function ( $args ) use ( $number ) {
+				$args['number'] = $number;
+				return $args;
+			}
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( array_slice( $tag_ids, 0, $expected_count ), wp_list_pluck( $response->get_data(), 'id' ), 'The response should contain the expected tags.' );
+		$headers = $response->get_headers();
+		$this->assertSame( $expected_total, $headers['X-WP-Total'], 'The total should count every matching tag.' );
+		$this->assertSame( $expected_pages, $headers['X-WP-TotalPages'], 'The number of pages should match the filtered limit.' );
+		if ( $expected_pages > 1 ) {
+			$this->assertStringEndsWith( 'page=2>; rel="next"', $headers['Link'], 'The first page should link to the next one.' );
+			$this->assertStringNotContainsString( 'rel="prev"', $headers['Link'], 'The first page should not link to a previous one.' );
+		} else {
+			$this->assertArrayNotHasKey( 'Link', $headers, 'A single page should have no pagination links.' );
+		}
+	}
+
+	public static function data_filtered_number() {
+		return array(
+			'unbounded'           => array( 0, false, 3, 3, 1 ),
+			'unbounded and empty' => array( 0, true, 0, 0, 0 ),
+			'paged'               => array( 2, false, 2, 3, 2 ),
+			'paged and empty'     => array( 2, true, 0, 0, 0 ),
+		);
+	}
+
 	public function test_get_items_invalid_context() {
 		$request = new WP_REST_Request( 'GET', '/wp/v2/tags' );
 		$request->set_param( 'context', 'banana' );
@@ -729,6 +930,8 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	 * @ticket 39122
 	 */
 	public function test_get_item_meta() {
+		$this->register_test_meta();
+
 		$id = self::factory()->tag->create();
 
 		$request  = new WP_REST_Request( 'GET', '/wp/v2/tags/' . $id );
@@ -751,6 +954,8 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	 * @ticket 39122
 	 */
 	public function test_get_item_meta_registered_for_different_taxonomy() {
+		$this->register_test_meta();
+
 		$id = self::factory()->tag->create();
 
 		$request  = new WP_REST_Request( 'GET', '/wp/v2/tags/' . $id );
@@ -869,6 +1074,8 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_create_item_with_meta() {
+		$this->register_test_meta();
+
 		wp_set_current_user( self::$administrator );
 
 		$request = new WP_REST_Request( 'POST', '/wp/v2/tags' );
@@ -884,6 +1091,8 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_create_item_with_meta_wrong_id() {
+		$this->register_test_meta();
+
 		wp_set_current_user( self::$administrator );
 
 		$existing_tag_id = self::factory()->tag->create( array( 'name' => 'My Not So Awesome Term' ) );
@@ -903,6 +1112,8 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	public function test_update_item() {
+		$this->register_test_meta();
+
 		wp_set_current_user( self::$administrator );
 
 		$orig_args = array(
@@ -988,7 +1199,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 
 		add_filter( 'map_meta_cap', array( $this, 'grant_edit_term' ), 10, 2 );
 		$response = rest_get_server()->dispatch( $request );
-		remove_filter( 'user_has_cap', array( $this, 'grant_edit_term' ), 10, 2 );
+		remove_filter( 'user_has_cap', array( $this, 'grant_edit_term' ) );
 
 		$this->assertSame( 200, $response->get_status() );
 		$data = $response->get_data();
@@ -1015,7 +1226,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 
 		add_filter( 'map_meta_cap', array( $this, 'revoke_edit_term' ), 10, 2 );
 		$response = rest_get_server()->dispatch( $request );
-		remove_filter( 'user_has_cap', array( $this, 'revoke_edit_term' ), 10, 2 );
+		remove_filter( 'user_has_cap', array( $this, 'revoke_edit_term' ) );
 
 		$this->assertErrorResponse( 'rest_cannot_update', $response, 403 );
 	}
@@ -1104,7 +1315,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 				),
 				array(
 					'name'        => 'div strong',
-					'description' => 'div <strong>strong</strong> oh noes',
+					'description' => 'div <strong>strong</strong> ',
 				)
 			);
 		} else {
@@ -1116,7 +1327,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 				),
 				array(
 					'name'        => 'div strong',
-					'description' => 'div <strong>strong</strong> oh noes',
+					'description' => 'div <strong>strong</strong> ',
 				)
 			);
 		}
@@ -1149,7 +1360,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 			),
 			array(
 				'name'        => 'div strong',
-				'description' => 'div <strong>strong</strong> oh noes',
+				'description' => 'div <strong>strong</strong> ',
 			)
 		);
 	}
@@ -1213,7 +1424,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 
 		add_filter( 'map_meta_cap', array( $this, 'grant_delete_term' ), 10, 2 );
 		$response = rest_get_server()->dispatch( $request );
-		remove_filter( 'map_meta_cap', array( $this, 'grant_delete_term' ), 10, 2 );
+		remove_filter( 'map_meta_cap', array( $this, 'grant_delete_term' ) );
 
 		$this->assertSame( 200, $response->get_status() );
 		$data = $response->get_data();
@@ -1241,7 +1452,7 @@ class WP_Test_REST_Tags_Controller extends WP_Test_REST_Controller_Testcase {
 
 		add_filter( 'map_meta_cap', array( $this, 'revoke_delete_term' ), 10, 2 );
 		$response = rest_get_server()->dispatch( $request );
-		remove_filter( 'map_meta_cap', array( $this, 'revoke_delete_term' ), 10, 2 );
+		remove_filter( 'map_meta_cap', array( $this, 'revoke_delete_term' ) );
 
 		$this->assertErrorResponse( 'rest_cannot_delete', $response, 403 );
 	}

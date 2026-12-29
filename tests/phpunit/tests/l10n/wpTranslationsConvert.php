@@ -6,6 +6,25 @@
  * @group i18n
  */
 class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
+
+	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
+	public function tear_down() {
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
+
+		parent::tear_down();
+	}
+
 	/**
 	 * @covers ::instance
 	 */
@@ -103,6 +122,7 @@ class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
 		$file = $this->temp_filename();
 
 		$this->assertNotFalse( $file );
+		$this->temp_files[] = $file;
 
 		file_put_contents( $file, $file_contents );
 
@@ -126,7 +146,7 @@ class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
 	/**
 	 * @return array{0: array{0: 'mo'|'php', 1: string|false, 2?: string}}
 	 */
-	public function data_invalid_files(): array {
+	public static function data_invalid_files(): array {
 		return array(
 			array( 'php', '' ),
 			array( 'php', '<?php // This is a php file without a payload' ),
@@ -162,6 +182,7 @@ class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
 	public function test_create_invalid_filetype() {
 		$file = $this->temp_filename();
 		$this->assertNotFalse( $file );
+		$this->temp_files[] = $file;
 		file_put_contents( $file, '' );
 		$this->assertFalse( WP_Translation_File::create( $file, 'invalid' ) );
 	}
@@ -208,7 +229,7 @@ class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
 	/**
 	 * @return array<array{0: string}>
 	 */
-	public function data_simple_example_files(): array {
+	public static function data_simple_example_files(): array {
 		return array(
 			array( 'example-simple.mo' ),
 			array( 'example-simple.php' ),
@@ -485,6 +506,7 @@ class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
 		$destination_file = $this->temp_filename();
 
 		$this->assertNotFalse( $destination_file );
+		$this->temp_files[] = $destination_file;
 
 		$source = WP_Translation_File::create( $source_file );
 
@@ -511,7 +533,7 @@ class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
 		$source_headers      = $source->headers();
 		$destination_headers = $destination_read->headers();
 
-		$this->assertEquals( $source_headers, $destination_headers );
+		$this->assertSame( $source_headers, $destination_headers );
 
 		foreach ( $source->entries() as $original => $translation ) {
 			// Verify the translation is in the destination file
@@ -523,7 +545,7 @@ class WP_Translation_Controller_Convert_Tests extends WP_UnitTestCase {
 	/**
 	 * @return array<array{0:string, 1: 'mo'|'php'}>
 	 */
-	public function data_export_matrix(): array {
+	public static function data_export_matrix(): array {
 		$formats = array( 'mo', 'php' );
 
 		$matrix = array();
