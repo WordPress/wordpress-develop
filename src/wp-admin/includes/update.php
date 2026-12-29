@@ -1393,51 +1393,84 @@ function wp_get_auto_update_message( $type = '' ) {
 }
 
 /**
- * Retrieves plugin or theme information for multiple slugs from the WordPress.org API.
+ * Retrieves plugin or theme information from the WordPress.org API.
  *
- * Runs the corresponding `*_api_args`, `*_api`, and `*_api_result` filters once per slug
- * with `$args->slug` populated, and fetches remaining slugs concurrently via
- * wp_remote_request_multiple().
+ * Shared implementation for plugins_api() and themes_api(). When `$action` is
+ * `'plugin_information'` or `'theme_information'` and `$args->slugs` is provided,
+ * runs the corresponding `*_api_args`, `*_api`, and `*_api_result` filters once per
+ * slug with `$args->slug` populated, and fetches multiple remaining slugs concurrently
+ * via wp_remote_request_multiple().
  *
  * @since 7.3.0
  * @access private
  *
- * @param string $type API type: 'plugin' or 'theme'.
- * @param object $args API arguments containing a `slugs` property.
- * @return stdClass|WP_Error Object keyed by slug with associative-array values, or WP_Error
- *                           on invalid `$slugs` or when every slug fails due to an HTTP error
- *                           or invalid JSON.
+ * @see plugins_api()
+ * @see themes_api()
+ *
+ * @param string       $type   API type: 'plugin' or 'theme'.
+ * @param string       $action API action to perform.
+ * @param array|object $args   Optional. Array or object of arguments to serialize for the API.
+ *                             Default empty array.
+ * @return object|array|WP_Error Response object or array on success, WP_Error on failure.
+ *                               For multi-slug lookups, returns a `stdClass` keyed by slug
+ *                               with associative-array values, or `WP_Error` on invalid `$slugs`
+ *                               or when every slug fails due to an HTTP error or invalid JSON.
  *
  * @phpstan-param 'plugin'|'theme' $type
  */
-function _wp_info_api_multiple( string $type, object $args ) {
+function _wp_info_api( string $type, string $action, $args = array() ) {
 	$is_plugin  = 'plugin' === $type;
-	$action     = $is_plugin ? 'plugin_information' : 'theme_information';
 	$error_code = $is_plugin ? 'plugins_api_failed' : 'themes_api_failed';
-	$raw_slugs  = is_string( $args->slugs ) ? explode( ',', $args->slugs ) : $args->slugs;
 
-	if ( ! is_array( $raw_slugs ) ) {
-		return new WP_Error( $error_code, $is_plugin ? __( 'Invalid plugin slugs.' ) : __( 'Invalid theme slugs.' ) );
+	if ( is_array( $args ) ) {
+		$args = (object) $args;
 	}
 
-	$slugs = array();
-	foreach ( $raw_slugs as $raw_slug ) {
-		if ( ! is_string( $raw_slug ) && ! is_int( $raw_slug ) ) {
+	if ( ( $is_plugin ? 'query_plugins' : 'query_themes' ) === $action ) {
+		$args->per_page ??= 24;
+	}
+
+	$args->locale     ??= get_user_locale();
+	$args->wp_version ??= substr( wp_get_wp_version(), 0, 3 ); // x.y
+
+	$info_action = $is_plugin ? 'plugin_information' : 'theme_information';
+	$is_multiple = $info_action === $action && isset( $args->slugs ) && ( ! empty( $args->slugs ) || empty( $args->slug ) );
+
+	if ( $is_multiple ) {
+		$raw_slugs = is_string( $args->slugs ) ? explode( ',', $args->slugs ) : $args->slugs;
+
+		if ( ! is_array( $raw_slugs ) ) {
 			return new WP_Error( $error_code, $is_plugin ? __( 'Invalid plugin slugs.' ) : __( 'Invalid theme slugs.' ) );
 		}
 
-		$slug = trim( (string) $raw_slug );
-		if ( '' !== $slug ) {
-			$slugs[ $slug ] = $slug;
+		$slugs = array();
+		foreach ( $raw_slugs as $raw_slug ) {
+			if ( ! is_string( $raw_slug ) && ! is_int( $raw_slug ) ) {
+				return new WP_Error( $error_code, $is_plugin ? __( 'Invalid plugin slugs.' ) : __( 'Invalid theme slugs.' ) );
+			}
+
+			$slug = trim( (string) $raw_slug );
+			if ( '' !== $slug ) {
+				$slugs[ $slug ] = $slug;
+			}
 		}
-	}
 
-	if ( empty( $slugs ) ) {
-		return new stdClass();
-	}
+		if ( empty( $slugs ) ) {
+			return new stdClass();
+		}
 
-	$base_args = clone $args;
-	unset( $base_args->slugs );
+		$base_args = clone $args;
+		unset( $base_args->slugs );
+
+		$items = array();
+		foreach ( $slugs as $slug ) {
+			$item_args       = clone $base_args;
+			$item_args->slug = $slug;
+			$items[ $slug ]  = $item_args;
+		}
+	} else {
+		$items = array( $args );
+	}
 
 	$endpoint      = $is_plugin
 		? 'http://api.wordpress.org/plugins/info/1.2/'
@@ -1447,15 +1480,34 @@ function _wp_info_api_multiple( string $type, object $args ) {
 	$raw_errors    = array();
 	$pending_urls  = array();
 
-	foreach ( $slugs as $slug ) {
-		$item_args       = clone $base_args;
-		$item_args->slug = $slug;
-
+	foreach ( $items as $key => $item_args ) {
 		if ( $is_plugin ) {
-			/** This filter is documented in wp-admin/includes/plugin-install.php */
+			/**
+			 * Filters the WordPress.org Plugin Installation API arguments.
+			 *
+			 * Important: An object MUST be returned to this filter.
+			 *
+			 * @since 2.7.0
+			 *
+			 * @param object $args   Plugin API arguments.
+			 * @param string $action The type of information being requested from the Plugin Installation API.
+			 */
 			$item_args = apply_filters( 'plugins_api_args', $item_args, $action );
 
-			/** This filter is documented in wp-admin/includes/plugin-install.php */
+			/**
+			 * Filters the response for the current WordPress.org Plugin Installation API request.
+			 *
+			 * Returning a non-false value will effectively short-circuit the WordPress.org API request.
+			 *
+			 * If `$action` is 'query_plugins' or 'plugin_information', an object MUST be passed.
+			 * If `$action` is 'hot_tags', an array should be passed.
+			 *
+			 * @since 2.7.0
+			 *
+			 * @param false|object|array $result The result object or array. Default false.
+			 * @param string             $action The type of information being requested from the Plugin Installation API.
+			 * @param object             $args   Plugin API arguments.
+			 */
 			$item_res = apply_filters( 'plugins_api', false, $action, $item_args );
 
 			$needs_request = ( false === $item_res );
@@ -1463,19 +1515,43 @@ function _wp_info_api_multiple( string $type, object $args ) {
 				$item_res->external = true;
 			}
 		} else {
-			/** This filter is documented in wp-admin/includes/theme.php */
+			/**
+			 * Filters arguments used to query for installer pages from the WordPress.org Themes API.
+			 *
+			 * Important: An object MUST be returned to this filter.
+			 *
+			 * @since 2.8.0
+			 *
+			 * @param object $args   Arguments used to query for installer pages from the WordPress.org Themes API.
+			 * @param string $action Requested action. Likely values are 'theme_information',
+			 *                       'feature_list', or 'query_themes'.
+			 */
 			$item_args = apply_filters( 'themes_api_args', $item_args, $action );
 
-			/** This filter is documented in wp-admin/includes/theme.php */
+			/**
+			 * Filters whether to override the WordPress.org Themes API.
+			 *
+			 * Returning a non-false value will effectively short-circuit the WordPress.org API request.
+			 *
+			 * If `$action` is 'query_themes', 'theme_information', or 'feature_list', an object MUST
+			 * be passed. If `$action` is 'hot_tags', an array should be passed.
+			 *
+			 * @since 2.8.0
+			 *
+			 * @param false|object|array $override Whether to override the WordPress.org Themes API. Default false.
+			 * @param string             $action   Requested action. Likely values are 'theme_information',
+			 *                                     'feature_list', or 'query_themes'.
+			 * @param object             $args     Arguments used to query for installer pages from the Themes API.
+			 */
 			$item_res = apply_filters( 'themes_api', false, $action, $item_args );
 
 			$needs_request = ! $item_res;
 		}
 
-		$item_args_map[ $slug ] = $item_args;
+		$item_args_map[ $key ] = $item_args;
 
 		if ( $needs_request ) {
-			$pending_urls[ $slug ] = add_query_arg(
+			$pending_urls[ $key ] = add_query_arg(
 				array(
 					'action'  => $action,
 					'request' => $item_args,
@@ -1483,7 +1559,7 @@ function _wp_info_api_multiple( string $type, object $args ) {
 				$endpoint
 			);
 		} else {
-			$item_results[ $slug ] = $item_res;
+			$item_results[ $key ] = $item_res;
 		}
 	}
 
@@ -1501,28 +1577,35 @@ function _wp_info_api_multiple( string $type, object $args ) {
 			__( 'https://wordpress.org/support/forums/' )
 		);
 
-		$requests = array();
-		foreach ( $pending_urls as $slug => $http_url ) {
-			$requests[ $slug ] = array(
-				'url'  => $ssl ? set_url_scheme( $http_url, 'https' ) : $http_url,
-				'args' => $http_args,
-			);
-		}
+		$send_requests = static function ( array $urls, bool $use_ssl ) use ( $http_args ): array {
+			if ( 1 === count( $urls ) ) {
+				$key = array_key_first( $urls );
+				$url = $use_ssl ? set_url_scheme( $urls[ $key ], 'https' ) : $urls[ $key ];
+				return array( $key => wp_remote_get( $url, $http_args ) );
+			}
 
-		$responses = wp_remote_request_multiple( $requests );
+			$requests = array();
+			foreach ( $urls as $key => $http_url ) {
+				$requests[ $key ] = array(
+					'url'  => $use_ssl ? set_url_scheme( $http_url, 'https' ) : $http_url,
+					'args' => $http_args,
+				);
+			}
+
+			return wp_remote_request_multiple( $requests );
+		};
+
+		$responses = $send_requests( $pending_urls, $ssl );
 
 		if ( $ssl ) {
-			$retries = array();
-			foreach ( $responses as $slug => $response ) {
+			$retry_urls = array();
+			foreach ( $responses as $key => $response ) {
 				if ( is_wp_error( $response ) ) {
-					$retries[ $slug ] = array(
-						'url'  => $pending_urls[ $slug ],
-						'args' => $http_args,
-					);
+					$retry_urls[ $key ] = $pending_urls[ $key ];
 				}
 			}
 
-			if ( ! empty( $retries ) ) {
+			if ( ! empty( $retry_urls ) ) {
 				$suppress_warning = $is_plugin ? wp_is_json_request() : wp_doing_ajax();
 				if ( ! $suppress_warning ) {
 					wp_trigger_error(
@@ -1532,14 +1615,14 @@ function _wp_info_api_multiple( string $type, object $args ) {
 					);
 				}
 
-				$responses = array_replace( $responses, wp_remote_request_multiple( $retries ) );
+				$responses = array_replace( $responses, $send_requests( $retry_urls, false ) );
 			}
 		}
 
-		foreach ( $responses as $slug => $response ) {
+		foreach ( $responses as $key => $response ) {
 			if ( is_wp_error( $response ) ) {
-				$request_failures[ $slug ] = true;
-				$item_results[ $slug ]     = new WP_Error( $error_code, $error_message, $response->get_error_message() );
+				$request_failures[ $key ] = true;
+				$item_results[ $key ]     = new WP_Error( $error_code, $error_message, $response->get_error_message() );
 				continue;
 			}
 
@@ -1547,15 +1630,35 @@ function _wp_info_api_multiple( string $type, object $args ) {
 			$decoded = json_decode( $body, true );
 
 			if ( null === $decoded ) {
-				$request_failures[ $slug ] = true;
-				$item_results[ $slug ]     = new WP_Error( $error_code, $error_message, $body );
-			} elseif ( is_array( $decoded ) && isset( $decoded['error'] ) && is_string( $decoded['error'] ) ) {
-				$raw_errors[ $slug ]   = $decoded;
-				$item_results[ $slug ] = new WP_Error( $error_code, $decoded['error'] );
-			} else {
-				// Object casting is required in order to match the info/1.0 format.
-				$item_results[ $slug ] = is_array( $decoded ) ? (object) $decoded : $decoded;
+				$request_failures[ $key ] = true;
+				$item_results[ $key ]     = new WP_Error( $error_code, $error_message, $body );
+				continue;
 			}
+
+			if ( is_array( $decoded ) && isset( $decoded['error'] ) && is_string( $decoded['error'] ) ) {
+				$raw_errors[ $key ]   = $decoded;
+				$item_results[ $key ] = new WP_Error( $error_code, $decoded['error'] );
+				continue;
+			}
+
+			// Object casting is required in order to match the info/1.0 format.
+			$item_res = is_array( $decoded ) ? (object) $decoded : $decoded;
+
+			if ( ! $is_plugin ) {
+				// Back-compat for info/1.2 API, upgrade the theme objects in query_themes to objects.
+				if ( 'query_themes' === $action ) {
+					foreach ( $item_res->themes as $i => $theme ) {
+						$item_res->themes[ $i ] = (object) $theme;
+					}
+				}
+
+				// Back-compat for info/1.2 API, downgrade the feature_list result back to an array.
+				if ( 'feature_list' === $action ) {
+					$item_res = (array) $item_res;
+				}
+			}
+
+			$item_results[ $key ] = $item_res;
 		}
 	}
 
@@ -1563,36 +1666,57 @@ function _wp_info_api_multiple( string $type, object $args ) {
 	$first_failed_error = null;
 	$failed_count       = 0;
 
-	foreach ( $slugs as $slug ) {
-		$item_res = $item_results[ $slug ];
+	foreach ( $item_args_map as $key => $item_args ) {
+		$item_res = $item_results[ $key ];
 
 		if ( $is_plugin ) {
-			/** This filter is documented in wp-admin/includes/plugin-install.php */
-			$filtered = apply_filters( 'plugins_api_result', $item_res, $action, $item_args_map[ $slug ] );
+			/**
+			 * Filters the Plugin Installation API response results.
+			 *
+			 * @since 2.7.0
+			 *
+			 * @param object|array|WP_Error $res    Response object or array, or WP_Error on failure.
+			 * @param string                $action The type of information being requested from the Plugin Installation API.
+			 * @param object                $args   Plugin API arguments.
+			 */
+			$filtered = apply_filters( 'plugins_api_result', $item_res, $action, $item_args );
 		} else {
-			/** This filter is documented in wp-admin/includes/theme.php */
-			$filtered = apply_filters( 'themes_api_result', $item_res, $action, $item_args_map[ $slug ] );
+			/**
+			 * Filters the returned WordPress.org Themes API response.
+			 *
+			 * @since 2.8.0
+			 *
+			 * @param array|stdClass|WP_Error $res    WordPress.org Themes API response.
+			 * @param string                  $action Requested action. Likely values are 'theme_information',
+			 *                                        'feature_list', or 'query_themes'.
+			 * @param stdClass                $args   Arguments used to query for installer pages from the WordPress.org Themes API.
+			 */
+			$filtered = apply_filters( 'themes_api_result', $item_res, $action, $item_args );
+		}
+
+		if ( ! $is_multiple ) {
+			return $filtered;
 		}
 
 		if ( is_wp_error( $filtered ) ) {
-			if ( isset( $request_failures[ $slug ] ) ) {
+			if ( isset( $request_failures[ $key ] ) ) {
 				++$failed_count;
 				$first_failed_error ??= $filtered;
 			}
 
 			// Preserve extra fields from the API error payload (e.g. closed plugin metadata) when unchanged.
-			$results->{$slug} = ( isset( $raw_errors[ $slug ] ) && $filtered === $item_res )
-				? $raw_errors[ $slug ]
+			$results->{$key} = ( isset( $raw_errors[ $key ] ) && $filtered === $item_res )
+				? $raw_errors[ $key ]
 				: array(
 					'error'      => $filtered->get_error_message(),
 					'error_code' => $filtered->get_error_code(),
 				);
 		} else {
-			$results->{$slug} = (array) $filtered;
+			$results->{$key} = (array) $filtered;
 		}
 	}
 
-	if ( null !== $first_failed_error && count( $slugs ) === $failed_count ) {
+	if ( null !== $first_failed_error && count( $item_args_map ) === $failed_count ) {
 		return $first_failed_error;
 	}
 

@@ -9,7 +9,7 @@ require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
  * @group plugins
  *
  * @covers ::plugins_api
- * @covers ::_wp_info_api_multiple
+ * @covers ::_wp_info_api
  */
 class Admin_PluginsApi_Test extends WP_UnitTestCase {
 
@@ -469,5 +469,41 @@ class Admin_PluginsApi_Test extends WP_UnitTestCase {
 		$this->assertInstanceOf( stdClass::class, $mixed );
 		$this->assertSame( 'blocked', $mixed->blocked['error_code'] );
 		$this->assertSame( 'plugins_api_failed', $mixed->alpha['error_code'] );
+	}
+
+	/**
+	 * @ticket 67118
+	 */
+	public function test_single_request_uses_wp_remote_get_and_defaults() {
+		$used_get   = false;
+		$seen_query = array();
+
+		$this->mock_http(
+			static function () use ( &$used_get ) {
+				$trace    = wp_debug_backtrace_summary( null, 0, false );
+				$used_get = in_array( 'wp_remote_get', $trace, true )
+					&& ! in_array( 'wp_remote_request_multiple', $trace, true );
+				return array(
+					'info'    => array( 'page' => 1 ),
+					'plugins' => array( array( 'slug' => 'akismet' ) ),
+				);
+			},
+			$seen_query
+		);
+
+		$result = plugins_api( 'query_plugins' );
+
+		$this->assertTrue( $used_get );
+		$this->assertStringContainsString( 'per_page%5D=24', $seen_query[0]['url'] );
+		$this->assertInstanceOf( stdClass::class, $result );
+		$this->assertSame( array( array( 'slug' => 'akismet' ) ), $result->plugins );
+
+		add_filter(
+			'plugins_api',
+			static fn() => (object) array( 'name' => 'External' )
+		);
+
+		$short_circuited = plugins_api( 'plugin_information', array( 'slug' => 'external' ) );
+		$this->assertTrue( $short_circuited->external );
 	}
 }

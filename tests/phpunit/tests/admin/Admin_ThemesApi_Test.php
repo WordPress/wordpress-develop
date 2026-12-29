@@ -5,14 +5,14 @@ require_once ABSPATH . 'wp-admin/includes/theme.php';
 /**
  * Tests for themes_api().
  *
- * Shared multi-slug behavior in _wp_info_api_multiple() is covered in
+ * Shared behavior in _wp_info_api() is covered in
  * Admin_PluginsApi_Test; these tests cover themes_api()-specific behavior.
  *
  * @group admin
  * @group themes
  *
  * @covers ::themes_api
- * @covers ::_wp_info_api_multiple
+ * @covers ::_wp_info_api
  */
 class Admin_ThemesApi_Test extends WP_UnitTestCase {
 
@@ -181,5 +181,39 @@ class Admin_ThemesApi_Test extends WP_UnitTestCase {
 		add_filter( 'wp_doing_ajax', '__return_true' );
 		themes_api( 'theme_information', array( 'slugs' => array( 'alpha' ) ) );
 		$this->assertSame( array(), $warnings );
+	}
+
+	/**
+	 * @ticket 67118
+	 */
+	public function test_query_themes_and_feature_list_back_compat() {
+		$urls = array();
+
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $parsed_args, $url ) use ( &$urls ) {
+				$urls[] = $url;
+				if ( str_contains( $url, 'action=feature_list' ) ) {
+					return self::json_response( array( 'Colors' => array( 'Blue' ) ) );
+				}
+				return self::json_response(
+					array(
+						'info'   => array( 'page' => 1 ),
+						'themes' => array( array( 'slug' => 'twentytwentyfive' ) ),
+					)
+				);
+			},
+			10,
+			3
+		);
+
+		$query = themes_api( 'query_themes' );
+		$this->assertStringContainsString( 'per_page%5D=24', $urls[0] );
+		$this->assertInstanceOf( stdClass::class, $query );
+		$this->assertIsObject( $query->themes[0] );
+		$this->assertSame( 'twentytwentyfive', $query->themes[0]->slug );
+
+		$features = themes_api( 'feature_list' );
+		$this->assertSame( array( 'Colors' => array( 'Blue' ) ), $features );
 	}
 }
