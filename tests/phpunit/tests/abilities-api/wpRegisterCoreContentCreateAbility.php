@@ -204,8 +204,12 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$this->assertSameSets( array( 'publish', 'future', 'draft', 'pending', 'private' ), $properties['status']['enum'], 'The status should list the statuses that are not internal.' );
 		$this->assertSame( 'string', $properties['slug']['type'], 'The slug should be a string.' );
 		$this->assertArrayNotHasKey( 'minLength', $properties['slug'], 'The slug should take an empty string, since the update ability shares the data schema and takes the empty slug of a draft back.' );
-		$this->assertSame( 'integer', $properties['author']['type'], 'The author should be an integer.' );
-		$this->assertSame( 1, $properties['author']['minimum'], 'The author should be at least 1.' );
+		$this->assertSame( 'object', $properties['author']['type'], 'The author should be an object.' );
+		$this->assertFalse( $properties['author']['additionalProperties'], 'The author should reject unknown keys.' );
+		$this->assertSame( array( 'id' ), $properties['author']['required'], 'The author should require its ID.' );
+		$this->assertSame( array( 'id' ), array_keys( $properties['author']['properties'] ), 'The author should take only its ID.' );
+		$this->assertSame( 'integer', $properties['author']['properties']['id']['type'], 'The author ID should be an integer.' );
+		$this->assertSame( 1, $properties['author']['properties']['id']['minimum'], 'The author ID should be at least 1.' );
 		$this->assertSame( 'integer', $properties['parent']['type'], 'The parent should be an integer.' );
 		$this->assertSame( 0, $properties['parent']['minimum'], 'The parent should be at least 0.' );
 
@@ -287,10 +291,19 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			'date that cannot be parsed'     => array( 'date', array( 'site' => 'not a date' ) ),
 			'GMT date that cannot be parsed' => array( 'date', array( 'gmt' => 'not a date' ) ),
 			'date that is not a date-time'   => array( 'date', array( 'site' => '2010-60-01T02:00:00Z' ) ),
-			'author that is text'            => array( 'author', 'abc' ),
-			'author with digits and letters' => array( 'author', '1abc' ),
-			'author 0'                       => array( 'author', 0 ),
-			'author that is a fraction'      => array( 'author', 1.5 ),
+			'author that is a user ID'       => array( 'author', 1 ),
+			'author without an ID'           => array( 'author', array() ),
+			'author with another key'        => array(
+				'author',
+				array(
+					'id'   => 1,
+					'slug' => 'admin',
+				),
+			),
+			'author ID that is text'         => array( 'author', array( 'id' => 'abc' ) ),
+			'author ID with letters'         => array( 'author', array( 'id' => '1abc' ) ),
+			'author ID 0'                    => array( 'author', array( 'id' => 0 ) ),
+			'author ID that is a fraction'   => array( 'author', array( 'id' => 1.5 ) ),
 			'parent that is negative'        => array( 'parent', -1 ),
 			'parent that is text'            => array( 'parent', 'abc' ),
 		) as $label => list( $attribute, $value ) ) {
@@ -464,24 +477,44 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 	}
 
 	/**
-	 * Each role may create posts in the statuses it may set, as their own author.
+	 * Returns the statuses each role may create posts in: the role, the requested status or null
+	 * to send none, and the stored status.
 	 *
-	 * `future`, `publish`, `private`, and custom statuses that make a post visible need
-	 * `publish_posts`. A scheduled post is sent with a date in the future, and a draft or a
-	 * pending post sent without a date has a floating date.
-	 *
-	 * @ticket 66706
-	 * @dataProvider data_create_by_role_and_status
-	 *
-	 * @param string      $role     The role to create as.
-	 * @param string|null $status   The requested status, or null to send none.
-	 * @param string|null $expected The stored status, or null when the call is refused.
+	 * @return array<string, array{0: string, 1: string|null, 2: string}> The cases.
 	 */
-	public function test_create_by_role_and_status( string $role, ?string $status, ?string $expected ): void {
-		$this->register_custom_statuses();
+	public static function data_statuses_a_role_may_set(): array {
+		return array_filter(
+			self::data_create_by_role_and_status(),
+			static function ( array $test_case ): bool {
+				return null !== $test_case[2];
+			}
+		);
+	}
 
-		$this->login_as( $role );
+	/**
+	 * Returns the statuses each role may not create posts in: the role and the requested status.
+	 *
+	 * @return array<string, array{0: string, 1: string}> The cases.
+	 */
+	public static function data_statuses_a_role_may_not_set(): array {
+		$cases = array();
+		foreach ( self::data_create_by_role_and_status() as $label => $case ) {
+			if ( null === $case[2] ) {
+				$cases[ $label ] = array( $case[0], $case[1] );
+			}
+		}
 
+		return $cases;
+	}
+
+	/**
+	 * Builds the data that creates a post in a status, with a date in the future for a scheduled
+	 * post.
+	 *
+	 * @param string|null $status The requested status, or null to send none.
+	 * @return array<string, mixed> The data.
+	 */
+	private function build_data_with_status( ?string $status ): array {
 		$data = array( 'title' => 'Matrix post' );
 		if ( null !== $status ) {
 			$data['status'] = $status;
@@ -490,16 +523,30 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 			$data['date'] = array( 'gmt' => self::FUTURE_GMT );
 		}
 
-		$before = self::snapshot();
-		$result = $this->create_post( $data, array( 'status' ) );
+		return $data;
+	}
 
-		if ( null === $expected ) {
-			$this->assert_refused( $result, 'Creating a post in a status the role may not set' );
-			$this->assertSame( $before, self::snapshot(), 'Nothing should be written.' );
-			return;
-		}
+	/**
+	 * Each role may create posts in the statuses it may set, as their own author.
+	 *
+	 * `future`, `publish`, `private`, and custom statuses that make a post visible need
+	 * `publish_posts`. A scheduled post is sent with a date in the future, and a draft or a
+	 * pending post sent without a date has a floating date.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_statuses_a_role_may_set
+	 *
+	 * @param string      $role     The role to create as.
+	 * @param string|null $status   The requested status, or null to send none.
+	 * @param string      $expected The stored status.
+	 */
+	public function test_role_may_create_a_post_in_a_status_it_may_set( string $role, ?string $status, string $expected ): void {
+		$this->register_custom_statuses();
 
-		$post = $this->assert_data_written( $result );
+		$this->login_as( $role );
+
+		$result = $this->create_post( $this->build_data_with_status( $status ), array( 'status' ) );
+		$post   = $this->assert_data_written( $result );
 
 		$this->assertSame( $expected, $result['status'], 'The returned status should be the stored status.' );
 		$this->assertSame( $expected, $post->post_status, 'The post should be stored in the expected status.' );
@@ -508,6 +555,25 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		if ( in_array( $expected, array( 'draft', 'pending' ), true ) ) {
 			$this->assertSame( '0000-00-00 00:00:00', $post->post_date_gmt, 'A draft or a pending post sent without a date should have no GMT date.' );
 		}
+	}
+
+	/**
+	 * Each role is refused for the statuses it may not set, and nothing is written.
+	 *
+	 * @ticket 66706
+	 * @dataProvider data_statuses_a_role_may_not_set
+	 *
+	 * @param string $role   The role to create as.
+	 * @param string $status The requested status.
+	 */
+	public function test_role_is_refused_for_a_status_it_may_not_set( string $role, string $status ): void {
+		$this->register_custom_statuses();
+
+		$this->login_as( $role );
+
+		$result = $this->run_ability_that_writes_nothing( $this->build_write_input( null, $this->build_data_with_status( $status ), array( 'status' ) ) );
+
+		$this->assert_refused( $result, 'Creating a post in a status the role may not set' );
 	}
 
 	/**
@@ -600,7 +666,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 		$result = $this->create_post(
 			array(
 				'title'  => 'Named author',
-				'author' => self::$user_ids[ $author ],
+				'author' => array( 'id' => self::$user_ids[ $author ] ),
 			)
 		);
 
@@ -738,7 +804,7 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 
 		// The fixtures do not exist yet when the provider runs.
 		if ( 'author' === $attribute ) {
-			$value = self::$user_ids[ $value ];
+			$value = array( 'id' => self::$user_ids[ $value ] );
 		} elseif ( 'parent' === $attribute && is_string( $value ) ) {
 			$value = self::$post_ids[ $value ];
 		}
@@ -1078,13 +1144,13 @@ class Tests_Abilities_API_WpRegisterCoreContentCreateAbility extends WP_Abilitie
 				null,
 				array(
 					'title'  => 'Second site',
-					'author' => self::$user_ids['author'],
+					'author' => array( 'id' => self::$user_ids['author'] ),
 				)
 			)
 		);
 
 		restore_current_blog();
 
-		$this->assert_invalid_attribute( $result, 'author', 'An author who is a member of the first site only', 'The author must be an existing user of this site.' );
+		$this->assert_invalid_attribute( $result, 'author.id', 'An author who is a member of the first site only', 'The author must be an existing user of this site.' );
 	}
 }
