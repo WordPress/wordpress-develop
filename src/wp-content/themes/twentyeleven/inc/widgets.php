@@ -60,7 +60,7 @@ class Twenty_Eleven_Ephemera_Widget extends WP_Widget {
 		}
 
 		if ( ! isset( $args['widget_id'] ) ) {
-			$args['widget_id'] = null;
+			$args['widget_id'] = '';
 		}
 
 		if ( ! is_customize_preview() && isset( $cache[ $args['widget_id'] ] ) ) {
@@ -70,7 +70,7 @@ class Twenty_Eleven_Ephemera_Widget extends WP_Widget {
 
 		ob_start();
 
-		/** This filter is documented in wp-includes/default-widgets.php */
+		/** This filter is documented in wp-includes/widgets/class-wp-widget-pages.php */
 		$args['title'] = apply_filters( 'widget_title', empty( $instance['title'] ) ? __( 'Ephemera', 'twentyeleven' ) : $instance['title'], $instance, $this->id_base );
 
 		if ( ! isset( $instance['number'] ) ) {

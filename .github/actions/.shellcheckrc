@@ -1,0 +1,2 @@
+# The check scripts source serve.sh, which shellcheck must read to know its variables.
+external-sources=true

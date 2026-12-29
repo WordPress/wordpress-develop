@@ -48,6 +48,7 @@ class Tests_Fonts_WpFontCollection_GetData extends WP_UnitTestCase {
 			)
 		);
 		$data       = $collection->get_data();
+		unlink( $mock_file );
 
 		$this->assertSame( $slug, $collection->slug, 'The slug should match.' );
 		$this->assertEqualSetsWithIndex( $expected_data, $data, 'The collection data should match.' );
@@ -86,7 +87,7 @@ class Tests_Fonts_WpFontCollection_GetData extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_create_font_collection() {
+	public static function data_create_font_collection() {
 		return array(
 			'font collection with required data' => array(
 				'slug'          => 'my-collection',
@@ -225,7 +226,7 @@ class Tests_Fonts_WpFontCollection_GetData extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_should_error_when_missing_properties() {
+	public static function data_should_error_when_missing_properties() {
 		return array(
 			'missing name'          => array(
 				'config' => array(
@@ -286,6 +287,7 @@ class Tests_Fonts_WpFontCollection_GetData extends WP_UnitTestCase {
 
 		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Testing error response returned by `load_from_json`, not the underlying error from `wp_json_file_decode`.
 		$data = @$collection->get_data();
+		unlink( $mock_file );
 
 		$this->assertWPError( $data, 'Error is not returned with invalid json file contents.' );
 		$this->assertSame(
