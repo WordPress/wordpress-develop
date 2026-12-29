@@ -528,4 +528,52 @@ class Xmlrpc_Wp_WpXmlrpcServer_WpEditPost_Test extends WP_XMLRPC_UnitTestCase {
 		$after = get_post( $post_id );
 		$this->assertSame( '0000-00-00 00:00:00', $after->post_date_gmt );
 	}
+
+	/**
+	 * Tests that an invalid date returns an error and keeps the existing post date.
+	 *
+	 * @ticket 67275
+	 *
+	 * @dataProvider data_invalid_dates
+	 *
+	 * @param string $field Name of the date field.
+	 * @param string $date  Invalid date.
+	 */
+	public function test_invalid_date_does_not_change_post( string $field, string $date ): void {
+		$this->make_user_by_role( 'editor' );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_title' => 'Original',
+				'post_date'  => '2020-06-15 10:00:00',
+			)
+		);
+
+		$struct = array(
+			'post_title' => 'Updated',
+			$field       => new IXR_Date( $date ),
+		);
+		$result = $this->myxmlrpcserver->wp_editPost( array( 1, 'editor', 'editor', $post_id, $struct ) );
+
+		$this->assertIXRError( $result );
+		$this->assertSame( 400, $result->code );
+
+		$post = get_post( $post_id );
+		$this->assertSame( '2020-06-15 10:00:00', $post->post_date );
+		$this->assertSame( '2020-06-15 10:00:00', $post->post_date_gmt );
+		$this->assertSame( 'Original', $post->post_title );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string, 1: string }>
+	 */
+	public static function data_invalid_dates(): array {
+		return array(
+			'post_date with an impossible date'     => array( 'post_date', '20261345T99:99:99' ),
+			'post_date with garbage'                => array( 'post_date', 'garbage' ),
+			'post_date_gmt with an impossible date' => array( 'post_date_gmt', '20261345T99:99:99' ),
+			'post_date_gmt with garbage'            => array( 'post_date_gmt', 'garbage' ),
+		);
+	}
 }
