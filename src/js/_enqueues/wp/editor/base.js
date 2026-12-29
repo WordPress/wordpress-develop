@@ -470,6 +470,20 @@ window.wp = window.wp || {};
 				cursorEnd = isCursorEndInTag.gtPos;
 			}
 
+			// Move the cursors out of elements with raw text content, where the marker would be kept as text.
+			var rawTextElementRegexp = /<(iframe|script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi,
+				rawTextElement;
+
+			while ( rawTextElement = rawTextElementRegexp.exec( content ) ) {
+				if ( cursorStart > rawTextElement.index && cursorStart < rawTextElementRegexp.lastIndex ) {
+					cursorStart = rawTextElement.index;
+				}
+
+				if ( cursorEnd > rawTextElement.index && cursorEnd < rawTextElementRegexp.lastIndex ) {
+					cursorEnd = rawTextElementRegexp.lastIndex;
+				}
+			}
+
 			var isCursorStartInShortcode = getShortcodeWrapperInfo( content, cursorStart );
 			if ( isCursorStartInShortcode && ! isCursorStartInShortcode.showAsPlainText ) {
 				/**
