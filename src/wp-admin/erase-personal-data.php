@@ -25,6 +25,7 @@ get_current_screen()->add_help_tab(
 					'<p>' . __( 'This screen is where you manage requests to erase personal data.' ) . '</p>' .
 					'<p>' . __( 'Privacy Laws around the world require businesses and online services to delete, anonymize, or forget the data they collect about an individual. The rights those laws enshrine are sometimes called the "Right to be Forgotten".' ) . '</p>' .
 					'<p>' . __( 'The tool associates data stored in WordPress with a supplied email address, including profile data and comments.' ) . '</p>' .
+					'<p>' . __( 'The &#8220;Close request&#8221; action marks a request as completed without erasing any data. Use it for requests you have already handled manually. To erase the data, use &#8220;Erase personal data&#8221; or &#8220;Force erase personal data&#8221; instead.' ) . '</p>' .
 					'<p><strong>' . __( 'Note: As this tool only gathers data from WordPress and participating plugins, you may need to do more to comply with erasure requests. For example, you are also responsible for ensuring that data collected by or stored with the 3rd party services your organization uses gets deleted.' ) . '</strong></p>',
 	)
 );
