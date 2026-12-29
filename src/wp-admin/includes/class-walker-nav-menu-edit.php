@@ -87,6 +87,11 @@ class Walker_Nav_Menu_Edit extends Walker_Nav_Menu {
 			$original_object = get_post( $menu_item->object_id );
 			if ( $original_object ) {
 				$original_title = get_the_title( $original_object->ID );
+
+				if ( '' === $original_title ) {
+					/* translators: %d: ID of a post. */
+					$original_title = sprintf( __( '#%d (no title)' ), $original_object->ID );
+				}
 			}
 		} elseif ( 'post_type_archive' === $menu_item->type ) {
 			$original_object = get_post_type_object( $menu_item->object );
