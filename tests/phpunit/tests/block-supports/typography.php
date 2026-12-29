@@ -246,6 +246,17 @@ class Tests_Block_Supports_Typography extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a value that is not a string is returned unchanged.
+	 *
+	 * @ticket 67283
+	 *
+	 * @covers ::wp_typography_get_preset_inline_style_value
+	 */
+	public function test_preset_inline_style_value_ignores_non_string_values() {
+		$this->assertSame( array( 'a' => 'b' ), wp_typography_get_preset_inline_style_value( array( 'a' => 'b' ), 'font-style' ) );
+	}
+
+	/**
 	 * Tests legacy css var inline styles for font family.
 	 *
 	 * @ticket 54337
