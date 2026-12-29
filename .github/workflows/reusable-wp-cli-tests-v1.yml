@@ -59,7 +59,7 @@ jobs:
   build-baseline:
     name: Build baseline
     if: ${{ github.event_name != 'push' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     timeout-minutes: 20
@@ -98,7 +98,7 @@ jobs:
   # Turns the lists of packages and PHP versions into a matrix.
   prepare-matrix:
     name: Prepare test matrix
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions: {}
     timeout-minutes: 5
     outputs:
@@ -141,7 +141,7 @@ jobs:
   # - Reports the results.
   test:
     name: ${{ matrix.package }} / PHP ${{ matrix.php }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       # Downloading the build of another workflow run requires reading that run.
@@ -235,7 +235,7 @@ jobs:
 
       - name: Change ImageMagick policy to allow pdf->png conversion
         if: ${{ matrix.package == 'media-command' }}
-        run: sudo sed -i 's/^.*policy.*coder.*none.*PDF.*//' /etc/ImageMagick-6/policy.xml
+        run: sudo sed -i 's/^.*policy.*coder.*none.*PDF.*//' /etc/ImageMagick-*/policy.xml
 
       # This date is used to ensure that the Composer cache is cleared at least once every week.
       # http://man7.org/linux/man-pages/man1/date.1.html
