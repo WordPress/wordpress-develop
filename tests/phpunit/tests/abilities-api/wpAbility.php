@@ -3069,4 +3069,174 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 			'default'       => array( null, $write_message ),
 		);
 	}
+
+	/**
+	 * Data provider for permission callbacks that fail with an error.
+	 *
+	 * @return array<string, array{0: callable, 1: string}>
+	 */
+	public static function data_permission_callback_errors(): array {
+		return array(
+			'returned WP_Error' => array(
+				static function (): WP_Error {
+					return new WP_Error( 'private_reason', 'Private reason: the account is locked.', array( 'user_id' => 42 ) );
+				},
+				'Private reason: the account is locked.',
+			),
+			'thrown exception'  => array(
+				static function (): bool {
+					throw new RuntimeException( 'Private reason: the database is offline.' );
+				},
+				'Private reason: the database is offline.',
+			),
+		);
+	}
+
+	/**
+	 * A permission callback that fails with an error stops execution, and the caller only gets a
+	 * generic permission error. The reason is reported to developers, not to the caller.
+	 *
+	 * @ticket 66549
+	 *
+	 * @covers WP_Ability::execute
+	 *
+	 * @expectedIncorrectUsage WP_Ability::execute
+	 *
+	 * @dataProvider data_permission_callback_errors
+	 *
+	 * @param callable $permission_callback The permission callback that fails.
+	 * @param string   $reason              The reason the permission callback gives.
+	 */
+	public function test_execute_hides_permission_callback_error_from_caller( callable $permission_callback, string $reason ) {
+		$executed = false;
+		$args     = array_merge(
+			self::$test_ability_properties,
+			array(
+				'execute_callback'    => static function () use ( &$executed ): int {
+					$executed = true;
+					return 1;
+				},
+				'permission_callback' => $permission_callback,
+			)
+		);
+
+		$developer_message = '';
+		add_action(
+			'doing_it_wrong_run',
+			static function ( $function_name, $message ) use ( &$developer_message ) {
+				if ( 'WP_Ability::execute' === $function_name ) {
+					$developer_message = $message;
+				}
+			},
+			10,
+			2
+		);
+
+		$ability = new WP_Ability( self::$test_ability_name, $args );
+		$result  = $ability->execute();
+
+		$this->assertWPError( $result, 'Execution should fail when the permission callback fails.' );
+		$this->assertSame( array( 'ability_invalid_permissions' ), $result->get_error_codes(), 'Only the generic permission error should be returned.' );
+		$this->assertSame( 'Ability "test/calculator" does not have necessary permission.', $result->get_error_message(), 'The error message should not include the reason.' );
+		$this->assertNull( $result->get_error_data(), 'The error should not carry data from the permission callback.' );
+		$this->assertFalse( $executed, 'The execute callback should not run.' );
+		$this->assertStringContainsString( $reason, $developer_message, 'The reason should be reported to developers.' );
+	}
+
+	/**
+	 * Input given to an ability without an input schema is rejected before the permission and
+	 * execute callbacks run, since it cannot be validated.
+	 *
+	 * @ticket 66549
+	 *
+	 * @covers WP_Ability::execute
+	 * @covers WP_Ability::validate_input
+	 */
+	public function test_execute_rejects_input_when_ability_has_no_input_schema() {
+		$permission_checked = false;
+		$executed           = false;
+		$args               = array_merge(
+			self::$test_ability_properties,
+			array(
+				'execute_callback'    => static function () use ( &$executed ): int {
+					$executed = true;
+					return 1;
+				},
+				'permission_callback' => static function () use ( &$permission_checked ): bool {
+					$permission_checked = true;
+					return true;
+				},
+			)
+		);
+
+		$ability = new WP_Ability( self::$test_ability_name, $args );
+		$result  = $ability->execute( array( 'unexpected' => 'value' ) );
+
+		$this->assertWPError( $result, 'Input without an input schema should be rejected.' );
+		$this->assertSame( 'ability_missing_input_schema', $result->get_error_code(), 'The error code should say the input schema is missing.' );
+		$this->assertSame( 'Ability "test/calculator" does not define an input schema required to validate the provided input.', $result->get_error_message(), 'The error message should say the input schema is missing.' );
+		$this->assertFalse( $permission_checked, 'The permission callback should not run.' );
+		$this->assertFalse( $executed, 'The execute callback should not run.' );
+	}
+
+	/**
+	 * A `wp_ability_validate_input` filter that returns false rejects valid input before the
+	 * permission and execute callbacks run.
+	 *
+	 * @ticket 66549
+	 *
+	 * @covers WP_Ability::execute
+	 * @covers WP_Ability::validate_input
+	 */
+	public function test_execute_stops_when_validate_input_filter_returns_false() {
+		$permission_checked = false;
+		$executed           = false;
+		$args               = array_merge(
+			self::$test_ability_properties,
+			array(
+				'input_schema'        => array( 'type' => 'integer' ),
+				'execute_callback'    => static function ( int $input ) use ( &$executed ): int {
+					$executed = true;
+					return $input;
+				},
+				'permission_callback' => static function () use ( &$permission_checked ): bool {
+					$permission_checked = true;
+					return true;
+				},
+			)
+		);
+
+		add_filter( 'wp_ability_validate_input', '__return_false' );
+
+		$ability = new WP_Ability( self::$test_ability_name, $args );
+		$result  = $ability->execute( 5 );
+
+		$this->assertWPError( $result, 'Input rejected by the filter should fail validation.' );
+		$this->assertSame( 'ability_invalid_input', $result->get_error_code(), 'The error code should say the input is invalid.' );
+		$this->assertSame( 'Invalid input.', $result->get_error_message(), 'The error message should say the input is invalid.' );
+		$this->assertFalse( $permission_checked, 'The permission callback should not run.' );
+		$this->assertFalse( $executed, 'The execute callback should not run.' );
+	}
+
+	/**
+	 * An ability of a custom class whose execute callback cannot be called returns an error
+	 * instead of a fatal error.
+	 *
+	 * @ticket 66549
+	 *
+	 * @covers WP_Ability::execute
+	 * @covers WP_Ability::do_execute
+	 */
+	public function test_execute_custom_class_without_valid_execute_callback_returns_error() {
+		$args = array_merge(
+			self::$test_ability_properties,
+			array( 'execute_callback' => 'not_a_callable_function' )
+		);
+
+		$result = $this->create_custom_class_ability( $args )->execute();
+
+		$this->assertWPError( $result, 'Execution should fail without a valid execute callback.' );
+		$this->assertSame( 'ability_invalid_execute_callback', $result->get_error_code(), 'The error code should say the execute callback is invalid.' );
+		$this->assertSame( 'Ability "test/calculator" does not have a valid execute callback.', $result->get_error_message(), 'The error message should say the execute callback is invalid.' );
+	}
 }

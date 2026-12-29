@@ -30,6 +30,7 @@ namespace WordPress\PHPStan;
 use PhpParser\Comment\Doc;
 use PhpParser\Error as PhpParserError;
 use PhpParser\ErrorHandler\Collecting;
+use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\Expr\FuncCall;
@@ -38,7 +39,11 @@ use PhpParser\Node\InterpolatedStringPart;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\String_;
-use PhpParser\NodeFinder;
+use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Function_;
+use PhpParser\Node\Stmt\Namespace_;
+use PhpParser\Node\Stmt\Trait_;
 use PhpParser\NodeTraverser;
 use PhpParser\ParserFactory;
 use PHPStan\Analyser\DependencyTracker;
@@ -53,13 +58,33 @@ use PHPStan\Type\FileTypeMapper;
  *
  * @see HookDocsVisitor
  *
- * @phpstan-type HookDocs array{
- *     exact: array<string, string>,
+ * @phpstan-type HookDocEntry array{
+ *     text: non-empty-string,
+ *     class: class-string|null,
+ *     trait: class-string|null,
+ *     function: non-empty-string|null,
+ * }
+ * @phpstan-type HookDocContext array{
+ *     namespace: string,
+ *     class: class-string|null,
+ *     trait: class-string|null,
+ *     function: non-empty-string|null,
+ * }
+ * @phpstan-type HookDocSeenPatterns array{
+ *     action: array<non-falsy-string, true>,
+ *     filter: array<non-falsy-string, true>,
+ * }
+ * @phpstan-type HookDocBucket array{
+ *     exact: array<string, HookDocEntry>,
  *     patterns: list<array{
  *         regex: non-falsy-string,
  *         literal: non-empty-string,
- *         text: string,
+ *         entry: HookDocEntry,
  *     }>,
+ * }
+ * @phpstan-type HookDocs array{
+ *     action: HookDocBucket,
+ *     filter: HookDocBucket,
  * }
  * @phpstan-type HookNameMatcher array{
  *     kind: 'literal'|'pattern',
@@ -99,6 +124,15 @@ class HookDocBlock {
 		'apply_filters',
 		'apply_filters_deprecated',
 		'apply_filters_ref_array',
+	);
+
+	/**
+	 * Hook functions that fire an action without filtering a value.
+	 */
+	public const ACTION_FUNCTIONS = array(
+		'do_action',
+		'do_action_deprecated',
+		'do_action_ref_array',
 	);
 
 	/**
@@ -215,6 +249,11 @@ class HookDocBlock {
 			'problem'    => null,
 		);
 
+		$hook_type = self::getHookType( $function_call );
+		if ( null === $hook_type ) {
+			return $hook_doc;
+		}
+
 		// Without an identifiable hook name there is nothing to look up in the
 		// referenced file, and so nothing to report either.
 		$matcher = self::getHookNameMatcher( $function_call );
@@ -236,9 +275,9 @@ class HookDocBlock {
 			return $hook_doc;
 		}
 
-		$doc_text = $this->findHookDoc( $target_file, $matcher );
+		$doc_entry = $this->findHookDoc( $target_file, $hook_type, $matcher );
 
-		if ( null === $doc_text ) {
+		if ( null === $doc_entry ) {
 			$hook_doc['problem'] = array(
 				'path'    => $reference_path,
 				'hook'    => self::getHookNameDisplay( $function_call ),
@@ -248,18 +287,89 @@ class HookDocBlock {
 			return $hook_doc;
 		}
 
-		// Resolve the canonical docblock in the global namespace, with no file
-		// context. Hook docblocks describe global/plain types (e.g. string[],
-		// WP_REST_Response), so the referenced file's `use` imports are not needed.
-		// Passing the referenced file here would also re-enter PHPStan's name-scope
-		// builder while that file is itself being analyzed, which makes
-		// getResolvedPhpDoc return an empty docblock (NameScopeAlreadyBeingCreated).
-		$resolved = $this->fileTypeMapper->getResolvedPhpDoc( null, null, null, null, $doc_text );
+		$resolved = $this->resolveDocEntry( $target_file, $doc_entry, $scope );
 
 		$hook_doc['resolved']   = $resolved;
 		$hook_doc['paramCount'] = self::countParamTags( $resolved );
 
 		return $hook_doc;
+	}
+
+	/**
+	 * Resolves a collected canonical docblock entry in its declaring scope.
+	 *
+	 * Preserves the referenced file, class, trait, and function context so type
+	 * aliases (`@phpstan-import-type`) and namespace imports on the declaring
+	 * symbol resolve accurately. Falls back to resolving without file context
+	 * if PHPStan returns an empty docblock (for example on a re-entrant
+	 * NameScopeAlreadyBeingCreated).
+	 *
+	 * @param string       $target_file Absolute path to the referenced file.
+	 * @param HookDocEntry $doc_entry   Canonical docblock text and scope metadata.
+	 * @param Scope        $scope       Analysis scope of the referencing call.
+	 * @return ResolvedPhpDocBlock
+	 * @throws ShouldNotHappenException
+	 */
+	private function resolveDocEntry( string $target_file, array $doc_entry, Scope $scope ): ResolvedPhpDocBlock {
+		$doc_file      = $target_file;
+		$class_name    = $doc_entry['class'];
+		$trait_name    = $doc_entry['trait'];
+		$function_name = $doc_entry['function'];
+
+		// FileTypeMapper requires a non-null class name whenever a trait name is provided.
+		if ( null !== $trait_name && null === $class_name ) {
+			$caller_class = $scope->isInClass() ? $scope->getClassReflection() : null;
+			if ( null !== $caller_class && array_key_exists( $trait_name, $caller_class->getTraits( true ) ) ) {
+				$doc_file   = $scope->getFile();
+				$class_name = $caller_class->getName();
+			} else {
+				$trait_name    = null;
+				$function_name = null;
+			}
+		}
+
+		$resolved = $this->fileTypeMapper->getResolvedPhpDoc(
+			$doc_file,
+			$class_name,
+			$trait_name,
+			$function_name,
+			$doc_entry['text']
+		);
+
+		if ( array() === $resolved->getPhpDocNodes() && '' !== trim( $doc_entry['text'] ) ) {
+			return $this->fileTypeMapper->getResolvedPhpDoc(
+				null,
+				$class_name,
+				$trait_name,
+				$function_name,
+				$doc_entry['text']
+			);
+		}
+
+		return $resolved;
+	}
+
+	/**
+	 * Returns whether a hook call fires an action or applies a filter.
+	 *
+	 * @param FuncCall $call Hook function call node.
+	 * @return 'action'|'filter'|null
+	 */
+	private static function getHookType( FuncCall $call ): ?string {
+		if ( ! $call->name instanceof Name ) {
+			return null;
+		}
+
+		$name = strtolower( $call->name->toString() );
+		if ( in_array( $name, self::FILTER_FUNCTIONS, true ) ) {
+			return 'filter';
+		}
+
+		if ( in_array( $name, self::ACTION_FUNCTIONS, true ) ) {
+			return 'action';
+		}
+
+		return null;
 	}
 
 	/**
@@ -377,14 +487,15 @@ class HookDocBlock {
 	}
 
 	/**
-	 * Returns the canonical docblock text for a hook documented in the given file.
+	 * Returns the canonical docblock entry for a hook documented in the given file.
 	 *
-	 * @param string          $file    Absolute path to the file declaring the hook.
-	 * @param HookNameMatcher $matcher Hook name matcher from getHookNameMatcher().
-	 * @return string|null Docblock text, or null when no documented invocation is found.
+	 * @param string            $file      Absolute path to the file declaring the hook.
+	 * @param 'action'|'filter' $hook_type Whether the referencing call fires an action or applies a filter.
+	 * @param HookNameMatcher   $matcher   Hook name matcher from getHookNameMatcher().
+	 * @return HookDocEntry|null Docblock entry, or null when no documented invocation is found.
 	 */
-	private function findHookDoc( string $file, array $matcher ): ?string {
-		$docs = $this->getHookDocs( $file );
+	private function findHookDoc( string $file, string $hook_type, array $matcher ): ?array {
+		$docs = $this->getHookDocs( $file )[ $hook_type ];
 
 		if ( 'literal' === $matcher['kind'] ) {
 			$name = $matcher['value'];
@@ -407,7 +518,7 @@ class HookDocBlock {
 				}
 
 				if ( preg_match( $pattern['regex'], $name ) ) {
-					$best       = $pattern['text'];
+					$best       = $pattern['entry'];
 					$anchor_len = $literal_len;
 				}
 			}
@@ -421,7 +532,7 @@ class HookDocBlock {
 
 		foreach ( $docs['patterns'] as $pattern ) {
 			if ( $pattern['regex'] === $regex ) {
-				return $pattern['text'];
+				return $pattern['entry'];
 			}
 		}
 
@@ -431,9 +542,9 @@ class HookDocBlock {
 			return null;
 		}
 
-		foreach ( $docs['exact'] as $name => $text ) {
+		foreach ( $docs['exact'] as $name => $entry ) {
 			if ( preg_match( $regex, $name ) ) {
-				return $text;
+				return $entry;
 			}
 		}
 
@@ -460,10 +571,7 @@ class HookDocBlock {
 	 * @return HookDocs
 	 */
 	private static function loadHookDocs( string $file ): array {
-		$empty = array(
-			'exact'    => array(),
-			'patterns' => array(),
-		);
+		$empty = self::emptyHookDocs();
 
 		if ( ! is_file( $file ) || ! is_readable( $file ) ) {
 			return $empty;
@@ -478,7 +586,25 @@ class HookDocBlock {
 	}
 
 	/**
-	 * Collects the canonical docblock text for each hook invocation documented in
+	 * Returns an empty hook documentation index partitioned by hook type.
+	 *
+	 * @return HookDocs
+	 */
+	private static function emptyHookDocs(): array {
+		return array(
+			'action' => array(
+				'exact'    => array(),
+				'patterns' => array(),
+			),
+			'filter' => array(
+				'exact'    => array(),
+				'patterns' => array(),
+			),
+		);
+	}
+
+	/**
+	 * Collects the canonical docblock entry for each hook invocation documented in
 	 * the given PHP source.
 	 *
 	 * A docblock is treated as canonical when it is not itself a "documented
@@ -486,7 +612,9 @@ class HookDocBlock {
 	 * of documentation. Hooks with a literal name are indexed exactly; hooks with
 	 * a dynamic name that contains literal text are indexed as a regex, alongside
 	 * that literal text, which findHookDoc() uses to rank how specifically a pattern
-	 * identifies a hook.
+	 * identifies a hook. Actions and filters are indexed separately so dynamic hooks
+	 * sharing a pattern (such as `edit_post_{$field}` and `edit_post_{$post->post_type}`)
+	 * do not collide.
 	 *
 	 * @see HookDocBlock::findHookDoc()
 	 *
@@ -494,10 +622,7 @@ class HookDocBlock {
 	 * @return HookDocs
 	 */
 	private static function parseHookDocs( string $code ): array {
-		$docs = array(
-			'exact'    => array(),
-			'patterns' => array(),
-		);
+		$docs = self::emptyHookDocs();
 
 		// Source that cannot be parsed documents nothing this can read, and must not stop
 		// the analysis: a file is temporarily incomplete while it is being edited, and may
@@ -529,48 +654,162 @@ class HookDocBlock {
 		$traverser->addVisitor( new HookDocsVisitor() );
 		$stmts = $traverser->traverse( $stmts );
 
-		$seen  = array();
-		$calls = ( new NodeFinder() )->findInstanceOf( $stmts, FuncCall::class );
-		foreach ( $calls as $call ) {
-			if ( ! $call instanceof FuncCall || ! $call->name instanceof Name ) {
-				continue;
-			}
+		$seen = array(
+			'action' => array(),
+			'filter' => array(),
+		);
 
-			if ( ! in_array( $call->name->toString(), self::HOOK_FUNCTIONS, true ) ) {
-				continue;
-			}
-
-			$args = $call->getArgs();
-			if ( ! isset( $args[0] ) ) {
-				continue;
-			}
-
-			$doc = $call->getAttribute( 'latestDocComment' );
-
-			// Skip reference comments so only the canonical documentation counts.
-			if ( ! $doc instanceof Doc || preg_match( self::REFERENCE_PATTERN, $doc->getText() ) ) {
-				continue;
-			}
-
-			$name_expr = $args[0]->value;
-
-			if ( $name_expr instanceof String_ ) {
-				$docs['exact'][ $name_expr->value ] ??= $doc->getText();
-				continue;
-			}
-
-			$pattern = self::buildHookNamePattern( $name_expr );
-			if ( null !== $pattern && ! isset( $seen[ $pattern['regex'] ] ) ) {
-				$seen[ $pattern['regex'] ] = true;
-				$docs['patterns'][]        = array(
-					'regex'   => $pattern['regex'],
-					'literal' => $pattern['literal'],
-					'text'    => $doc->getText(),
-				);
-			}
-		}
+		self::collectHookDocs(
+			$stmts,
+			$docs,
+			$seen,
+			array(
+				'namespace' => '',
+				'class'     => null,
+				'trait'     => null,
+				'function'  => null,
+			)
+		);
 
 		return $docs;
+	}
+
+	/**
+	 * Recursively walks AST nodes, tracking enclosing namespace/class/trait/function
+	 * context and collecting canonical hook docblocks.
+	 *
+	 * @param array<mixed>        $nodes   AST nodes to walk.
+	 * @param HookDocs            $docs    Collected hook documentation, updated in place.
+	 * @param HookDocSeenPatterns $seen    Dynamic regex patterns already recorded per hook type.
+	 * @param HookDocContext      $context Current enclosing declaration context.
+	 */
+	private static function collectHookDocs( array $nodes, array &$docs, array &$seen, array $context ): void {
+		foreach ( $nodes as $node ) {
+			if ( is_array( $node ) ) {
+				self::collectHookDocs( $node, $docs, $seen, $context );
+				continue;
+			}
+
+			if ( ! $node instanceof Node ) {
+				continue;
+			}
+
+			$child_context = $context;
+
+			if ( $node instanceof Namespace_ ) {
+				$child_context['namespace'] = $node->name instanceof Name ? $node->name->toString() : '';
+			} elseif ( $node instanceof Trait_ ) {
+				$child_context['trait'] = self::getClassLikeName( $node, $context['namespace'] );
+			} elseif ( $node instanceof ClassLike ) {
+				$child_context['class'] = self::getClassLikeName( $node, $context['namespace'] );
+			} elseif ( $node instanceof Function_ ) {
+				$child_context['function'] = self::qualifyName( $node->name->toString(), $context['namespace'] );
+			} elseif ( $node instanceof ClassMethod ) {
+				$child_context['function'] = $node->name->toString();
+			} elseif ( $node instanceof FuncCall ) {
+				self::recordHookCall( $node, $docs, $seen, $context );
+			}
+
+			foreach ( $node->getSubNodeNames() as $sub_node_name ) {
+				$sub_node = $node->$sub_node_name;
+				if ( $sub_node instanceof Node ) {
+					self::collectHookDocs( array( $sub_node ), $docs, $seen, $child_context );
+				} elseif ( is_array( $sub_node ) ) {
+					self::collectHookDocs( $sub_node, $docs, $seen, $child_context );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Records a canonical hook call if it carries a non-reference docblock.
+	 *
+	 * @param FuncCall            $call    Function call node.
+	 * @param HookDocs            $docs    Collected hook documentation, updated in place.
+	 * @param HookDocSeenPatterns $seen    Dynamic regex patterns already recorded per hook type.
+	 * @param HookDocContext      $context Current enclosing declaration context.
+	 */
+	private static function recordHookCall( FuncCall $call, array &$docs, array &$seen, array $context ): void {
+		$hook_type = self::getHookType( $call );
+		if ( null === $hook_type ) {
+			return;
+		}
+
+		$args = $call->getArgs();
+		if ( ! isset( $args[0] ) ) {
+			return;
+		}
+
+		$doc = $call->getAttribute( 'latestDocComment' );
+
+		if ( ! $doc instanceof Doc ) {
+			return;
+		}
+
+		$doc_text = $doc->getText();
+
+		// Skip reference comments so only the canonical documentation counts.
+		if ( '' === $doc_text || preg_match( self::REFERENCE_PATTERN, $doc_text ) ) {
+			return;
+		}
+
+		$entry = array(
+			'text'     => $doc_text,
+			'class'    => $context['class'],
+			'trait'    => $context['trait'],
+			'function' => $context['function'],
+		);
+
+		$name_expr = $args[0]->value;
+
+		if ( $name_expr instanceof String_ ) {
+			$docs[ $hook_type ]['exact'][ $name_expr->value ] ??= $entry;
+			return;
+		}
+
+		$pattern = self::buildHookNamePattern( $name_expr );
+		if ( null !== $pattern && ! isset( $seen[ $hook_type ][ $pattern['regex'] ] ) ) {
+			$seen[ $hook_type ][ $pattern['regex'] ] = true;
+			$docs[ $hook_type ]['patterns'][]        = array(
+				'regex'   => $pattern['regex'],
+				'literal' => $pattern['literal'],
+				'entry'   => $entry,
+			);
+		}
+	}
+
+	/**
+	 * Returns the fully qualified name of a class, interface, trait, or enum declaration.
+	 *
+	 * @param ClassLike $node          Declaration node.
+	 * @param string    $namespace_str Active namespace without leading backslash.
+	 * @return class-string|null Name, or null for anonymous classes.
+	 */
+	private static function getClassLikeName( ClassLike $node, string $namespace_str ): ?string {
+		if ( null === $node->name ) {
+			return null;
+		}
+
+		/**
+		 * The name is read from the declaration itself, so it is known to name a class, which
+		 * PHPStan cannot infer from the syntax tree.
+		 *
+		 * @var class-string $class_name
+		 */
+		$class_name = self::qualifyName( $node->name->toString(), $namespace_str );
+
+		return $class_name;
+	}
+
+	/**
+	 * Qualifies a declaration name with the active namespace.
+	 *
+	 * @param non-empty-string $name          Short declaration name.
+	 * @param string           $namespace_str Active namespace without leading backslash.
+	 * @return non-empty-string
+	 */
+	private static function qualifyName( string $name, string $namespace_str ): string {
+		return '' !== $namespace_str ? $namespace_str . '\\' . $name : $name;
 	}
 
 	/**
