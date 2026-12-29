@@ -923,6 +923,10 @@ class WP_Posts_List_Table extends WP_List_Table {
 		$_posts = array_map( 'get_post', $ids );
 		update_post_author_caches( $_posts );
 
+		if ( post_type_supports( $this->screen->post_type, 'comments' ) ) {
+			$this->comment_pending_count = get_pending_comments_num( $ids );
+		}
+
 		if ( ! isset( $GLOBALS['post'] ) ) {
 			$GLOBALS['post'] = reset( $ids );
 		}
