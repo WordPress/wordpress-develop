@@ -198,7 +198,7 @@ class Image_WpGetImageAlttext_Test extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{ locale: string, alt_entries: array<string, string>, expected: string }>
 	 */
-	public function data_language_tags() {
+	public static function data_language_tags() {
 		return array(
 			'language tag with a hyphen'               => array(
 				'locale'      => 'de_DE',
