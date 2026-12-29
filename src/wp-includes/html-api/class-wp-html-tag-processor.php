@@ -2971,7 +2971,7 @@ class WP_HTML_Tag_Processor {
 		 * For the `class` attribute, ensure that enqueued class changes from
 		 * `add_class` and `remove_class` are flushed into attribute updates.
 		 */
-		$enqueued_class = $this->lexical_updates['class'];
+		$enqueued_class = $this->lexical_updates['class'] ?? null;
 		$has_class      = null === $enqueued_class
 			? isset( $this->attributes['class'] )
 			: '' !== $enqueued_class->text;
