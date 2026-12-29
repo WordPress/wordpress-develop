@@ -24,7 +24,7 @@ class Ai_Client_WpAiClientEventDispatcher_Test extends WP_UnitTestCase {
 
 		add_action(
 			'wp_ai_client_wp_ai_client_mock',
-			function ( $e ) use ( &$hook_fired, &$fired_event ) {
+			function ( $e ) use ( &$hook_fired, &$fired_event ): void {
 				$hook_fired  = true;
 				$fired_event = $e;
 			}

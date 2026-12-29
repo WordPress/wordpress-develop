@@ -847,7 +847,7 @@ class Tests_Blocks_Editor extends WP_UnitTestCase {
 		);
 
 		$admin_footer_scripts = get_echo(
-			static function () {
+			static function (): void {
 				/** This action is documented in wp-admin/admin-footer.php */
 				do_action( 'admin_print_footer_scripts' );
 			}

@@ -733,7 +733,7 @@ class Tests_Query extends WP_UnitTestCase {
 	public function test_get_queried_object_should_return_null_when_author_id_is_non_existent(): void {
 		add_action(
 			'wp',
-			static function () {
+			static function (): void {
 				/** @var WP_Query $wp_query */
 				global $wp_query;
 				$wp_query->is_author = true;
@@ -756,7 +756,7 @@ class Tests_Query extends WP_UnitTestCase {
 		// Trigger is_author without a valid author query var.
 		add_action(
 			'wp',
-			static function () {
+			static function (): void {
 				/** @var WP_Query $wp_query */
 				global $wp_query;
 				$wp_query->is_author = true;

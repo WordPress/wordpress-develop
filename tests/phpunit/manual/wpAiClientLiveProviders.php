@@ -355,7 +355,7 @@ class Tests_AI_Client_LiveProviders extends WP_UnitTestCase {
 			}
 
 			spl_autoload_register(
-				static function ( string $class_name ) use ( $namespace, $package_dir ) {
+				static function ( string $class_name ) use ( $namespace, $package_dir ): void {
 					if ( ! str_starts_with( $class_name, $namespace ) ) {
 						return;
 					}

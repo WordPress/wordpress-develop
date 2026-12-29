@@ -1064,10 +1064,10 @@ class Tests_Template extends WP_UnitTestCase {
 		$tests = array(
 			'deprecated'                              => array(
 				'ini_config_options'        => $log_and_display_all,
-				'emit_filter_errors'        => static function () {
+				'emit_filter_errors'        => static function (): void {
 					trigger_error( 'You are history during filter.', E_USER_DEPRECATED );
 				},
-				'emit_action_errors'        => static function () {
+				'emit_action_errors'        => static function (): void {
 					trigger_error( 'You are history during action.', E_USER_DEPRECATED );
 				},
 				'expected_processed'        => true,
@@ -1082,10 +1082,10 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 			'notice'                                  => array(
 				'ini_config_options'        => $log_and_display_all,
-				'emit_filter_errors'        => static function () {
+				'emit_filter_errors'        => static function (): void {
 					trigger_error( 'POSTED: No trespassing during filter.', E_USER_NOTICE );
 				},
-				'emit_action_errors'        => static function () {
+				'emit_action_errors'        => static function (): void {
 					trigger_error( 'POSTED: No trespassing during action.', E_USER_NOTICE );
 				},
 				'expected_processed'        => true,
@@ -1100,10 +1100,10 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 			'warning'                                 => array(
 				'ini_config_options'        => $log_and_display_all,
-				'emit_filter_errors'        => static function () {
+				'emit_filter_errors'        => static function (): void {
 					trigger_error( 'AVISO: Piso mojado durante filtro.', E_USER_WARNING );
 				},
-				'emit_action_errors'        => static function () {
+				'emit_action_errors'        => static function (): void {
 					trigger_error( 'AVISO: Piso mojado durante acción.', E_USER_WARNING );
 				},
 				'expected_processed'        => true,
@@ -1118,10 +1118,10 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 			'error'                                   => array(
 				'ini_config_options'        => $log_and_display_all,
-				'emit_filter_errors'        => static function () {
+				'emit_filter_errors'        => static function (): void {
 					@trigger_error( 'ERROR: Can this mistake be rectified during filter?', E_USER_ERROR ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 				},
-				'emit_action_errors'        => static function () {
+				'emit_action_errors'        => static function (): void {
 					@trigger_error( 'ERROR: Can this mistake be rectified during action?', E_USER_ERROR ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 				},
 				'expected_processed'        => false,
@@ -1136,10 +1136,10 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 			'exception'                               => array(
 				'ini_config_options'        => $log_and_display_all,
-				'emit_filter_errors'        => static function () {
+				'emit_filter_errors'        => static function (): void {
 					throw new Exception( 'I take exception to this filter!' );
 				},
-				'emit_action_errors'        => static function () {
+				'emit_action_errors'        => static function (): void {
 					throw new Exception( 'I take exception to this action!' );
 				},
 				'expected_processed'        => false,
@@ -1154,12 +1154,12 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 			'multiple_non_errors'                     => array(
 				'ini_config_options'        => $log_and_display_all,
-				'emit_filter_errors'        => static function () {
+				'emit_filter_errors'        => static function (): void {
 					trigger_error( 'You are history during filter.', E_USER_DEPRECATED );
 					trigger_error( 'POSTED: No trespassing during filter.', E_USER_NOTICE );
 					trigger_error( 'AVISO: Piso mojado durante filtro.', E_USER_WARNING );
 				},
-				'emit_action_errors'        => static function () {
+				'emit_action_errors'        => static function (): void {
 					trigger_error( 'You are history during action.', E_USER_DEPRECATED );
 					trigger_error( 'POSTED: No trespassing during action.', E_USER_NOTICE );
 					trigger_error( 'AVISO: Piso mojado durante acción.', E_USER_WARNING );
@@ -1189,7 +1189,7 @@ class Tests_Template extends WP_UnitTestCase {
 						'html_errors' => false,
 					)
 				),
-				'emit_filter_errors'        => static function () {
+				'emit_filter_errors'        => static function (): void {
 					trigger_error( 'You are history during filter.', E_USER_DEPRECATED );
 				},
 				'emit_action_errors'        => null,
@@ -1209,10 +1209,10 @@ class Tests_Template extends WP_UnitTestCase {
 						'error_append_string'  => '</details>',
 					)
 				),
-				'emit_filter_errors'        => static function () {
+				'emit_filter_errors'        => static function (): void {
 					eval( "trigger_error( 'AVISO: Piso mojado durante filtro.', E_USER_WARNING );" ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- We're in a test!
 				},
-				'emit_action_errors'        => static function () {
+				'emit_action_errors'        => static function (): void {
 					eval( "trigger_error( 'AVISO: Piso mojado durante acción.', E_USER_WARNING );" ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- We're in a test!
 				},
 				'expected_processed'        => true,
@@ -1232,10 +1232,10 @@ class Tests_Template extends WP_UnitTestCase {
 						'display_errors' => 'stderr',
 					)
 				),
-				'emit_filter_errors'        => static function () {
+				'emit_filter_errors'        => static function (): void {
 					trigger_error( 'POSTED: No trespassing during filter.' );
 				},
-				'emit_action_errors'        => static function () {
+				'emit_action_errors'        => static function (): void {
 					trigger_error( 'POSTED: No trespassing during action.' );
 				},
 				'expected_processed'        => true,
@@ -1451,14 +1451,14 @@ class Tests_Template extends WP_UnitTestCase {
 		return array(
 			'block_theme'                              => array(
 				'theme'                   => 'block-theme',
-				'set_up'                  => static function () {},
+				'set_up'                  => static function (): void {},
 				'expected_load_separate'  => true,
 				'expected_on_demand'      => true,
 				'expected_buffer_started' => false,
 			),
 			'classic_theme_with_output_buffer_blocked' => array(
 				'theme'                   => 'default',
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter( 'wp_should_output_buffer_template_for_enhancement', '__return_false' );
 				},
 				'expected_load_separate'  => false,
@@ -1467,7 +1467,7 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 			'classic_theme_with_should_load_separate_core_block_assets_opt_out' => array(
 				'theme'                   => 'default',
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter( 'should_load_separate_core_block_assets', '__return_false' );
 				},
 				'expected_load_separate'  => false,
@@ -1476,7 +1476,7 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 			'classic_theme_with_should_load_block_assets_on_demand_out_out' => array(
 				'theme'                   => 'default',
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter( 'should_load_block_assets_on_demand', '__return_false' );
 				},
 				'expected_load_separate'  => true,
@@ -1485,7 +1485,7 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 			'classic_theme_without_any_opt_out'        => array(
 				'theme'                   => 'default',
-				'set_up'                  => static function () {},
+				'set_up'                  => static function (): void {},
 				'expected_load_separate'  => true,
 				'expected_on_demand'      => true,
 				'expected_buffer_started' => true,
@@ -1618,11 +1618,11 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'classic_theme_styles_omitted'                => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					// Note that wp_enqueue_scripts is used instead of enqueue_block_assets because it runs again at the former action.
 					add_action(
 						'wp_enqueue_scripts',
-						static function () {
+						static function (): void {
 							wp_dequeue_style( 'classic-theme-styles' );
 						},
 						100
@@ -1649,10 +1649,10 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'no_styles_at_enqueued_block_assets'          => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					add_action(
 						'wp_enqueue_scripts',
-						static function () {
+						static function (): void {
 							wp_dequeue_style( 'classic-theme-styles' );
 							wp_dequeue_style( 'custom-block-styles' );
 						},
@@ -1679,8 +1679,8 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'no_global_styles'                            => array(
-				'set_up'            => static function () {
-					$dequeue = static function () {
+				'set_up'            => static function (): void {
+					$dequeue = static function (): void {
 						wp_dequeue_style( 'global-styles' );
 					};
 					add_action( 'wp_enqueue_scripts', $dequeue, 1000 );
@@ -1707,10 +1707,10 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'standard_classic_theme_config_extra_block_library_inline_style_none_inlined' => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					add_action(
 						'enqueue_block_assets',
-						static function () {
+						static function (): void {
 							// Extra CSS which prevents empty inline style containing placeholder from being removed.
 							wp_add_inline_style( 'wp-block-library', '.wp-block-separator{ outline:solid 1px lime; }' );
 						}
@@ -1736,7 +1736,7 @@ class Tests_Template extends WP_UnitTestCase {
 					),
 					'BODY' => array(),
 				),
-				'assert'            => static function ( string $buffer, string $filtered_buffer ) {
+				'assert'            => static function ( string $buffer, string $filtered_buffer ): void {
 					$block_separator_core_style_span = null;
 					$block_separator_custom_style_span = null;
 					$processor = new class( $filtered_buffer ) extends WP_HTML_Tag_Processor {
@@ -1768,10 +1768,10 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'standard_classic_theme_config_extra_block_library_inline_style_all_inlined' => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					add_action(
 						'enqueue_block_assets',
-						static function () {
+						static function (): void {
 							// Extra CSS which prevents empty inline style containing placeholder from being removed.
 							wp_add_inline_style( 'wp-block-library', '.wp-block-separator{ outline:solid 1px lime; }' );
 						}
@@ -1797,7 +1797,7 @@ class Tests_Template extends WP_UnitTestCase {
 					),
 					'BODY' => array(),
 				),
-				'assert'            => static function ( string $buffer, string $filtered_buffer ) {
+				'assert'            => static function ( string $buffer, string $filtered_buffer ): void {
 					$block_separator_inline_style_start_tag = '<style id="wp-block-separator-inline-css">';
 					$block_separator_custom_style           = '.wp-block-separator{ outline:solid 1px lime; }';
 					self::assertStringContainsString( $block_separator_inline_style_start_tag, $filtered_buffer );
@@ -1809,7 +1809,7 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'classic_theme_opt_out_separate_block_styles' => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					add_filter( 'should_load_separate_core_block_assets', '__return_false' );
 				},
 				'content'           => $blocks_content,
@@ -1832,7 +1832,7 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'_wp_footer_scripts_removed'                  => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					remove_action( 'wp_print_footer_scripts', '_wp_footer_scripts' );
 				},
 				'content'           => $blocks_content,
@@ -1844,7 +1844,7 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'wp_print_footer_scripts_removed'             => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					remove_action( 'wp_footer', 'wp_print_footer_scripts', 20 );
 				},
 				'content'           => $blocks_content,
@@ -1856,7 +1856,7 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'both_actions_removed'                        => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					remove_action( 'wp_print_footer_scripts', '_wp_footer_scripts' );
 					remove_action( 'wp_footer', 'wp_print_footer_scripts' );
 				},
@@ -1869,7 +1869,7 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'disable_block_library_and_load_combined'     => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					add_action(
 						'enqueue_block_assets',
 						function (): void {
@@ -1899,10 +1899,10 @@ class Tests_Template extends WP_UnitTestCase {
 
 			// This tests the Elementor scenario (e.g. Hello Elementor).
 			'dequeue_block_library_but_with_theme_json_and_no_block_content' => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					add_action(
 						'wp_enqueue_scripts',
-						static function () {
+						static function (): void {
 							wp_dequeue_style( 'wp-block-library' );
 							wp_dequeue_style( 'wp-block-library-theme' );
 							wp_dequeue_style( 'custom-block-styles' );
@@ -1947,10 +1947,10 @@ class Tests_Template extends WP_UnitTestCase {
 
 			// This tests the Elementor scenario but a theme.json is not present.
 			'dequeue_block_library_but_without_theme_json_and_no_block_content' => array(
-				'set_up'            => static function () {
+				'set_up'            => static function (): void {
 					add_action(
 						'wp_enqueue_scripts',
-						static function () {
+						static function (): void {
 							wp_dequeue_style( 'wp-block-library' );
 							wp_dequeue_style( 'wp-block-library-theme' );
 							wp_dequeue_style( 'custom-block-styles' );
@@ -2048,7 +2048,7 @@ class Tests_Template extends WP_UnitTestCase {
 		 */
 		add_action(
 			'enqueue_block_assets',
-			static function () {
+			static function (): void {
 				wp_enqueue_style( 'custom-block-styles', 'https://example.com/custom-block-styles.css', array(), null );
 			}
 		);
@@ -2078,7 +2078,7 @@ class Tests_Template extends WP_UnitTestCase {
 		// Enqueue a style at the normal spot.
 		add_action(
 			'wp_enqueue_scripts',
-			static function () {
+			static function (): void {
 				wp_enqueue_style( 'normal', 'https://example.com/normal.css' );
 				wp_add_inline_style( 'normal', '/* NORMAL */' );
 			}

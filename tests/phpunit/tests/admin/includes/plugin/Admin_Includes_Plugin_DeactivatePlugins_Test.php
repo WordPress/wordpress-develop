@@ -30,7 +30,7 @@ class Admin_Includes_Plugin_DeactivatePlugins_Test extends WP_UnitTestCase {
 		foreach ( array( 'deactivate_plugin', 'deactivate_a/a.php', 'deactivate_b/b.php', 'deactivated_plugin' ) as $hook ) {
 			add_action(
 				$hook,
-				function ( ...$args ) use ( $hook ) {
+				function ( ...$args ) use ( $hook ): void {
 					$this->calls[] = array( $hook, $args );
 				},
 				10,

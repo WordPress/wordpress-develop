@@ -303,7 +303,7 @@ class Tests_Widgets_wpWidgetMeta extends WP_UnitTestCase {
 		add_action( 'wp_meta', array( $action, 'action' ) );
 		add_action(
 			'wp_meta',
-			static function () {
+			static function (): void {
 				echo '<li class="custom-meta">Custom item</li>';
 			}
 		);

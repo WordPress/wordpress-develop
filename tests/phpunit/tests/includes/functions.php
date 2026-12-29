@@ -58,7 +58,7 @@ class Tests_Includes_Functions extends WP_UnitTestCase {
 			'static method string' => array( 'WP_Hook::build_preinitialized_hooks' ),
 			'static method array'  => array( array( 'WP_Hook', 'build_preinitialized_hooks' ) ),
 			'object method'        => array( array( new ArrayObject(), 'count' ) ),
-			'closure'              => array( static function () {} ),
+			'closure'              => array( static function (): void {} ),
 		);
 	}
 }

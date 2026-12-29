@@ -307,7 +307,7 @@ class Tests_Admin_ExportWp extends WP_UnitTestCase {
 		// Add filter to make get_comment return null.
 		add_action(
 			'export_wp',
-			static function () {
+			static function (): void {
 				add_filter( 'get_comment', '__return_null' );
 			}
 		);

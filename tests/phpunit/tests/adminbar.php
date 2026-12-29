@@ -1060,7 +1060,7 @@ class Tests_AdminBar extends WP_UnitTestCase {
 		remove_all_actions( $hook_name );
 		add_action(
 			$hook_name,
-			static function () use ( $admin_bar, &$admin_bar_html ) {
+			static function () use ( $admin_bar, &$admin_bar_html ): void {
 				$admin_bar_html = get_echo( array( $admin_bar, 'render' ) );
 			}
 		);

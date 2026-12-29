@@ -115,7 +115,7 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 		wp_register_widget_control(
 			'testwidget',
 			'WP test widget',
-			static function () {
+			static function (): void {
 				// check if anything's been sent.
 				if ( isset( $_POST['update_testwidget'] ) ) {
 					$settings = get_option( 'widget_testwidget', array() );
@@ -134,7 +134,7 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 		wp_register_sidebar_widget(
 			'testwidget',
 			'WP test widget',
-			static function () {
+			static function (): void {
 				$settings = wp_parse_args(
 					get_option( 'widget_testwidget', array() ),
 					array(

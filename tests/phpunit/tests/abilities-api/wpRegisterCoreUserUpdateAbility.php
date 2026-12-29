@@ -1336,7 +1336,7 @@ class Tests_Abilities_API_WpRegisterCoreUserUpdateAbility extends WP_Abilities_U
 		$current_users = array();
 		add_action(
 			'profile_update',
-			static function () use ( &$current_users ) {
+			static function () use ( &$current_users ): void {
 				$current_users[] = get_current_user_id();
 			}
 		);

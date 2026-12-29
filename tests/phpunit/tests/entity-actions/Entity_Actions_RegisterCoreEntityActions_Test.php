@@ -520,7 +520,7 @@ class Entity_Actions_RegisterCoreEntityActions_Test extends WP_UnitTestCase {
 	 * @ticket 66343
 	 */
 	public function test_a_plugin_can_remove_and_replace_core_actions() {
-		$callback = static function () {
+		$callback = static function (): void {
 			wp_unregister_entity_actions( 'postType', 'page', array( 'order-pages' ) );
 			$trash = wp_unregister_entity_actions( 'postType', 'page', array( 'move-to-trash' ) );
 			wp_register_entity_actions(

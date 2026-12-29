@@ -143,7 +143,7 @@ class Tests_Admin_LanguagePackUpgrader extends WP_UnitTestCase {
 		$this->run_bulk_upgrade(
 			array( $updates['core'], $updates['plugin'] ),
 			array( 'success', 'false' ),
-			static function ( $attempt ) use ( $updates ) {
+			static function ( $attempt ) use ( $updates ): void {
 				if ( 1 === $attempt ) {
 					// Add deferrals and remove an old one after the first success.
 					wp_set_deferred_translation_updates( array( $updates['core'], $updates['plugin'], $updates['theme'] ) );
@@ -197,7 +197,7 @@ class Tests_Admin_LanguagePackUpgrader extends WP_UnitTestCase {
 			++$writes;
 			return $value;
 		};
-		$action = static function () use ( &$writes ) {
+		$action = static function () use ( &$writes ): void {
 			++$writes;
 		};
 

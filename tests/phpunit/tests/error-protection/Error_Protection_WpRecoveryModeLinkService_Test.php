@@ -319,7 +319,7 @@ class Error_Protection_WpRecoveryModeLinkService_Test extends WP_UnitTestCase {
 		add_filter( 'recovery_mode_cookie_length', $cookie_length_callback );
 
 		$redirect_location = '';
-		$redirect_callback = function ( $location ) use ( &$redirect_location ) {
+		$redirect_callback = function ( $location ) use ( &$redirect_location ): void {
 			$redirect_location = $location;
 			// Throw an exception to halt execution before die; is reached.
 			throw new Exception( 'redirect_intercepted' );

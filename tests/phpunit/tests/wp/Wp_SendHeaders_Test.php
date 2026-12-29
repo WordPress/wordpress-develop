@@ -20,7 +20,7 @@ class Wp_SendHeaders_Test extends WP_UnitTestCase {
 	public function test_send_headers_runs_after_posts_have_been_queried() {
 		add_action(
 			'send_headers',
-			function ( $wp ) {
+			function ( $wp ): void {
 				$this->assertQueryTrue( 'is_front_page', 'is_home' );
 			}
 		);
@@ -34,7 +34,7 @@ class Wp_SendHeaders_Test extends WP_UnitTestCase {
 	public function test_send_headers_sets_x_pingback_for_single_posts_that_allow_pings() {
 		add_action(
 			'wp_headers',
-			function ( $headers ) {
+			function ( $headers ): void {
 				$this->assertArrayHasKey( 'X-Pingback', $headers );
 			}
 		);

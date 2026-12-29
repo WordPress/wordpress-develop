@@ -15,7 +15,7 @@ add_filter(
 
 		add_action(
 			'shutdown',
-			static function () use ( $server_timing_values, $template_start, $wpdb ) {
+			static function () use ( $server_timing_values, $template_start, $wpdb ): void {
 				$output = ob_get_clean();
 
 				$server_timing_values['template'] = microtime( true ) - $template_start;
@@ -52,14 +52,14 @@ add_filter(
 
 add_action(
 	'admin_init',
-	static function () {
+	static function (): void {
 		global $timestart, $wpdb;
 
 		ob_start();
 
 		add_action(
 			'shutdown',
-			static function () use ( $wpdb, $timestart ) {
+			static function () use ( $wpdb, $timestart ): void {
 				$output = ob_get_clean();
 
 				$server_timing_values = array();

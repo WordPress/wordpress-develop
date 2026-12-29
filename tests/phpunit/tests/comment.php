@@ -3024,7 +3024,7 @@ class Tests_Comment extends WP_UnitTestCase {
 		$result  = array();
 
 		// Prime a query before its matching metadata is added, then repeat it afterwards.
-		$observer = static function ( $meta_id, $comment_id, $meta_key ) use ( $args, &$result ) {
+		$observer = static function ( $meta_id, $comment_id, $meta_key ) use ( $args, &$result ): void {
 			if ( 'first_meta_key' === $meta_key ) {
 				$result['before'] = get_comments( $args );
 			}

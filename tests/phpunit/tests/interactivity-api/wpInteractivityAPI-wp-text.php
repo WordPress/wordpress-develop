@@ -72,7 +72,7 @@ class Tests_WP_Interactivity_API_WP_Text extends WP_UnitTestCase {
 				'false' => false,
 				'null'  => null,
 				'array' => array(),
-				'func'  => function () {},
+				'func'  => function (): void {},
 			)
 		);
 		$html     = '<div data-wp-text="myPlugin::state.true">Text</div>';

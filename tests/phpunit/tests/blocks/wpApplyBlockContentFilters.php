@@ -53,7 +53,7 @@ class Tests_Blocks_WpApplyBlockContentFilters extends WP_UnitTestCase {
 		register_block_type(
 			self::TEST_EXCEPTION_BLOCK_NAME,
 			array(
-				'render_callback' => static function () {
+				'render_callback' => static function (): void {
 					throw new Exception( 'Block rendering failed.' );
 				},
 			)

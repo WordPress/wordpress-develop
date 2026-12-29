@@ -5683,7 +5683,7 @@ function _wp_theme_json_webfonts_handler() {
 	 * @uses $fn_convert_keys_to_kebab_case To run the function that converts keys into kebab-case.
 	 * @uses $fn_validate_webfont To run the function that validates each font-face (webfont) from theme.json.
 	 */
-	$fn_register_webfonts = static function() use ( &$registered_webfonts, $fn_get_webfonts_from_theme_json, $fn_convert_keys_to_kebab_case, $fn_validate_webfont, $fn_transform_src_into_uri ) {
+	$fn_register_webfonts = static function() use ( &$registered_webfonts, $fn_get_webfonts_from_theme_json, $fn_convert_keys_to_kebab_case, $fn_validate_webfont, $fn_transform_src_into_uri ): void {
 		$registered_webfonts = array();
 
 		foreach ( $fn_get_webfonts_from_theme_json() as $webfont ) {
@@ -5899,7 +5899,7 @@ function _wp_theme_json_webfonts_handler() {
 	 *
 	 * @uses $fn_get_css To run the function that gets the CSS.
 	 */
-	$fn_generate_and_enqueue_styles = static function() use ( $fn_get_css ) {
+	$fn_generate_and_enqueue_styles = static function() use ( $fn_get_css ): void {
 		// Generate the styles.
 		$styles = $fn_get_css();
 
@@ -5923,7 +5923,7 @@ function _wp_theme_json_webfonts_handler() {
 	 *
 	 * @uses $fn_get_css To run the function that gets the CSS.
 	 */
-	$fn_generate_and_enqueue_editor_styles = static function() use ( $fn_get_css ) {
+	$fn_generate_and_enqueue_editor_styles = static function() use ( $fn_get_css ): void {
 		// Generate the styles.
 		$styles = $fn_get_css();
 

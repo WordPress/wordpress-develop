@@ -860,7 +860,7 @@ class WP_Theme_JSON {
 	 */
 	private function process_pseudo_selectors( $node, $base_selector, $settings, $block_name, $block_metadata = null, $style_variation = null ) {
 		$pseudo_declarations = array();
-		$add_declarations    = static function ( $selector, $declarations ) use ( &$pseudo_declarations ) {
+		$add_declarations    = static function ( $selector, $declarations ) use ( &$pseudo_declarations ): void {
 			if ( empty( $declarations ) ) {
 				return;
 			}

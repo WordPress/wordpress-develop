@@ -1725,13 +1725,13 @@ class Ai_Client_WpAiClientPromptBuilder_Test extends WP_UnitTestCase {
 
 		add_action(
 			'wp_ai_client_before_generate_result',
-			static function () use ( &$hook_order ) {
+			static function () use ( &$hook_order ): void {
 				$hook_order[] = 'before';
 			}
 		);
 		add_action(
 			'wp_ai_client_after_generate_result',
-			static function () use ( &$hook_order ) {
+			static function () use ( &$hook_order ): void {
 				$hook_order[] = 'after';
 			}
 		);

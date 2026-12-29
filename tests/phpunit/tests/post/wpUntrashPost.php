@@ -93,7 +93,7 @@ class Tests_Post_WpUntrashPost extends WP_UnitTestCase {
 	public function test_untrash_post_hook() {
 		add_action(
 			'untrash_post',
-			function ( $post_id, $previous_status ) {
+			function ( $post_id, $previous_status ): void {
 				$this->assertSame( $this->trashed_post->ID, $post_id, 'untrash_post first parameter should be the trashed post ID.' );
 				$this->assertSame( $this->trashed_post->post_status, $previous_status, 'untrash_post second parameter should be the previous trashed post status.' );
 			},
@@ -117,7 +117,7 @@ class Tests_Post_WpUntrashPost extends WP_UnitTestCase {
 	public function test_untrashed_post_hook() {
 		add_action(
 			'untrashed_post',
-			function ( $post_id, $previous_status ) {
+			function ( $post_id, $previous_status ): void {
 				$this->assertSame( $this->trashed_post->ID, $post_id, 'untrashed_post first parameter should be the trashed post ID.' );
 				$this->assertSame( $this->trashed_post->post_status, $previous_status, 'untrashed_post second parameter should be the previous trashed post status.' );
 			},
@@ -150,7 +150,7 @@ class Tests_Post_WpUntrashPost extends WP_UnitTestCase {
 		$statuses_when_restoring_comments = array();
 		add_action(
 			'untrash_post_comments',
-			static function ( $post_id ) use ( &$statuses_when_restoring_comments ) {
+			static function ( $post_id ) use ( &$statuses_when_restoring_comments ): void {
 				$statuses_when_restoring_comments[] = get_post_status( $post_id );
 			}
 		);

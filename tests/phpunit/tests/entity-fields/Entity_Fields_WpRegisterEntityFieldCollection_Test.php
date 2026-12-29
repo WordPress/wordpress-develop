@@ -33,7 +33,7 @@ class Entity_Fields_WpRegisterEntityFieldCollection_Test extends WP_Entity_Field
 		$directory = DIR_TESTDATA . '/entity-fields/collections/' . $fixture;
 		$results   = array();
 		$this->on_entity_fields_api_init(
-			static function () use ( $directory, $collections, &$results ) {
+			static function () use ( $directory, $collections, &$results ): void {
 				foreach ( $collections as $collection ) {
 					$results[ $collection ] = wp_register_entity_field_collection( $directory . '/' . $collection );
 				}
@@ -145,7 +145,7 @@ class Entity_Fields_WpRegisterEntityFieldCollection_Test extends WP_Entity_Field
 		$directory = DIR_TESTDATA . '/entity-fields/collections/duplicate/book';
 		$result    = null;
 		$this->on_entity_fields_api_init(
-			static function () use ( $directory, &$result ) {
+			static function () use ( $directory, &$result ): void {
 				wp_register_entity_fields(
 					'defaults',
 					'postType',

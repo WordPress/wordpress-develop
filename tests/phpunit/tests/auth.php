@@ -1720,7 +1720,7 @@ class Tests_Auth extends WP_UnitTestCase {
 
 		add_action(
 			'wp_authenticate_application_password_errors',
-			static function ( WP_Error $error ) {
+			static function ( WP_Error $error ): void {
 				$error->add( 'my_code', 'My Error' );
 			}
 		);

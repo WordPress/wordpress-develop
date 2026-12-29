@@ -346,7 +346,7 @@ class WP_Test_REST_Categories_Controller extends WP_Test_REST_Controller_Testcas
 		$queued = array();
 		add_action(
 			'metadata_lazyloader_queued_objects',
-			static function ( $object_ids, $object_type ) use ( &$queued ) {
+			static function ( $object_ids, $object_type ) use ( &$queued ): void {
 				if ( 'term' === $object_type ) {
 					$queued = array_merge( $queued, $object_ids );
 				}

@@ -2170,7 +2170,7 @@ class Tests_REST_API_WpRestAbilitiesV1RunController extends WP_UnitTestCase {
 			);
 		}
 
-		$unexpected_callback = function () {
+		$unexpected_callback = function (): void {
 			$this->fail( 'Sanitization errors must stop permission checks and execution.' );
 		};
 		$this->register_test_ability(
