@@ -1984,7 +1984,7 @@ function resolve_pattern_blocks( $blocks ) {
 		if ( 'core/pattern' === $blocks[ $i ]['blockName'] ) {
 			$attrs = $blocks[ $i ]['attrs'];
 
-			if ( empty( $attrs['slug'] ) ) {
+			if ( empty( $attrs['slug'] ) || ! is_string( $attrs['slug'] ) ) {
 				++$i;
 				continue;
 			}

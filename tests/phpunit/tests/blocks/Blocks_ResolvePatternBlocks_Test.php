@@ -105,6 +105,7 @@ class Blocks_ResolvePatternBlocks_Test extends WP_UnitTestCase {
 	 * @dataProvider data_should_resolve_pattern_blocks_as_expected
 	 *
 	 * @ticket 61228
+	 * @ticket 67274
 	 *
 	 * @param string $blocks   A string representing blocks that need resolving.
 	 * @param string $expected Expected result.
@@ -125,6 +126,11 @@ class Blocks_ResolvePatternBlocks_Test extends WP_UnitTestCase {
 			'pattern with no slug attribute' => array(
 				'<!-- wp:pattern /-->',
 				'<!-- wp:pattern /-->',
+			),
+			// Leaves the block as is when the slug is not a string.
+			'pattern with non-string slug'   => array(
+				'<!-- wp:pattern {"slug":{"object":"value"}} /-->',
+				'<!-- wp:pattern {"slug":{"object":"value"}} /-->',
 			),
 			// Resolves the pattern.
 			'test pattern'                   => array(
