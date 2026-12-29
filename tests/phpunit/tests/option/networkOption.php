@@ -470,4 +470,88 @@ class Tests_Option_NetworkOption extends WP_UnitTestCase {
 		// The global pre filter should short-circuit and return $expected_val regardless of storage or default.
 		$this->assertSame( $expected_val, $actual_val );
 	}
+
+	/**
+	 * Tests that update_network_option() adds the option when the cache holds a value
+	 * for a row that is no longer in the database.
+	 *
+	 * @ticket 63594
+	 *
+	 * @group ms-required
+	 *
+	 * @covers ::update_network_option
+	 */
+	public function test_update_network_option_adds_option_when_cached_row_is_missing() {
+		global $wpdb;
+
+		$option = 'ticket_63594_missing_row';
+		add_network_option( 1, $option, 'old' );
+
+		// Remove the row behind the cache, as a database restore without a cache flush would.
+		$wpdb->delete(
+			$wpdb->sitemeta,
+			array(
+				'site_id'  => 1,
+				'meta_key' => $option,
+			)
+		);
+
+		$this->assertTrue( update_network_option( 1, $option, 'new' ), 'The option should be added when its row is missing.' );
+		$this->assertSame( 'new', get_network_option( 1, $option ), 'The cache should hold the new value.' );
+
+		wp_cache_delete( "1:$option", 'site-options' );
+		$this->assertSame( 'new', get_network_option( 1, $option ), 'The database should hold the new value.' );
+	}
+
+	/**
+	 * Tests that update_network_option() does not add a second row when the row already
+	 * holds the new value and only the cache is stale.
+	 *
+	 * @ticket 63594
+	 *
+	 * @group ms-required
+	 *
+	 * @covers ::update_network_option
+	 */
+	public function test_update_network_option_does_not_duplicate_row_when_cache_is_stale() {
+		global $wpdb;
+
+		$option = 'ticket_63594_stale_cache';
+		add_network_option( 1, $option, 'old' );
+
+		// Change the row behind the cache.
+		$wpdb->update(
+			$wpdb->sitemeta,
+			array( 'meta_value' => 'new' ),
+			array(
+				'site_id'  => 1,
+				'meta_key' => $option,
+			)
+		);
+
+		update_network_option( 1, $option, 'new' );
+
+		$rows = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM $wpdb->sitemeta WHERE site_id = %d AND meta_key = %s",
+				1,
+				$option
+			)
+		);
+		$this->assertSame( 1, $rows, 'There should still be exactly one row for the option.' );
+	}
+
+	/**
+	 * Tests that update_network_option() still returns false when the value doesn't change.
+	 *
+	 * @ticket 63594
+	 *
+	 * @covers ::update_network_option
+	 */
+	public function test_update_network_option_returns_false_for_unchanged_value() {
+		$option = 'ticket_63594_unchanged';
+		add_network_option( 1, $option, 'same' );
+
+		$this->assertFalse( update_network_option( 1, $option, 'same' ) );
+	}
 }

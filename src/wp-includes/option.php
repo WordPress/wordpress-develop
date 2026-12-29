@@ -2487,6 +2487,26 @@ function update_network_option( $network_id, $option, $value ) {
 		if ( $result ) {
 			$cache_key = "$network_id:$option";
 			wp_cache_set( $cache_key, $value, 'site-options' );
+		} elseif ( 0 === $result ) {
+			/*
+			 * No row was changed. Either the row already holds this value, or there is no row:
+			 * the old value came from a cache that outlived it, for example after the database
+			 * was restored without flushing the object cache. In that case, add the option
+			 * instead. The stale cache entry has to go first, or add_network_option() finds it
+			 * and refuses to add the option.
+			 */
+			$row_exists = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT meta_id FROM $wpdb->sitemeta WHERE meta_key = %s AND site_id = %d LIMIT 1",
+					$option,
+					$network_id
+				)
+			);
+
+			if ( ! $row_exists ) {
+				wp_cache_delete( "$network_id:$option", 'site-options' );
+				return add_network_option( $network_id, $option, $value );
+			}
 		}
 	}
 
