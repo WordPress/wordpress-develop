@@ -97,6 +97,50 @@ class Comment_WpUpdateCommentCountNow_Test extends WP_UnitTestCase {
 		$this->assertSame( '1', get_comments_number( $post_id ) );
 	}
 
+	/**
+	 * The stored count follows the filtered set and not a hard-coded 'note' literal.
+	 *
+	 * @ticket 65537
+	 *
+	 * @dataProvider data_excluded_types
+	 *
+	 * @param string[] $excluded_types Comment types returned by the filter.
+	 * @param string   $expected       Expected comment count.
+	 */
+	public function test_count_follows_the_filtered_excluded_types( array $excluded_types, string $expected ): void {
+		$post_id = self::factory()->post->create();
+
+		foreach ( array( 'comment', 'note', 'review' ) as $comment_type ) {
+			self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_type'     => $comment_type,
+					'comment_approved' => 1,
+				)
+			);
+		}
+
+		add_filter(
+			'default_excluded_comment_types',
+			static function () use ( $excluded_types ): array {
+				return $excluded_types;
+			}
+		);
+
+		$this->assertTrue( wp_update_comment_count_now( $post_id ), 'The count should be updated.' );
+		$this->assertSame( $expected, get_comments_number( $post_id ), 'The count should leave out only the excluded types.' );
+	}
+
+	/**
+	 * @return array<string, array{string[], string}>
+	 */
+	public function data_excluded_types(): array {
+		return array(
+			'an added type' => array( array( 'note', 'reaction', 'review' ), '1' ),
+			'an empty set'  => array( array(), '3' ),
+		);
+	}
+
 	public function _return_100() {
 		return 100;
 	}

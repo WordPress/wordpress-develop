@@ -71,6 +71,8 @@ class Date_Mysql2date_Test extends WP_UnitTestCase {
 	 */
 	public function test_mysql2date_should_format_time_with_deprecated_time_zone() {
 		$timezone = 'America/Buenos_Aires'; // This timezone was deprecated pre-PHP 5.6.
+		$this->skipWithoutTimezone( $timezone );
+
 		update_option( 'timezone_string', $timezone );
 		$datetime = new DateTime( 'now', new DateTimeZone( $timezone ) );
 		$rfc3339  = $datetime->format( DATE_RFC3339 );

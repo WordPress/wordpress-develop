@@ -212,3 +212,11 @@ assertType( 'array{post_type?: string, per_page?: int, ...}', $value );
 /** This filter is documented in wp-includes/canonical.php */
 $value = apply_filters( $hook_name, 123 );
 assertType( 'mixed', $value );
+
+/** This filter is documented in wp-includes/canonical.php */
+$value = apply_filters( 'documented_aliased_filter', array() );
+assertType( 'array{id: int, name: string}', $value );
+
+/** This filter is documented in wp-includes/canonical.php */
+$value = apply_filters( "edit_item_{$context}", 123, $context );
+assertType( 'string', $value );

@@ -11,6 +11,13 @@ require_once __DIR__ . '/base.php';
 
 class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 
+	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
+	private $temp_files = array();
+
 	public $editor_engine = 'WP_Image_Editor_Imagick';
 
 	public function set_up() {
@@ -23,6 +30,13 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 	}
 
 	public function tear_down() {
+		foreach ( array_reverse( $this->temp_files ) as $temp_file ) {
+			// Cleanup is best effort and must not mask test failures.
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+			@unlink( $temp_file );
+		}
+		$this->temp_files = array();
+
 		$folder = DIR_TESTDATA . '/images/waffles-*.jpg';
 
 		foreach ( glob( $folder ) as $file ) {
@@ -473,7 +487,12 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 		$imagick_image_editor = new WP_Image_Editor_Imagick( $file );
 		$imagick_image_editor->load();
 
-		$save_to_file = tempnam( get_temp_dir(), '' ) . '.png';
+		$temp_file = tempnam( get_temp_dir(), 'wp-image-' );
+		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
+
+		$save_to_file       = $temp_file . '-transparent.png';
+		$this->temp_files[] = $save_to_file;
 
 		$imagick_image_editor->save( $save_to_file );
 
@@ -482,8 +501,6 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 		$expected = $pixel->getColorValue( imagick::COLOR_ALPHA );
 
 		$this->assertImageAlphaAtPointImagick( $save_to_file, array( 0, 0 ), $expected );
-
-		unlink( $save_to_file );
 	}
 
 	/**
@@ -498,7 +515,12 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 		$imagick_image_editor->load();
 
 		$imagick_image_editor->resize( 5, 5 );
-		$save_to_file = tempnam( get_temp_dir(), '' ) . '.png';
+		$temp_file = tempnam( get_temp_dir(), 'wp-image-' );
+		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
+
+		$save_to_file       = $temp_file . '-transparent.png';
+		$this->temp_files[] = $save_to_file;
 
 		$imagick_image_editor->save( $save_to_file );
 
@@ -507,8 +529,6 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 		$expected = $pixel->getColorValue( imagick::COLOR_ALPHA );
 
 		$this->assertImageAlphaAtPointImagick( $save_to_file, array( 0, 0 ), $expected );
-
-		unlink( $save_to_file );
 	}
 
 	/**
@@ -521,7 +541,12 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 		$pre_rotate_pixel  = $pre_rotate_editor->getImagePixelColor( 0, 0 );
 		$pre_rotate_alpha  = $pre_rotate_pixel->getColorValue( imagick::COLOR_ALPHA );
 
-		$save_to_file = tempnam( get_temp_dir(), '' ) . '.png';
+		$temp_file = tempnam( get_temp_dir(), 'wp-image-' );
+		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
+
+		$save_to_file       = $temp_file . '-transparent.png';
+		$this->temp_files[] = $save_to_file;
 		$pre_rotate_editor->writeImage( $save_to_file );
 		$pre_rotate_editor->destroy();
 
@@ -532,8 +557,6 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 		$imagick_image_editor->save( $save_to_file );
 
 		$this->assertImageAlphaAtPointImagick( $save_to_file, array( 0, 0 ), $pre_rotate_alpha );
-
-		unlink( $save_to_file );
 	}
 
 	/**
@@ -744,24 +767,33 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 
 		// Test ability to save 10-bit image.
 		$imagick->setImageDepth( 10 );
-		$test_file = tempnam( get_temp_dir(), '' ) . 'test10.avif';
-		$imagick->writeImage( $test_file );
-		$im = new Imagick( $test_file );
+		$temp_file = tempnam( get_temp_dir(), 'wp-image-' );
+		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
 
-		if ( $im->getImageDepth() !== 10 ) {
+		$test_file          = $temp_file . '-test10.avif';
+		$this->temp_files[] = $test_file;
+		$imagick->writeImage( $test_file );
+		$im          = new Imagick( $test_file );
+		$saved_depth = $im->getImageDepth();
+		$im->destroy();
+
+		if ( 10 !== $saved_depth ) {
 			$this->markTestSkipped( 'Imagick is unable to save a 10 bit image.' );
 		}
-		$im->destroy();
-		unlink( $test_file );
 
 		// Test default behavior preserves 10-bit depth.
 		$imagick_image_editor->load();
 		$imagick_image_editor->resize( 100, 50 );
-		$test_file = tempnam( get_temp_dir(), '' ) . 'test1.avif';
+		$temp_file = tempnam( get_temp_dir(), 'wp-image-' );
+		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
+
+		$test_file          = $temp_file . '-test1.avif';
+		$this->temp_files[] = $test_file;
 		$imagick_image_editor->save( $test_file );
 		$im = new Imagick( $test_file );
 		$this->assertSame( 10, $im->getImageDepth() );
-		unlink( $test_file );
 		$im->destroy();
 
 		// Test filter can set 8-bit depth
@@ -769,11 +801,15 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 		$imagick_image_editor = new WP_Image_Editor_Imagick( $file );
 		$imagick_image_editor->load();
 		$imagick_image_editor->resize( 100, 50 );
-		$test_file = tempnam( get_temp_dir(), '' ) . 'test2.avif';
+		$temp_file = tempnam( get_temp_dir(), 'wp-image-' );
+		$this->assertNotFalse( $temp_file );
+		$this->temp_files[] = $temp_file;
+
+		$test_file          = $temp_file . '-test2.avif';
+		$this->temp_files[] = $test_file;
 		$imagick_image_editor->save( $test_file );
 		$im = new Imagick( $test_file );
 		$this->assertSame( 8, $im->getImageDepth() );
-		unlink( $test_file );
 		$im->destroy();
 	}
 
