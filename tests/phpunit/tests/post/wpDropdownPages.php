@@ -219,4 +219,78 @@ NO;
 
 		$this->assertMatchesRegularExpression( '/<select[^>]+class=\'bar\'/', $found );
 	}
+
+	/**
+	 * @ticket 41714
+	 */
+	public function test_wp_dropdown_pages_with_dropdown_fields_renders_the_same_options_without_loading_content() {
+		global $wpdb;
+
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_title'   => 'Parent',
+				'post_content' => 'Long content',
+			)
+		);
+		$child_id  = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_title'  => 'Child',
+				'post_parent' => $parent_id,
+			)
+		);
+		clean_post_cache( $parent_id );
+		clean_post_cache( $child_id );
+		$bump      = '&nbsp;&nbsp;&nbsp;';
+		$expected  = "<select name='page_id' id='page_id'>\n";
+		$expected .= "\t<option value=\"0\">None</option>\n";
+		$expected .= "\t<option class=\"level-0\" value=\"$parent_id\">Parent</option>\n";
+		$expected .= "\t<option class=\"level-1\" value=\"$child_id\" selected=\"selected\">{$bump}Child</option>\n";
+		$expected .= "</select>\n";
+
+		$queries = array();
+		$collect = static function ( $query ) use ( &$queries ) {
+			$queries[] = $query;
+			return $query;
+		};
+		add_filter( 'query', $collect );
+		$found = wp_dropdown_pages(
+			array(
+				'echo'              => 0,
+				'selected'          => $child_id,
+				'show_option_none'  => 'None',
+				'option_none_value' => '0',
+				'fields'            => 'dropdown',
+			)
+		);
+		remove_filter( 'query', $collect );
+
+		$this->assertSame( $expected, $found );
+		$this->assertStringNotContainsString( "{$wpdb->posts}.*", implode( "\n", $queries ) );
+	}
+
+	/**
+	 * @ticket 41714
+	 */
+	public function test_wp_dropdown_pages_with_dropdown_fields_falls_back_for_unloaded_value_field() {
+		$page_id = self::factory()->post->create(
+			array(
+				'post_type'  => 'page',
+				'post_title' => 'A page',
+			)
+		);
+		$guid    = get_post( $page_id )->guid;
+
+		$found = wp_dropdown_pages(
+			array(
+				'echo'        => 0,
+				'fields'      => 'dropdown',
+				'value_field' => 'guid',
+			)
+		);
+
+		$this->assertNotEmpty( $guid );
+		$this->assertStringContainsString( 'value="' . esc_attr( $guid ) . '"', $found );
+	}
 }
