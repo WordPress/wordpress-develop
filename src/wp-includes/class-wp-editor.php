@@ -1557,6 +1557,47 @@ final class _WP_Editors {
 	}
 
 	/**
+	 * Prints the editor settings while preserving the source of plugin callbacks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $script The TinyMCE and Quicktags pre-initialization script.
+	 */
+	private static function print_editor_init_script( $script ) {
+		/*
+		 * The inline script helper escapes opening SCRIPT tags, which changes
+		 * the value of tagged template literals such as String.raw`<script>`.
+		 */
+		if ( false === stripos( $script, '<script' ) ) {
+			wp_print_inline_script_tag( $script );
+			return;
+		}
+
+		// The HTML parser normalizes line endings when reading the script text.
+		$data      = "\n" . trim( $script, "\n\r " ) . "\n";
+		$expected  = str_replace( array( "\r\n", "\r" ), "\n", $data );
+		$processor = new WP_HTML_Tag_Processor( "<script>{$data}</script>" );
+
+		// Fall back to escaping if the parser does not read the entire script as its text.
+		if ( ! $processor->next_tag( 'SCRIPT' ) || $expected !== $processor->get_modifiable_text() ) {
+			wp_print_inline_script_tag( $script );
+			return;
+		}
+
+		/** This filter is documented in wp-includes/script-loader.php */
+		$attributes = apply_filters( 'wp_inline_script_attributes', array(), $data );
+
+		// As in wp_get_inline_script_tag(), keep the first occurrence of each attribute.
+		foreach ( $attributes as $name => $value ) {
+			if ( null === $processor->get_attribute( $name ) ) {
+				$processor->set_attribute( $name, $value ?? true );
+			}
+		}
+
+		echo "{$processor->get_updated_html()}\n";
+	}
+
+	/**
 	 * Print (output) the TinyMCE configuration and initialization scripts.
 	 *
 	 * @since 3.3.0
@@ -1614,7 +1655,7 @@ final class _WP_Editors {
 		$drag_drop_upload = self::$drag_drop_upload ? 'dragDropUpload: true,' : '';
 		$ref_init         = self::_parse_init( $ref );
 
-		wp_print_inline_script_tag(
+		self::print_editor_init_script(
 			<<<JS
 			tinyMCEPreInit = {
 				baseURL: {$baseurl_json},
