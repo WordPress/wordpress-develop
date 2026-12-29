@@ -124,7 +124,7 @@ abstract class WP_Abilities_User_Write_UnitTestCase extends WP_UnitTestCase {
 			add_role( "uwt_{$role}", "UWT {$role}", array_fill_keys( $capabilities, true ) );
 		}
 
-		$roles = array_merge( self::ROLES, array_map( static fn( $role ) => "uwt_{$role}", array_keys( self::CUSTOM_ROLES ) ) );
+		$roles = array_merge( self::ROLES, array_map( static fn( $role ): string => "uwt_{$role}", array_keys( self::CUSTOM_ROLES ) ) );
 		foreach ( $roles as $role ) {
 			$name                    = str_replace( 'uwt_', '', $role );
 			self::$user_ids[ $name ] = $factory->user->create(

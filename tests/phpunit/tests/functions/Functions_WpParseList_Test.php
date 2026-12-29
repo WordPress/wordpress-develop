@@ -22,9 +22,9 @@ class Functions_WpParseList_Test extends WP_UnitTestCase {
 		$this->assertThat(
 			$parsed_list,
 			$this->callback(
-				static fn ( array $arr ) => array_all(
+				static fn ( array $arr ): bool => array_all(
 					$arr,
-					static fn ( $v ) => is_scalar( $v )
+					static fn ( $v ): bool => is_scalar( $v )
 				)
 			),
 			'Array should contain only scalars.'

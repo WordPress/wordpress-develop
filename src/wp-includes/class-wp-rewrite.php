@@ -1592,7 +1592,7 @@ class WP_Rewrite {
 
 		$random_base_is_taken = array_any(
 			$random_base_posts,
-			fn( $random_base_post ) => $random_base_post instanceof WP_Post && is_post_publicly_viewable( $random_base_post )
+			fn( $random_base_post ): bool => $random_base_post instanceof WP_Post && is_post_publicly_viewable( $random_base_post )
 		);
 
 		if ( ! $random_base_is_taken ) {

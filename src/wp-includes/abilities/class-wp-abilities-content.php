@@ -625,7 +625,7 @@ final class WP_Abilities_Content {
 	private function can_query_statuses( array $where, WP_Post_Type $post_type_object ): bool {
 		return array_all(
 			$this->get_requested_statuses( $where ),
-			fn( $status ) => $this->can_query_status( $status, $post_type_object )
+			fn( $status ): bool => $this->can_query_status( $status, $post_type_object )
 		);
 	}
 
@@ -1230,10 +1230,10 @@ final class WP_Abilities_Content {
 		 * read the status and the parent that the post will have.
 		 */
 		$steps = array(
-			'title'   => fn( string $title ) => array( 'post_title' => $title ),
-			'content' => fn( string $content ) => array( 'post_content' => $content ),
-			'excerpt' => fn( string $excerpt ) => array( 'post_excerpt' => $excerpt ),
-			'status'  => fn( string $status ) => array( 'post_status' => $status ),
+			'title'   => fn( string $title ): array => array( 'post_title' => $title ),
+			'content' => fn( string $content ): array => array( 'post_content' => $content ),
+			'excerpt' => fn( string $excerpt ): array => array( 'post_excerpt' => $excerpt ),
+			'status'  => fn( string $status ): array => array( 'post_status' => $status ),
 			'author'  => fn( array $author ) => $this->prepare_author( $author ),
 			'parent'  => fn( int $parent_id ) => $this->prepare_parent( $parent_id, $post_type, $post ),
 			'date'    => fn( array $date ) => $this->prepare_date( $date, $post, $data['status'] ?? null ),
@@ -1637,7 +1637,7 @@ final class WP_Abilities_Content {
 	private function should_prime_post_caches( array $fields ): bool {
 		return array_any(
 			self::CACHE_PRIMING_FIELDS,
-			fn( $field ) => $this->is_field_requested( $field, $fields )
+			fn( $field ): bool => $this->is_field_requested( $field, $fields )
 		);
 	}
 

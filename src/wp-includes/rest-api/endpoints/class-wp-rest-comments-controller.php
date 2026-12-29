@@ -2846,6 +2846,6 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			return false;
 		}
 
-		return array_any( $supports['editor'], fn( $item ) => ! empty( $item['notes'] ) );
+		return array_any( $supports['editor'], fn( $item ): bool => ! empty( $item['notes'] ) );
 	}
 }

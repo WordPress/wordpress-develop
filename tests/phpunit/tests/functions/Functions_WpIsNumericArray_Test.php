@@ -41,7 +41,7 @@ class Functions_WpIsNumericArray_Test extends WP_UnitTestCase {
 			'filtered list (missing numeric keys)' => array(
 				'test_array' => array_filter(
 					array( 1, 12, 13, 15, 16, 17, 20 ),
-					fn ( $v ) => 0 === $v % 2
+					fn ( $v ): bool => 0 === $v % 2
 				),
 				'expected'   => true,
 			),

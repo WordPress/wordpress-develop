@@ -2235,7 +2235,7 @@ function wp_admin_page_exists(): bool {
 
 	return array_any(
 		(array) $_wp_submenu_nopriv,
-		fn( $nopriv_submenus ) => isset( $nopriv_submenus[ $plugin_page ] )
+		fn( $nopriv_submenus ): bool => isset( $nopriv_submenus[ $plugin_page ] )
 	);
 }
 

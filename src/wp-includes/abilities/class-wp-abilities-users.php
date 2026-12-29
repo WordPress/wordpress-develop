@@ -1381,7 +1381,7 @@ final class WP_Abilities_Users {
 		return array_values(
 			array_filter(
 				wp_parse_list( $value ),
-				static fn( $item ) => is_string( $item ) && '' !== trim( $item )
+				static fn( $item ): bool => is_string( $item ) && '' !== trim( $item )
 			)
 		);
 	}

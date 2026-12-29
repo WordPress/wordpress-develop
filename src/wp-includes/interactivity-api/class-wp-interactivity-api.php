@@ -1617,7 +1617,7 @@ final class WP_Interactivity_API {
 			// Get the first valid `data-wp-text` entry without suffix or unique ID.
 			$valid_entry = array_find(
 				$entries,
-				fn( $entry ) => null === $entry['suffix'] && null === $entry['unique_id'] && ! empty( $entry['value'] )
+				fn( $entry ): bool => null === $entry['suffix'] && null === $entry['unique_id'] && ! empty( $entry['value'] )
 			);
 
 			if ( null === $valid_entry ) {
@@ -1696,7 +1696,7 @@ final class WP_Interactivity_API {
 
 		$host_entry = array_find(
 			$directives['html'],
-			fn( $entry ) => null === $entry['suffix'] && null === $entry['unique_id']
+			fn( $entry ): bool => null === $entry['suffix'] && null === $entry['unique_id']
 		);
 		if ( null === $host_entry ) {
 			return;
@@ -1840,7 +1840,7 @@ final class WP_Interactivity_API {
 		if (
 			'' === $path ||
 			str_starts_with( $path, '!' ) ||
-			null !== array_find( explode( '.', $path ), fn( $segment ) => self::is_reserved_word( $segment ) )
+			null !== array_find( explode( '.', $path ), fn( $segment ): bool => self::is_reserved_word( $segment ) )
 		) {
 			$value = null;
 		} else {

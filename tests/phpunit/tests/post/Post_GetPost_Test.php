@@ -155,70 +155,70 @@ class Post_GetPost_Test extends WP_UnitTestCase {
 	public static function data_provider_to_test_get_post(): array {
 		return array(
 			'Valid ID'                             => array(
-				'input'       => fn() => self::$post_id,
+				'input'       => fn(): int => self::$post_id,
 				'output'      => OBJECT,
 				'filter'      => 'raw',
-				'expected_id' => fn() => self::$post_id,
+				'expected_id' => fn(): int => self::$post_id,
 			),
 			'WP_Post instance'                     => array(
-				'input'       => fn() => self::get_test_post_instance(),
+				'input'       => fn(): WP_Post => self::get_test_post_instance(),
 				'output'      => OBJECT,
 				'filter'      => 'raw',
-				'expected_id' => fn() => self::$post_id,
+				'expected_id' => fn(): int => self::$post_id,
 			),
 			'Valid numeric string ID'              => array(
-				'input'       => fn() => (string) self::$post_id,
+				'input'       => fn(): string => (string) self::$post_id,
 				'output'      => OBJECT,
 				'filter'      => 'raw',
-				'expected_id' => fn() => self::$post_id,
+				'expected_id' => fn(): int => self::$post_id,
 			),
 			'Object with raw filter'               => array(
-				'input'       => fn() => (object) array(
+				'input'       => fn(): stdClass => (object) array(
 					'ID'     => self::$post_id,
 					'filter' => 'raw',
 				),
 				'output'      => OBJECT,
 				'filter'      => 'raw',
-				'expected_id' => fn() => self::$post_id,
+				'expected_id' => fn(): int => self::$post_id,
 			),
 			'Object with non-raw filter and ID'    => array(
-				'input'       => fn() => (object) array(
+				'input'       => fn(): stdClass => (object) array(
 					'ID'     => self::$post_id,
 					'filter' => 'edit',
 				),
 				'output'      => OBJECT,
 				'filter'      => 'raw',
-				'expected_id' => fn() => self::$post_id,
+				'expected_id' => fn(): int => self::$post_id,
 			),
 			'Object with non-raw filter and NO ID' => array(
-				'input'       => fn() => (object) array( 'filter' => 'edit' ),
+				'input'       => fn(): stdClass => (object) array( 'filter' => 'edit' ),
 				'output'      => OBJECT,
 				'filter'      => 'raw',
 				'expected_id' => fn() => null,
 			),
 			'Invalid ID'                           => array(
-				'input'       => fn() => 9999999,
+				'input'       => fn(): int => 9999999,
 				'output'      => OBJECT,
 				'filter'      => 'raw',
 				'expected_id' => fn() => null,
 			),
 			'ARRAY_A output'                       => array(
-				'input'       => fn() => self::$post_id,
+				'input'       => fn(): int => self::$post_id,
 				'output'      => ARRAY_A,
 				'filter'      => 'raw',
-				'expected_id' => fn() => self::$post_id,
+				'expected_id' => fn(): int => self::$post_id,
 			),
 			'ARRAY_N output'                       => array(
-				'input'       => fn() => self::$post_id,
+				'input'       => fn(): int => self::$post_id,
 				'output'      => ARRAY_N,
 				'filter'      => 'raw',
-				'expected_id' => fn() => self::$post_id,
+				'expected_id' => fn(): int => self::$post_id,
 			),
 			'Display filter'                       => array(
-				'input'       => fn() => self::$post_id,
+				'input'       => fn(): int => self::$post_id,
 				'output'      => OBJECT,
 				'filter'      => 'display',
-				'expected_id' => fn() => self::$post_id,
+				'expected_id' => fn(): int => self::$post_id,
 			),
 			'Empty input and no global post'       => array(
 				'input'       => fn() => null,
@@ -227,25 +227,25 @@ class Post_GetPost_Test extends WP_UnitTestCase {
 				'expected_id' => fn() => null,
 			),
 			'0 input and no global post'           => array(
-				'input'       => fn() => 0,
+				'input'       => fn(): int => 0,
 				'output'      => OBJECT,
 				'filter'      => 'raw',
 				'expected_id' => fn() => null,
 			),
 			'Non-numeric string'                   => array(
-				'input'       => fn() => 'not-a-post-id',
+				'input'       => fn(): string => 'not-a-post-id',
 				'output'      => OBJECT,
 				'filter'      => 'raw',
 				'expected_id' => fn() => null,
 			),
 			'Boolean false'                        => array(
-				'input'       => fn() => false,
+				'input'       => fn(): bool => false,
 				'output'      => OBJECT,
 				'filter'      => 'raw',
 				'expected_id' => fn() => null,
 			),
 			'Object with invalid ID'               => array(
-				'input'       => fn() => (object) array(
+				'input'       => fn(): stdClass => (object) array(
 					'ID'     => 9999999,
 					'filter' => 'edit',
 				),
@@ -254,26 +254,26 @@ class Post_GetPost_Test extends WP_UnitTestCase {
 				'expected_id' => fn() => null,
 			),
 			'Object with no filter'                => array(
-				'input'       => fn() => (object) array(
+				'input'       => fn(): stdClass => (object) array(
 					'ID'         => 123,
 					'post_title' => 'Test',
 					'extra'      => 'prop',
 				),
 				'output'      => OBJECT,
 				'filter'      => 'raw',
-				'expected_id' => fn() => 123,
+				'expected_id' => fn(): int => 123,
 			),
 			'Invalid output type'                  => array(
-				'input'       => fn() => self::$post_id,
+				'input'       => fn(): int => self::$post_id,
 				'output'      => 'invalid',
 				'filter'      => 'raw',
-				'expected_id' => fn() => self::$post_id,
+				'expected_id' => fn(): int => self::$post_id,
 			),
 			'Invalid output value "WP_Post"'       => array(
-				'input'       => fn() => self::$post_id,
+				'input'       => fn(): int => self::$post_id,
 				'output'      => 'WP_Post',
 				'filter'      => 'raw',
-				'expected_id' => fn() => self::$post_id,
+				'expected_id' => fn(): int => self::$post_id,
 			),
 		);
 	}
