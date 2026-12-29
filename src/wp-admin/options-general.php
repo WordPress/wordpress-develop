@@ -388,6 +388,14 @@ if ( ! empty( $languages ) || ! empty( $translations ) ) {
 				)
 			);
 
+			if ( current_user_can( 'install_languages' ) ) {
+				printf(
+					'<p class="description"><a href="%s">%s</a></p>',
+					esc_url( network_admin_url( 'languages.php' ) ),
+					__( 'Manage languages' )
+				);
+			}
+
 			// Add note about deprecated WPLANG constant.
 			if ( defined( 'WPLANG' ) && ( '' !== WPLANG ) && WPLANG !== $locale ) {
 				_deprecated_argument(
