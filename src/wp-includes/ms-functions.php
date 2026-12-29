@@ -1504,7 +1504,7 @@ function newblog_notify_siteadmin( $blog_id, $deprecated = '' ) {
 	restore_current_blog();
 
 	$msg = sprintf(
-		/* translators: New site notification email. 1: Site URL, 2: User IP address, 3: URL to Network Settings screen. */
+		/* translators: New site notification email. 1: Site title, 2: Site URL, 3: User IP address, 4: URL to Network Settings screen. */
 		__(
 			'New Site: %1$s
 URL: %2$s

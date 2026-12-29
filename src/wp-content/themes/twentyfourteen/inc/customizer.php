@@ -165,7 +165,7 @@ function twentyfourteen_contextual_help() {
 			'content' =>
 				'<ul>' .
 					'<li>' . sprintf(
-						/* translators: 1: Featured tag editor URL, 2: Post editor URL, 3: Customizer URL, 4: Post editor URL. */
+						/* translators: 1: Featured tag editor URL, 2: Customizer URL, 3: Post editor URL. */
 						__( 'The home page features your choice of up to 6 posts prominently displayed in a grid or slider, controlled by a <a href="%1$s">tag</a>; you can change the tag and layout in <a href="%2$s">Appearance &rarr; Customize</a>. If no posts match the tag, <a href="%3$s">sticky posts</a> will be displayed instead.', 'twentyfourteen' ),
 						esc_url( add_query_arg( 'tag', _x( 'featured', 'featured content default tag slug', 'twentyfourteen' ), admin_url( 'edit.php' ) ) ),
 						admin_url( 'customize.php' ),
