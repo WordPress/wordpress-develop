@@ -746,8 +746,7 @@ class Tests_Admin_wpPostsListTable extends WP_UnitTestCase {
 			)
 		);
 
-		$this->table->set_hierarchical_display( true );
-		$output = get_echo( array( $this->table, 'display_rows' ), array( array( $page ) ) );
+		$output = $this->get_hierarchical_page_list_output( array( $page ) );
 
 		$this->assertStringContainsString( '<span class="comment-count-pending" aria-hidden="true">2</span>', $output );
 	}
