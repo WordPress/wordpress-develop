@@ -4027,8 +4027,9 @@ function human_time_diff( $from, $to = 0 ) {
 
 	/*
 	 * Each unit is used until its rounded value would reach the next unit, so that, for example,
-	 * 59 minutes and 30 seconds is "1 hour" rather than "60 minutes". A difference of 4 weeks
-	 * and 2 days rounds down to 4 weeks, so the weeks reach the month without this.
+	 * 59 minutes and 30 seconds is "1 hour" rather than "60 minutes". The week threshold needs
+	 * no adjustment: the longest difference shown in weeks (just under 30 days) rounds down
+	 * to 4 weeks.
 	 */
 	if ( $diff < MINUTE_IN_SECONDS ) {
 		$secs = $diff;

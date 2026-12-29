@@ -77,6 +77,8 @@ class Tests_Formatting_HumanTimeDiff extends WP_UnitTestCase {
 	/**
 	 * Tests the output at, and one second below, each unit threshold.
 	 *
+	 * @ticket 67273
+	 *
 	 * @dataProvider data_human_time_diff_unit_boundaries
 	 *
 	 * @param non-negative-int $diff     Difference in seconds.
