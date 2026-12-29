@@ -234,7 +234,7 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/nav-menu.php
 		-
-			message: '#^Parameter \#7 \$callback_args of function add_meta_box expects array\|null, WP_Post_Type given\.$#'
+			message: '#^Parameter \#7 \$callback_args of function add_meta_box expects array\|null, WP_Post_Type\|WP_Taxonomy given\.$#'
 			identifier: argument.type
 			count: 2
 			path: ../../../src/wp-admin/includes/nav-menu.php
