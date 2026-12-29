@@ -29,6 +29,43 @@ class Tests_Multisite_Site extends WP_UnitTestCase {
 		parent::tear_down();
 	}
 
+	/**
+	 * Tests that the blog prefix can be filtered.
+	 *
+	 * @ticket 51779
+	 */
+	public function test_get_blog_prefix_filter() {
+		global $wpdb;
+
+		$base_prefix      = $wpdb->base_prefix;
+		$original_blogid  = $wpdb->blogid;
+		$original_options = $wpdb->options;
+
+		$filter = static function ( $prefix, $actual_blog_id, $actual_base_prefix ) {
+			return in_array( $actual_blog_id, array( 0, 1 ), true )
+				? $actual_base_prefix . '1_'
+				: $prefix;
+		};
+
+		add_filter(
+			'wpdb_get_blog_prefix',
+			$filter,
+			10,
+			3
+		);
+
+		$this->assertSame( $base_prefix . '1_', $wpdb->get_blog_prefix( 0 ) );
+		$this->assertSame( $base_prefix . '1_', $wpdb->get_blog_prefix( 1 ) );
+		$this->assertSame( $base_prefix . '2_', $wpdb->get_blog_prefix( 2 ) );
+
+		$wpdb->set_blog_id( 1 );
+		$this->assertSame( $base_prefix . '1_options', $wpdb->options );
+
+		remove_filter( 'wpdb_get_blog_prefix', $filter );
+		$wpdb->set_blog_id( $original_blogid );
+		$this->assertSame( $original_options, $wpdb->options );
+	}
+
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
 		self::$network_ids = array(
 			'make.wordpress.org/' => array(
