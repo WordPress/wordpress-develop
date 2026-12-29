@@ -33,8 +33,8 @@ document.addEventListener( 'DOMContentLoaded', function () {
 });
 JS;
 
-	public function get_inline_script_tag_type_set() {
-		$this->assertSame(
+	public function test_get_inline_script_tag_type_set() {
+		$this->assertEqualHTML(
 			'<script type="application/javascript" nomodule>' . "\n{$this->event_handler}\n</script>\n",
 			wp_get_inline_script_tag(
 				$this->event_handler,

@@ -51,9 +51,6 @@ class Tests_Post_GetPostsByAuthorSql extends WP_UnitTestCase {
 		$maybe_string = get_posts_by_author_sql( array( 'foo', 'bar' ) );
 		$this->assertStringContainsString( "post_type = 'foo'", $maybe_string );
 		$this->assertStringContainsString( "post_type = 'bar'", $maybe_string );
-
-		_unregister_post_type( 'foo' );
-		_unregister_post_type( 'bar' );
 	}
 
 	public function test_full_true() {
@@ -167,9 +164,6 @@ class Tests_Post_GetPostsByAuthorSql extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( "post_type = 'bar' AND ( post_status = 'publish' OR post_status = 'private' )", $maybe_string );
 		$this->assertStringContainsString( "post_type = 'baz' AND ( post_status = 'publish' OR post_status = 'private' )", $maybe_string );
 
-		_unregister_post_type( 'foo' );
-		_unregister_post_type( 'bar' );
-		_unregister_post_type( 'baz' );
 		wp_set_current_user( $current_user );
 	}
 }

@@ -195,7 +195,8 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	 * Asserts that a result is the invalid attribute error for the given attribute.
 	 *
 	 * @param mixed       $result    The ability result.
-	 * @param string      $attribute The attribute name.
+	 * @param string      $attribute The attribute name, or the path of a nested key, such as
+	 *                               `author.id`.
 	 * @param string      $context   What the call was, for the assertion messages.
 	 * @param string|null $expected  Optional. The expected message. Default null, which only
 	 *                               requires a message.
@@ -209,7 +210,8 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 		} else {
 			$this->assertSame( $expected, $message, "{$context}: the message should give the reason." );
 		}
-		$this->assertSame( array( "data[{$attribute}]" => $message ), $result->get_error_data()['params'] ?? array(), "{$context}: the params should hold only the input path of the attribute, with the reason." );
+		$param = 'data[' . str_replace( '.', '][', $attribute ) . ']';
+		$this->assertSame( array( $param => $message ), $result->get_error_data()['params'] ?? array(), "{$context}: the params should hold only the input path of the attribute, with the reason." );
 	}
 
 	/**

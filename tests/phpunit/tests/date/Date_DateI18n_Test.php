@@ -115,6 +115,8 @@ class Date_DateI18n_Test extends WP_UnitTestCase {
 	 * @ticket 56468
 	 */
 	public function test_adjusts_format_based_on_deprecated_timezone_string() {
+		$this->skipWithoutTimezone( 'America/Buenos_Aires' );
+
 		update_option( 'timezone_string', 'America/Buenos_Aires' ); // This timezone was deprecated pre-PHP 5.6.
 
 		$expected = '2022-08-01 00:00:00 -03 -03:00 America/Buenos_Aires';
