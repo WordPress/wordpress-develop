@@ -360,14 +360,11 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 
 		// DEL and C1 controls.
 		for ( $i = 0x7F; $i <= 0x9F; $i++ ) {
-			$h                                    = strtoupper( dechex( $i ) );
-			$c                                    = mb_chr( $i );
-			$invalid_names[ "Control: U+00{$h}" ] = array( "shut{$c}down" );
-		}
-
-		foreach ( array( 0x7F, 0x80, 0x85, 0x9F ) as $i ) {
 			$h = strtoupper( dechex( $i ) );
-			$invalid_names[ "Control alone: U+00{$h}" ] = array( mb_chr( $i ) );
+			$c = mb_chr( $i );
+
+			$invalid_names[ "Control: U+00{$h}" ]       = array( "shut{$c}down" );
+			$invalid_names[ "Control alone: U+00{$h}" ] = array( $c );
 		}
 
 		// Noncharacters.

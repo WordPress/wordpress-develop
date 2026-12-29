@@ -4659,7 +4659,7 @@ class WP_HTML_Tag_Processor {
 		 * > U+002F (/), U+003D (=), and noncharacters.
 		 *
 		 * WordPress also rejects the following to prevent additional security
-		 * risks deeper in the WordPress and plugin stack:
+		 * risks in downstream parsers:
 		 *
 		 *  - ampersand “&”
 		 *  - less-than “<”
