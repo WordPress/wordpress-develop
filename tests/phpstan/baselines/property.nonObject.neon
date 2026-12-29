@@ -79,11 +79,6 @@ parameters:
 			count: 2
 			path: ../../../src/wp-admin/includes/plugin-install.php
 		-
-			message: '#^Cannot access property \$external on array\|object\.$#'
-			identifier: property.nonObject
-			count: 1
-			path: ../../../src/wp-admin/includes/plugin-install.php
-		-
 			message: '#^Cannot access property \$homepage on array\|object\.$#'
 			identifier: property.nonObject
 			count: 2
