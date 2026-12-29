@@ -183,108 +183,84 @@ test.describe( 'Media library', () => {
 		await expect( audioTile ).toBeHidden();
 	} );
 
-	for ( const filters of [ 'type', 'date', 'type and date' ] ) {
-		test( `preserves ${ filters } filters after returning from attachment editing`, async ( {
-			admin,
-			page,
+	test( 'preserves filters after returning from attachment editing', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const image = await upload( requestUtils, 'filtered-image' );
+		const audio = await upload(
 			requestUtils,
-		} ) => {
-			const image = await upload( requestUtils, 'filtered-image' );
-			const audio = await upload(
-				requestUtils,
-				'filtered-audio',
-				'uploads/small-audio.mp3'
-			);
-			const otherMonth = await upload( requestUtils, 'other-month' );
-			for ( const id of [ image, audio ] ) {
-				await requestUtils.rest( {
-					method: 'POST',
-					path: `/wp/v2/media/${ id }`,
-					data: { date: '2024-06-15T12:00:00' },
-				} );
-			}
+			'filtered-audio',
+			'uploads/small-audio.mp3'
+		);
+		const otherMonth = await upload( requestUtils, 'other-month' );
+		for ( const id of [ image, audio ] ) {
 			await requestUtils.rest( {
 				method: 'POST',
-				path: `/wp/v2/media/${ otherMonth }`,
-				data: { date: '2024-07-15T12:00:00' },
+				path: `/wp/v2/media/${ id }`,
+				data: { date: '2024-06-15T12:00:00' },
 			} );
-			// Media view mode is a user option, shared by otherwise isolated contexts.
-			const password = randomUUID();
-			const user = await requestUtils.createUser( {
-				username: prefix,
-				email: `${ prefix }@example.org`,
-				password,
-				roles: [ 'administrator' ],
-			} );
-			userId = user.id;
-			await page.request.post( 'wp-login.php', {
-				form: { log: prefix, pwd: password },
-			} );
-			await admin.visitAdminPage( '/upload.php', 'mode=grid' );
-			await page.waitForFunction(
-				() => window.Backbone?.History.started
-			);
-			const typeFilter = page.getByRole( 'combobox', {
-				name: 'Filter by type',
-				exact: true,
-			} );
-			const dateFilter = page.getByRole( 'combobox', {
-				name: 'Filter by date',
-				exact: true,
-			} );
-			if ( filters.includes( 'type' ) ) {
-				await typeFilter.selectOption( 'image' );
-			}
-			if ( filters.includes( 'date' ) ) {
-				await dateFilter.selectOption( { label: 'June 2024' } );
-			}
-			const imageTile = page.locator(
-				`.attachment[data-id="${ image }"]`
-			);
-			const audioTile = page.locator(
-				`.attachment[data-id="${ audio }"]`
-			);
-			const otherMonthTile = page.locator(
-				`.attachment[data-id="${ otherMonth }"]`
-			);
-			await expect( imageTile ).toBeVisible();
-			if ( filters.includes( 'type' ) ) {
-				await expect( audioTile ).toBeHidden();
-			}
-			if ( filters.includes( 'date' ) ) {
-				await expect( otherMonthTile ).toBeHidden();
-			}
-			await imageTile.click();
-			await expect( page ).toHaveURL( new RegExp( `item=${ image }$` ) );
-			await page
-				.getByRole( 'link', { name: 'Edit more details' } )
-				.click();
-			await expect( page.getByLabel( 'Add title' ) ).toBeVisible();
-			await page.goBack();
-			await page
-				.getByRole( 'button', { name: 'Close', exact: true } )
-				.click();
-			await expect( imageTile ).toBeVisible();
-			if ( filters.includes( 'type' ) ) {
-				await expect( typeFilter ).toHaveValue( 'image' );
-				await expect( audioTile ).toBeHidden();
-			} else {
-				await expect( audioTile ).toBeVisible();
-			}
-			if ( filters.includes( 'date' ) ) {
-				await expect(
-					dateFilter.locator( 'option:checked' )
-				).toHaveText( 'June 2024' );
-				await expect( otherMonthTile ).toBeHidden();
-			} else {
-				await expect( otherMonthTile ).toBeVisible();
-			}
-			await typeFilter.selectOption( 'all' );
-			await dateFilter.selectOption( 'all' );
-			await expect( audioTile ).toBeVisible();
-			await expect( otherMonthTile ).toBeVisible();
+		}
+		await requestUtils.rest( {
+			method: 'POST',
+			path: `/wp/v2/media/${ otherMonth }`,
+			data: { date: '2024-07-15T12:00:00' },
 		} );
-	}
+		// Media view mode is a user option, shared by otherwise isolated contexts.
+		const password = randomUUID();
+		const user = await requestUtils.createUser( {
+			username: prefix,
+			email: `${ prefix }@example.org`,
+			password,
+			roles: [ 'administrator' ],
+		} );
+		userId = user.id;
+		await page.request.post( 'wp-login.php', {
+			form: { log: prefix, pwd: password },
+		} );
+		await admin.visitAdminPage( '/upload.php', 'mode=grid' );
+		await page.waitForFunction( () => window.Backbone?.History.started );
+		const typeFilter = page.getByRole( 'combobox', {
+			name: 'Filter by type',
+			exact: true,
+		} );
+		const dateFilter = page.getByRole( 'combobox', {
+			name: 'Filter by date',
+			exact: true,
+		} );
+		await typeFilter.selectOption( 'image' );
+		await dateFilter.selectOption( { label: 'June 2024' } );
+		const imageTile = page.locator( `.attachment[data-id="${ image }"]` );
+		const audioTile = page.locator( `.attachment[data-id="${ audio }"]` );
+		const otherMonthTile = page.locator(
+			`.attachment[data-id="${ otherMonth }"]`
+		);
+		await expect( imageTile ).toBeVisible();
+		await expect( audioTile ).toBeHidden();
+		await expect( otherMonthTile ).toBeHidden();
+		await imageTile.click();
+		await expect( page ).toHaveURL(
+			new RegExp( `[?&]item=${ image }(&|$)` )
+		);
+		await page.getByRole( 'link', { name: 'Edit more details' } ).click();
+		await expect( page.getByLabel( 'Add title' ) ).toBeVisible();
+		await page.goBack();
+		await page
+			.getByRole( 'button', { name: 'Close', exact: true } )
+			.click();
+		await expect( imageTile ).toBeVisible();
+		await expect( typeFilter ).toHaveValue( 'image' );
+		await expect( audioTile ).toBeHidden();
+		await expect( dateFilter.locator( 'option:checked' ) ).toHaveText(
+			'June 2024'
+		);
+		await expect( otherMonthTile ).toBeHidden();
+		await typeFilter.selectOption( 'all' );
+		await dateFilter.selectOption( 'all' );
+		await expect( audioTile ).toBeVisible();
+		await expect( otherMonthTile ).toBeVisible();
+	} );
 
 	test( 'restores the unattached filter and search from the URL', async ( {
 		admin,

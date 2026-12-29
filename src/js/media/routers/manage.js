@@ -10,54 +10,49 @@
  */
 var Router = Backbone.Router.extend(/** @lends wp.media.view.MediaFrame.Manage.Router.prototype */{
 	routes: {
-		'upload.php?item=:slug&mode=edit': 'editItem',
-		'upload.php?item=:slug':           'showItem',
-		'upload.php?search=:query':        'search',
-		'upload.php':                      'filtered'
+		'upload.php': 'openQuery'
 	},
 
-	// Map routes against the page URL.
+	// Map routes against the page URL, including the active library filters.
 	baseUrl: function( url ) {
 		var props = wp.media.frames.browse.state().get( 'library' ).props,
-			keys = [ 'type', 'year', 'monthnum', 'uploadedTo', 'author', 'status', 'orderby', 'order' ],
-			query = new URLSearchParams(),
-			params = new URLSearchParams( url.replace( /^\?/, '' ) ),
-			queryString;
+			defaults = { orderby: 'date', order: 'DESC' },
+			params = new URLSearchParams( url );
 
-		_.each( keys, function( key ) {
+		_.each( [ 'type', 'year', 'monthnum', 'uploadedTo', 'author', 'status', 'orderby', 'order' ], function( key ) {
 			var value = props.get( key );
 
-			if ( null == value || false === value || '' === value ||
-				( 'orderby' === key && 'date' === value ) ||
-				( 'order' === key && 'DESC' === value ) ) {
-				return;
-			}
-			query.set( key, value );
-		} );
-
-		params.forEach( function( value, key ) {
-			if ( -1 === keys.indexOf( key ) ) {
-				query.append( key, value );
+			// `uploadedTo` is 0 for unattached files.
+			if ( ( value || 0 === value ) && value !== defaults[ key ] ) {
+				params.set( key, value );
+			} else {
+				params.delete( key );
 			}
 		} );
 
-		queryString = query.toString().replace( /\+/g, '%20' );
-		return 'upload.php' + ( queryString ? '?' + queryString : '' );
+		url = params.toString();
+		return 'upload.php' + ( url ? '?' + url : '' );
 	},
 
 	/**
-	 * Handles routes containing library filters alongside an attachment or search.
+	 * Opens an attachment, searches, or resets the grid, depending on the URL query string.
 	 *
 	 * @param {string} query The URL query string.
 	 */
-	filtered: function( query ) {
+	openQuery: function( query ) {
 		var params = new URLSearchParams( query || '' ),
-			route = params.get( 'item' ) ? ( 'edit' === params.get( 'mode' ) ? 'editItem' : 'showItem' ) :
-				( params.has( 'search' ) ? 'search' : 'reset' ),
-			value = params.get( 'item' ) || params.get( 'search' );
+			item = params.get( 'item' ),
+			search = params.get( 'search' );
 
-		this[ route ]( value );
-		this.trigger( 'route:' + route, value );
+		if ( item ) {
+			this[ 'edit' === params.get( 'mode' ) ? 'editItem' : 'showItem' ]( item );
+		} else if ( search ) {
+			this.search( search );
+			this.trigger( 'route:search', search );
+		} else {
+			this.reset();
+			this.trigger( 'route:reset' );
+		}
 	},
 
 	reset: function() {
