@@ -104,7 +104,7 @@ permissions: {}
 jobs:
   wp-cli-tests:
     name: WP-CLI tests
-    uses: ./.github/workflows/reusable-wp-cli-tests-v1.yml
+    uses: $/.github/workflows/reusable-wp-cli-tests-v1.yml
     permissions:
       contents: read
       # Downloading the build of another workflow run requires reading that run.

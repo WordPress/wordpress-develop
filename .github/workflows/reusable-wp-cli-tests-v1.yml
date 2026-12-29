@@ -44,7 +44,7 @@ jobs:
   # Skipped when a run ID is given, as that run already produced a build to test.
   build:
     name: Build
-    uses: ./.github/workflows/reusable-build-package.yml
+    uses: $/.github/workflows/reusable-build-package.yml
     permissions:
       contents: read
     if: ${{ inputs.run-id == '' }}
