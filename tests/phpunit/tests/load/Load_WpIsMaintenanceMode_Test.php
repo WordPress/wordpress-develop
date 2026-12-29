@@ -83,12 +83,14 @@ class Load_WpIsMaintenanceMode_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Deletes the `.maintenance` file if it exists.
+	 * Deletes the `.maintenance` file, or the directory standing in for it, if it exists.
 	 */
 	private function delete_maintenance_file() {
 		$file = ABSPATH . '.maintenance';
 
-		if ( file_exists( $file ) ) {
+		if ( is_dir( $file ) ) {
+			rmdir( $file );
+		} elseif ( file_exists( $file ) ) {
 			unlink( $file );
 		}
 	}
@@ -173,5 +175,60 @@ class Load_WpIsMaintenanceMode_Test extends WP_UnitTestCase {
 			array( array( true, $upgrading ) ),
 			$filter->get_args()
 		);
+	}
+
+	/**
+	 * Tests that a `.maintenance` file that exists but cannot be loaded does not cause a fatal error.
+	 *
+	 * A directory passes the file_exists() check but cannot be included, which reproduces
+	 * the file being deleted between the check and the load.
+	 *
+	 * @ticket 65911
+	 */
+	public function test_returns_false_when_maintenance_file_cannot_be_loaded() {
+		$GLOBALS['upgrading'] = time();
+		mkdir( ABSPATH . '.maintenance' );
+
+		$this->assertFalse( wp_is_maintenance_mode() );
+	}
+
+	/**
+	 * Tests that a file without a usable timestamp does not reuse the value from an earlier load.
+	 *
+	 * @ticket 65911
+	 *
+	 * @dataProvider data_maintenance_files_without_a_timestamp
+	 *
+	 * @param string $contents The contents of the `.maintenance` file.
+	 */
+	public function test_returns_false_when_maintenance_file_has_no_timestamp( $contents ) {
+		$GLOBALS['upgrading'] = time();
+		file_put_contents( ABSPATH . '.maintenance', $contents );
+
+		$this->assertFalse( wp_is_maintenance_mode() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ contents: string }>
+	 */
+	public static function data_maintenance_files_without_a_timestamp() {
+		return array(
+			'empty file'            => array( 'contents' => '' ),
+			'no timestamp'          => array( 'contents' => '<?php ' ),
+			'non-numeric timestamp' => array( 'contents' => "<?php \$upgrading = 'invalid';" ),
+		);
+	}
+
+	/**
+	 * Tests that custom `.maintenance` files may still use a numeric string.
+	 *
+	 * @ticket 65911
+	 */
+	public function test_returns_true_when_timestamp_is_a_numeric_string() {
+		file_put_contents( ABSPATH . '.maintenance', "<?php \$upgrading = '" . time() . "';" );
+
+		$this->assertTrue( wp_is_maintenance_mode() );
 	}
 }
