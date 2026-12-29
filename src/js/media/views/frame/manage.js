@@ -85,35 +85,11 @@ Manage = MediaFrame.extend(/** @lends wp.media.view.MediaFrame.Manage.prototype 
 		this.bindRegionModeHandlers();
 		this.render();
 		this.bindSearchHandler();
-		this.$window.on( 'pageshow', _.bind( function() {
-			// Browsers restore form values after pageshow, without firing change events.
-			_.defer( _.bind( this.restoreFilters, this ) );
-		}, this ) );
 
 		wp.media.frames.browse = this;
-	},
-
-	/**
-	 * Synchronizes the library query with filter values restored by the browser.
-	 */
-	restoreFilters: function() {
-		var toolbar = this.browserView.toolbar,
-			props = {};
-
-		_.each( [ 'filters', 'dateFilter' ], function( name ) {
-			var view = toolbar.get( name ),
-				filter = view && view.filters[ view.el.value ];
-
-			if ( filter ) {
-				_.extend( props, filter.props );
-			}
+		this.listenTo( this.state().get( 'library' ).props, 'change', function() {
+			this.gridRouter.saveState();
 		} );
-
-		// Let the initial query finish and initialize the attachment route first.
-		$.when( this.browserView.dfd ).done( _.bind( function() {
-			// Apply both filters together so updating one does not reset the other control.
-			this.state().get( 'library' ).props.set( props );
-		}, this ) );
 	},
 
 	/**
@@ -158,7 +134,8 @@ Manage = MediaFrame.extend(/** @lends wp.media.view.MediaFrame.Manage.prototype 
 	 * Creates the default states for the frame.
 	 */
 	createStates: function() {
-		var options = this.options;
+		var options = this.options,
+			historyState = window.history && window.history.state;
 
 		if ( this.options.states ) {
 			return;
@@ -167,7 +144,7 @@ Manage = MediaFrame.extend(/** @lends wp.media.view.MediaFrame.Manage.prototype 
 		// Add the default states.
 		this.states.add([
 			new Library({
-				library:            wp.media.query( options.library ),
+				library:            wp.media.query( _.extend( {}, options.library, historyState && historyState.wpMediaGrid ) ),
 				multiple:           options.multiple,
 				title:              options.title,
 				content:            'browse',

@@ -22,10 +22,12 @@ import {
 test.describe( 'Media library', () => {
 	let ids;
 	let prefix;
+	let userId;
 
 	test.beforeEach( async () => {
 		ids = [];
 		prefix = `e2e-media-${ randomUUID() }`;
+		userId = undefined;
 	} );
 
 	test.afterEach( async ( { requestUtils } ) => {
@@ -42,6 +44,19 @@ test.describe( 'Media library', () => {
 		} );
 		for ( const item of remaining ) {
 			await requestUtils.deleteMedia( item.id );
+		}
+	} );
+
+	test.afterEach( async ( { requestUtils } ) => {
+		if ( userId ) {
+			const adminUser = await requestUtils.rest( {
+				path: '/wp/v2/users/me',
+			} );
+			await requestUtils.rest( {
+				method: 'DELETE',
+				path: `/wp/v2/users/${ userId }`,
+				params: { force: true, reassign: adminUser.id },
+			} );
 		}
 	} );
 
@@ -192,6 +207,18 @@ test.describe( 'Media library', () => {
 				method: 'POST',
 				path: `/wp/v2/media/${ otherMonth }`,
 				data: { date: '2024-07-15T12:00:00' },
+			} );
+			// Media view mode is a user option, shared by otherwise isolated contexts.
+			const password = randomUUID();
+			const user = await requestUtils.createUser( {
+				username: prefix,
+				email: `${ prefix }@example.org`,
+				password,
+				roles: [ 'administrator' ],
+			} );
+			userId = user.id;
+			await page.request.post( 'wp-login.php', {
+				form: { log: prefix, pwd: password },
 			} );
 			await admin.visitAdminPage( '/upload.php', 'mode=grid' );
 			await page.waitForFunction(

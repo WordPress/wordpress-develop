@@ -21,6 +21,34 @@ var Router = Backbone.Router.extend(/** @lends wp.media.view.MediaFrame.Manage.R
 		return 'upload.php' + url;
 	},
 
+	/**
+	 * Navigates to a route and preserves the library query in its history entry.
+	 *
+	 * @param {string} fragment  The route to navigate to.
+	 * @param {Object} [options] Navigation options.
+	 * @return {Backbone.Router} The router.
+	 */
+	navigate: function( fragment, options ) {
+		var state = window.history && window.history.state;
+
+		Backbone.Router.prototype.navigate.call( this, fragment, options );
+		this.saveState( state );
+		return this;
+	},
+
+	/**
+	 * Saves the library query without changing other history state properties.
+	 *
+	 * @param {Object} [state] History state to preserve when navigating.
+	 */
+	saveState: function( state ) {
+		if ( window.history && window.history.replaceState ) {
+			window.history.replaceState( _.extend( {}, state, window.history.state, {
+				wpMediaGrid: wp.media.frames.browse.state().get( 'library' ).props.toJSON()
+			} ), '' );
+		}
+	},
+
 	reset: function() {
 		var frame = wp.media.frames.edit;
 
