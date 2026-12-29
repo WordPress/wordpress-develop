@@ -303,7 +303,7 @@ class WP_Theme_JSON_Sanitizer {
 						$presets = _wp_array_get( $result, $path, null );
 						if ( ! is_array( $presets ) ) {
 							if ( null !== $presets ) {
-								self::add_diagnostic( 'theme_json_expected_object', array_merge( array( 'settings' ), $path ) );
+								self::add_diagnostic( 'theme_json_expected_array', array_merge( array( 'settings' ), $path ) );
 							}
 							continue;
 						}
@@ -311,8 +311,13 @@ class WP_Theme_JSON_Sanitizer {
 							$presets = self::remove_invalid_preset_items( $presets, $path );
 						} else {
 							foreach ( WP_Theme_JSON::VALID_ORIGINS as $origin ) {
-								if ( isset( $presets[ $origin ] ) && is_array( $presets[ $origin ] ) ) {
+								if ( ! isset( $presets[ $origin ] ) ) {
+									continue;
+								}
+								if ( is_array( $presets[ $origin ] ) ) {
 									$presets[ $origin ] = self::remove_invalid_preset_items( $presets[ $origin ], $path, $origin );
+								} else {
+									self::add_diagnostic( 'theme_json_expected_array', array_merge( array( 'settings' ), $path, array( $origin ) ) );
 								}
 							}
 						}
@@ -412,7 +417,7 @@ class WP_Theme_JSON_Sanitizer {
 			}
 
 			// Report the value but keep it, because removing it would change the output for existing sites.
-			if ( 'css' === $key && ! is_string( $value ) ) {
+			if ( 'css' === $key && null === $schema[ $key ] && ! is_string( $value ) ) {
 				self::add_diagnostic( 'theme_json_expected_string', $key_path );
 				continue;
 			}
@@ -596,6 +601,10 @@ class WP_Theme_JSON_Sanitizer {
 				}
 				/* translators: %s: dot-separated theme.json path. */
 				return sprintf( __( '"%s" must be an object.' ), $dotted );
+
+			case 'theme_json_expected_array':
+				/* translators: %s: dot-separated theme.json path. */
+				return sprintf( __( '"%s" must be an array.' ), $dotted );
 
 			case 'theme_json_expected_boolean':
 				/* translators: %s: dot-separated theme.json path. */

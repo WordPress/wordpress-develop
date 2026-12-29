@@ -170,6 +170,23 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_expected_object', array( 'styles', 'blocks', 'core/button', 'variations' ) ),
 			),
+			'block style variation that is null, beside a shared one' => array(
+				array(
+					'version' => WP_Theme_JSON::LATEST_SCHEMA,
+					'styles'  => array(
+						'variations' => array( 'outline' => array( 'color' => array( 'text' => 'red' ) ) ),
+						'blocks'     => array( 'core/button' => array( 'variations' => array( 'outline' => null ) ) ),
+					),
+				),
+				array( 'theme_json_expected_object', array( 'styles', 'blocks', 'core/button', 'variations', 'outline' ) ),
+			),
+			'origin-keyed preset list that is not an array' => array(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => array( 'color' => array( 'palette' => array( 'theme' => 'bad' ) ) ),
+				),
+				array( 'theme_json_expected_array', array( 'settings', 'color', 'palette', 'theme' ) ),
+			),
 			'block style variation value that is null'   => array(
 				array(
 					'version' => WP_Theme_JSON::LATEST_SCHEMA,
@@ -208,7 +225,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
 					'settings' => array( 'color' => array( 'palette' => 'bad' ) ),
 				),
-				array( 'theme_json_expected_object', array( 'settings', 'color', 'palette' ) ),
+				array( 'theme_json_expected_array', array( 'settings', 'color', 'palette' ) ),
 			),
 			'preset item that is not an object'          => array(
 				array(
@@ -375,6 +392,31 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( array( 'theme_json_unknown_key', 'theme_json_unknown_key' ), array_column( $diagnostics, 'code' ) );
+	}
+
+	/**
+	 * @ticket 67270
+	 */
+	public function test_variation_named_css_is_sanitized() {
+		$theme_json = array(
+			'version' => WP_Theme_JSON::LATEST_SCHEMA,
+			'styles'  => array(
+				'blocks' => array(
+					'core/button' => array(
+						'variations' => array(
+							'css' => array(
+								'color'     => array( 'text' => 'red' ),
+								'invention' => true,
+							),
+						),
+					),
+				),
+			),
+		);
+		$expected   = $theme_json;
+		unset( $expected['styles']['blocks']['core/button']['variations']['css']['invention'] );
+
+		$this->assertSame( $expected, WP_Theme_JSON_Sanitizer::sanitize( $theme_json, array( 'core/button' ), array(), array( 'core/button' => array( 'css' ) ) ) );
 	}
 
 	/**
