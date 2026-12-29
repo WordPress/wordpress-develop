@@ -1123,6 +1123,22 @@ class WP_Theme_JSON {
 				}
 				$merged_data = array_replace_recursive( $top_level_data, $block_level_data );
 				if ( ! empty( $merged_data ) ) {
+					if ( WP_Theme_JSON_Sanitizer::is_collecting() ) {
+						// _wp_array_set() replaces any parent that is not an array, so sanitize() never sees the bad value.
+						$parent      = $new_theme_json['styles'];
+						$parent_path = array( 'styles' );
+						foreach ( array( 'blocks', $block_type, 'variations' ) as $key ) {
+							if ( ! array_key_exists( $key, $parent ) ) {
+								break;
+							}
+							$parent        = $parent[ $key ];
+							$parent_path[] = $key;
+							if ( ! is_array( $parent ) ) {
+								WP_Theme_JSON_Sanitizer::add_diagnostic( 'theme_json_expected_object', $parent_path );
+								break;
+							}
+						}
+					}
 					_wp_array_set( $new_theme_json, array( 'styles', 'blocks', $block_type, 'variations', $variation_name ), $merged_data );
 				}
 			}
