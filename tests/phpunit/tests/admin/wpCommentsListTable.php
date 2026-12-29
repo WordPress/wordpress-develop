@@ -376,12 +376,14 @@ OPTIONS;
 	 *
 	 * @return array<string, array{string, string, string, bool}>
 	 */
-	public function data_column_response_post_title(): array {
+	public static function data_column_response_post_title(): array {
 		return array(
-			'empty title, user can edit'    => array( 'administrator', '', '(no title)', true ),
-			'empty title, user cannot edit' => array( 'subscriber', '', '(no title)', false ),
-			'title, user can edit'          => array( 'administrator', 'Hello', 'Hello', true ),
-			'title, user cannot edit'       => array( 'subscriber', 'Hello', 'Hello', false ),
+			'empty title, user can edit'        => array( 'administrator', '', '(no title)', true ),
+			'empty title, user cannot edit'     => array( 'subscriber', '', '(no title)', false ),
+			'title, user can edit'              => array( 'administrator', 'Hello', 'Hello', true ),
+			'title, user cannot edit'           => array( 'subscriber', 'Hello', 'Hello', false ),
+			'title with HTML, user can edit'    => array( 'administrator', '<b>Bold</b>', '&lt;b&gt;Bold&lt;/b&gt;', true ),
+			'title with HTML, user cannot edit' => array( 'subscriber', '<b>Bold</b>', '&lt;b&gt;Bold&lt;/b&gt;', false ),
 		);
 	}
 }
