@@ -927,7 +927,7 @@ final class WP_Abilities_Users {
 			 * also when a filter of validate_username() accepts it.
 			 */
 			if ( ! is_string( $username ) || sanitize_user( $username, true ) !== $username || ! validate_username( $username ) ) {
-				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', 'data[username]', __( 'This username is invalid because it uses illegal characters. Please enter a valid username.' ) );
+				return WP_Abilities_Utils::get_invalid_param_error( 'user_invalid_attribute', 'data[username]', __( 'This username is invalid because it uses disallowed characters. Please enter a valid username.' ) );
 			}
 
 			/** This filter is documented in wp-includes/user.php */
