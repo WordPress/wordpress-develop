@@ -104,6 +104,478 @@ class WP_Test_REST_Schema_Sanitization extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_sanitization_with_enum() {
+		$schema = array(
+			'type'   => 'string',
+			'format' => 'test-slug',
+			'enum'   => array( 'hello-world' ),
+		);
+		add_filter( 'rest_sanitize_format_test-slug', 'sanitize_title' );
+		$this->assertTrue( rest_validate_value_from_schema( 'Hello World!', $schema, 'slug' ) );
+		$this->assertSame( 'hello-world', rest_sanitize_value_from_schema( 'Hello World!', $schema, 'slug' ) );
+		$this->assertSame( 'hello-world', rest_sanitize_value_from_schema( 'hello-world', $schema, 'slug' ) );
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_sanitization_detects_duplicate_items() {
+		add_filter( 'rest_sanitize_format_test-slug', 'sanitize_title' );
+		$schema = array(
+			'type'        => 'array',
+			'items'       => array(
+				'type'   => 'string',
+				'format' => 'test-slug',
+			),
+			'uniqueItems' => true,
+		);
+		$this->assertWPError( rest_sanitize_value_from_schema( array( 'Hello World!', 'hello-world' ), $schema ) );
+	}
+
+	/**
+	 * @ticket 66858
+	 * @dataProvider data_custom_format_sanitized_inputs
+	 *
+	 * @param mixed        $input    Input value.
+	 * @param string|array $type     Declared schema type.
+	 * @param mixed        $expected Expected sanitized value passed to the filter.
+	 */
+	public function test_custom_format_sanitization_sanitizes_base_type_first( $input, $type, $expected ) {
+		$schema = array(
+			'type'   => $type,
+			'format' => 'test-sanitized-input',
+		);
+		add_filter(
+			'rest_sanitize_format_test-sanitized-input',
+			function ( $actual, $args, $param ) use ( $expected, $type ) {
+				$this->assertSame( $expected, $actual );
+				$this->assertSame( is_array( $type ) ? 'integer' : $type, $args['type'] );
+				$this->assertSame( 'field', $param );
+				return $actual;
+			},
+			10,
+			3
+		);
+		$this->assertSame( $expected, rest_sanitize_value_from_schema( $input, $schema, 'field' ) );
+	}
+
+	/**
+	 * @return array
+	 */
+	public static function data_custom_format_sanitized_inputs() {
+		return array(
+			'string'         => array( 5, 'string', '5' ),
+			'integer'        => array( '05', 'integer', 5 ),
+			'number'         => array( '1.50', 'number', 1.5 ),
+			'boolean'        => array( 'false', 'boolean', false ),
+			'null'           => array( 'ignored', 'null', null ),
+			'array'          => array( 'a,b', 'array', array( 'a', 'b' ) ),
+			'object'         => array( (object) array( 'id' => 'actor' ), 'object', array( 'id' => 'actor' ) ),
+			'multiple types' => array( '05', array( 'integer', 'string' ), 5 ),
+		);
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_sanitization_sanitizes_object_properties_first() {
+		add_filter(
+			'rest_sanitize_format_test-normalized-actor',
+			function ( $value ) {
+				$this->assertSame( array( 'id' => 'https://example.org/a%20b' ), $value );
+				return $value['id'];
+			}
+		);
+		$schema = array(
+			'type'                 => 'object',
+			'format'               => 'test-normalized-actor',
+			'additionalProperties' => false,
+			'properties'           => array(
+				'id' => array(
+					'type'   => 'string',
+					'format' => 'uri',
+				),
+			),
+		);
+		$this->assertSame(
+			'https://example.org/a%20b',
+			rest_sanitize_value_from_schema(
+				(object) array(
+					'id'    => 'https://example.org/a b',
+					'extra' => 'drop',
+				),
+				$schema
+			)
+		);
+	}
+
+	/**
+	 * @ticket 66858
+	 * @dataProvider data_custom_format_return_values
+	 *
+	 * @param mixed $expected Callback result.
+	 */
+	public function test_custom_format_sanitization_preserves_callback_result( $expected ) {
+		add_filter(
+			'rest_sanitize_format_test-result',
+			static function () use ( $expected ) {
+				return $expected;
+			}
+		);
+		$this->assertSame(
+			$expected,
+			rest_sanitize_value_from_schema(
+				'input',
+				array(
+					'type'   => 'string',
+					'format' => 'test-result',
+				)
+			)
+		);
+	}
+
+	/**
+	 * @return array
+	 */
+	public static function data_custom_format_return_values() {
+		return array(
+			'string'   => array( 'id' ),
+			'integer'  => array( 7 ),
+			'float'    => array( 1.5 ),
+			'false'    => array( false ),
+			'null'     => array( null ),
+			'array'    => array( array( 'id' => 'actor' ) ),
+			'object'   => array( (object) array( 'id' => 'actor' ) ),
+			'WP_Error' => array( new WP_Error( 'test-error', 'Cannot sanitize.' ) ),
+		);
+	}
+
+	/**
+	 * @ticket 66858
+	 * @dataProvider data_custom_format_combining_sanitization
+	 *
+	 * @param string $keyword   Combining keyword.
+	 * @param bool   $on_branch Whether the format belongs to the branch.
+	 */
+	public function test_custom_format_sanitization_preserves_combining_result( $keyword, $on_branch ) {
+		$object = array(
+			'type'       => 'object',
+			'required'   => array( 'id' ),
+			'properties' => array(
+				'id' => array(
+					'type'   => 'string',
+					'format' => 'uri',
+				),
+			),
+		);
+		if ( $on_branch ) {
+			$object['format'] = 'test-actor';
+		}
+
+		$schema = array(
+			$keyword => array(
+				array(
+					'type'   => 'string',
+					'format' => 'uri',
+				),
+				$object,
+			),
+		);
+		if ( ! $on_branch ) {
+			$schema['format'] = 'test-actor';
+		}
+
+		add_filter(
+			'rest_sanitize_format_test-actor',
+			static function ( $value ) {
+				return is_array( $value ) ? sanitize_url( $value['id'] ) : $value;
+			}
+		);
+		$this->assertSame( 'https://example.org/actor%201', rest_sanitize_value_from_schema( array( 'id' => 'https://example.org/actor 1' ), $schema, 'actor' ) );
+		$this->assertSame( 'https://example.org/actor%201', rest_sanitize_value_from_schema( 'https://example.org/actor 1', $schema, 'actor' ) );
+	}
+
+	/**
+	 * @return array
+	 */
+	public static function data_custom_format_combining_sanitization() {
+		return array(
+			'anyOf parent' => array( 'anyOf', false ),
+			'oneOf parent' => array( 'oneOf', false ),
+			'anyOf branch' => array( 'anyOf', true ),
+			'oneOf branch' => array( 'oneOf', true ),
+		);
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_sanitization_preserves_nested_and_typed_combining_results() {
+		add_filter(
+			'rest_sanitize_format_test-id',
+			static function ( $value ) {
+				return $value['id'];
+			}
+		);
+
+		$nested_schema = array(
+			'anyOf' => array(
+				array(
+					'oneOf' => array(
+						array(
+							'type'   => 'object',
+							'format' => 'test-id',
+						),
+					),
+				),
+			),
+		);
+		$this->assertSame( 'actor', rest_sanitize_value_from_schema( array( 'id' => 'actor' ), $nested_schema ) );
+
+		$typed_schema = array(
+			'type'  => 'object',
+			'anyOf' => array(
+				array(
+					'type'   => 'object',
+					'format' => 'test-id',
+				),
+			),
+		);
+		$this->assertSame( 'actor', rest_sanitize_value_from_schema( array( 'id' => 'actor' ), $typed_schema ) );
+
+		$multitype_schema = array(
+			'type'  => array( 'object', 'integer' ),
+			'anyOf' => array(
+				array(
+					'type'   => 'object',
+					'format' => 'test-id',
+				),
+			),
+		);
+		$this->assertSame( 'actor', rest_sanitize_value_from_schema( array( 'id' => 'actor' ), $multitype_schema ) );
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_combining_schema_preserves_parent_sanitization_rules() {
+		$this->assertSame(
+			5.0,
+			rest_sanitize_value_from_schema(
+				'5',
+				array(
+					'type'  => 'number',
+					'anyOf' => array( array( 'type' => 'integer' ) ),
+				)
+			)
+		);
+		$this->assertSame(
+			array( 'a', 'b' ),
+			rest_sanitize_value_from_schema(
+				'a,b',
+				array(
+					'type'  => 'array',
+					'anyOf' => array( array( 'type' => 'string' ) ),
+				)
+			)
+		);
+		$this->assertSame(
+			array( 'label' => 'Text' ),
+			rest_sanitize_value_from_schema(
+				array(
+					'label' => '<b>Text</b>',
+					'drop'  => true,
+				),
+				array(
+					'anyOf'                => array( array( 'type' => 'object' ) ),
+					'properties'           => array(
+						'label' => array(
+							'type'   => 'string',
+							'format' => 'text-field',
+						),
+					),
+					'additionalProperties' => false,
+				)
+			)
+		);
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_sanitization_ignores_invalid_format_names() {
+		add_filter( 'rest_sanitize_format_', '__return_false' );
+		foreach ( array( '', array() ) as $format ) {
+			$this->assertSame(
+				'value',
+				rest_sanitize_value_from_schema(
+					'value',
+					array(
+						'type'   => 'string',
+						'format' => $format,
+					)
+				)
+			);
+		}
+	}
+
+	/**
+	 * @ticket 66858
+	 * @dataProvider data_custom_format_nested_schemas
+	 *
+	 * @param array  $schema   Schema containing a custom format.
+	 * @param mixed  $value    Value to sanitize.
+	 * @param mixed  $expected Expected sanitized value.
+	 * @param string $param    Expected nested parameter name.
+	 */
+	public function test_custom_format_sanitization_in_nested_schema( $schema, $value, $expected, $param ) {
+		add_filter(
+			'rest_sanitize_format_test-slug',
+			function ( $value, $args, $name ) use ( $param ) {
+				$this->assertSame( $param, $name );
+				return sanitize_title( $value );
+			},
+			10,
+			3
+		);
+
+		$this->assertSame( $expected, rest_sanitize_value_from_schema( $value, $schema, 'payload' ) );
+
+		$error = new WP_Error( 'invalid_test_slug', 'The slug cannot be sanitized.' );
+		add_filter(
+			'rest_sanitize_format_test-slug',
+			static function () use ( $error ) {
+				return $error;
+			},
+			20
+		);
+
+		$this->assertSame( $error, rest_sanitize_value_from_schema( $value, $schema, 'payload' ) );
+	}
+
+	/**
+	 * @return array
+	 */
+	public static function data_custom_format_nested_schemas() {
+		$leaf = array(
+			'type'   => 'string',
+			'format' => 'test-slug',
+		);
+		return array(
+			'property'            => array(
+				array(
+					'type'       => 'object',
+					'properties' => array( 'slug' => $leaf ),
+				),
+				array( 'slug' => 'Hello World!' ),
+				array( 'slug' => 'hello-world' ),
+				'payload[slug]',
+			),
+			'items'               => array(
+				array(
+					'type'  => 'array',
+					'items' => $leaf,
+				),
+				array( 'Hello World!' ),
+				array( 'hello-world' ),
+				'payload[0]',
+			),
+			'pattern property'    => array(
+				array(
+					'type'              => 'object',
+					'patternProperties' => array( '^slug$' => $leaf ),
+				),
+				array( 'slug' => 'Hello World!' ),
+				array( 'slug' => 'hello-world' ),
+				'payload[slug]',
+			),
+			'additional property' => array(
+				array(
+					'type'                 => 'object',
+					'additionalProperties' => $leaf,
+				),
+				array( 'slug' => 'Hello World!' ),
+				array( 'slug' => 'hello-world' ),
+				'payload[slug]',
+			),
+			'anyOf'               => array(
+				array( 'anyOf' => array( $leaf, array( 'type' => 'object' ) ) ),
+				'Hello World!',
+				'hello-world',
+				'payload',
+			),
+			'oneOf'               => array(
+				array( 'oneOf' => array( $leaf, array( 'type' => 'object' ) ) ),
+				'Hello World!',
+				'hello-world',
+				'payload',
+			),
+		);
+	}
+
+	/**
+	 * @ticket 66858
+	 */
+	public function test_custom_format_sanitization_does_not_override_builtin_formats() {
+		$values = array(
+			'hex-color'      => array( '#FFF', '#FFF' ),
+			'date-time'      => array( '<b>2026-11-30T10:00:00Z</b>', '2026-11-30T10:00:00Z' ),
+			'email'          => array( '<b>test@example.org</b>', 'test@example.org' ),
+			'uri'            => array( 'https://example.org/a b', 'https://example.org/a%20b' ),
+			'ip'             => array( '<b>127.0.0.1</b>', '127.0.0.1' ),
+			'uuid'           => array( '<b>123e4567-e89b-12d3-a456-426655440000</b>', '123e4567-e89b-12d3-a456-426655440000' ),
+			'text-field'     => array( '<b>text</b>', 'text' ),
+			'textarea-field' => array( "<b>line one</b>\nline two", "line one\nline two" ),
+		);
+		foreach ( $values as $format => $values_for_format ) {
+			add_filter( "rest_sanitize_format_{$format}", '__return_false' );
+			$this->assertSame(
+				$values_for_format[1],
+				rest_sanitize_value_from_schema(
+					$values_for_format[0],
+					array(
+						'type'   => 'string',
+						'format' => $format,
+					)
+				),
+				$format
+			);
+		}
+		$this->assertSame(
+			array( '<b>text</b>' ),
+			rest_sanitize_value_from_schema(
+				'<b>text</b>',
+				array(
+					'type'   => 'array',
+					'format' => 'text-field',
+				)
+			)
+		);
+		$this->assertSame(
+			'unchanged',
+			rest_sanitize_value_from_schema(
+				'unchanged',
+				array(
+					'type'   => 'string',
+					'format' => 'unhandled-format',
+				)
+			)
+		);
+		$this->assertSame(
+			'5',
+			rest_sanitize_value_from_schema(
+				5,
+				array(
+					'type'   => 'string',
+					'format' => 'unhandled-format',
+				)
+			)
+		);
+	}
+
 	public function test_type_array() {
 		$schema = array(
 			'type'  => 'array',
