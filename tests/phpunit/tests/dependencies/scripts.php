@@ -4190,4 +4190,157 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 		}
 		return $processor->get_updated_html();
 	}
+
+	/**
+	 * @ticket 58873
+	 *
+	 * @covers WP_Scripts::do_item
+	 */
+	public function test_client_data_prints_before_localized_data_and_inline_script(): void {
+		wp_enqueue_script( 'example', '/example.js' );
+		wp_localize_script( 'example', 'Example', array( 'message' => 'Example' ) );
+		wp_add_inline_script( 'example', 'init();', 'before' );
+		$data = array(
+			'enabled' => true,
+			'count'   => 0,
+			'nested'  => array( 'message' => 'Example' ),
+		);
+		add_filter(
+			'script_client_data_example',
+			static function ( array $client_data ) use ( $data ): array {
+				return array_merge( $client_data, $data );
+			}
+		);
+
+		$processor = new WP_HTML_Tag_Processor( get_echo( 'wp_print_scripts' ) );
+		$this->assertTrue( $processor->next_tag( 'SCRIPT' ) );
+		$this->assertSame( 'wp-script-client-data-example', $processor->get_attribute( 'id' ) );
+		$this->assertSame( 'application/json', $processor->get_attribute( 'type' ) );
+		$this->assertSame( $data, json_decode( $processor->get_modifiable_text(), true ) );
+
+		foreach ( array( 'example-js-extra', 'example-js-before', 'example-js' ) as $id ) {
+			$this->assertTrue( $processor->next_tag( 'SCRIPT' ) );
+			$this->assertSame( $id, $processor->get_attribute( 'id' ) );
+		}
+	}
+
+	/**
+	 * A delayed head script moves to the footer when all of its dependents are there.
+	 *
+	 * @ticket 58873
+	 *
+	 * @covers WP_Scripts::do_item
+	 */
+	public function test_client_data_prints_once_when_script_moves_to_footer(): void {
+		wp_enqueue_script( 'example', '/example.js', array(), null, array( 'strategy' => 'defer' ) );
+		wp_enqueue_script( 'dependent', '/dependent.js', array( 'example' ), null, array( 'in_footer' => true ) );
+		add_filter(
+			'script_client_data_example',
+			static function (): array {
+				return array( 'example' => true );
+			}
+		);
+
+		$this->assertSame( '', get_echo( array( wp_scripts(), 'do_head_items' ) ) );
+		$footer = get_echo( array( wp_scripts(), 'do_footer_items' ) );
+		$this->assertSame( 1, substr_count( $footer, 'wp-script-client-data-example' ) );
+	}
+
+	/**
+	 * @ticket 58873
+	 *
+	 * @covers WP_Scripts::do_item
+	 *
+	 * @dataProvider data_client_data_not_printed
+	 *
+	 * @param mixed $client_data Value returned from the filter.
+	 */
+	public function test_client_data_ignores_empty_arrays_and_non_arrays( $client_data ): void {
+		wp_register_script( 'example', false );
+		wp_enqueue_script( 'example' );
+		add_filter(
+			'script_client_data_example',
+			static function () use ( $client_data ) {
+				return $client_data;
+			}
+		);
+
+		$this->assertSame( '', get_echo( 'wp_print_scripts' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: mixed}>
+	 */
+	public static function data_client_data_not_printed(): array {
+		return array(
+			'empty array' => array( array() ),
+			'non-array'   => array( 'string' ),
+		);
+	}
+
+	/**
+	 * @ticket 58873
+	 *
+	 * @covers WP_Scripts::do_item
+	 *
+	 * @dataProvider data_client_data_encoding
+	 *
+	 * @param string $charset  Blog charset.
+	 * @param string $expected Expected JSON.
+	 */
+	public function test_client_data_encoding( string $charset, string $expected ): void {
+		add_filter(
+			'pre_option_blog_charset',
+			static function () use ( $charset ): string {
+				return $charset;
+			}
+		);
+		wp_register_script( 'example', false );
+		wp_enqueue_script( 'example' );
+		add_filter(
+			'script_client_data_example',
+			static function (): array {
+				return array( "</script>\u{e9}\u{2028}" );
+			}
+		);
+
+		$processor = new WP_HTML_Tag_Processor( get_echo( 'wp_print_scripts' ) );
+		$this->assertTrue( $processor->next_tag( 'SCRIPT' ) );
+		$this->assertSame( $expected, trim( $processor->get_modifiable_text() ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function data_client_data_encoding(): array {
+		return array(
+			'UTF-8'     => array( 'UTF-8', '["\u003C/script\u003E' . "\u{e9}\u{2028}" . '"]' ),
+			'non-UTF-8' => array( 'ISO-8859-1', '["\u003C/script\u003E\u00e9\u2028"]' ),
+		);
+	}
+
+	/**
+	 * @ticket 58873
+	 *
+	 * @covers WP_Scripts::do_item
+	 */
+	public function test_client_data_encoding_failure_prints_empty_element(): void {
+		wp_register_script( 'example', false );
+		wp_enqueue_script( 'example' );
+		add_filter(
+			'script_client_data_example',
+			static function (): array {
+				return array( INF );
+			}
+		);
+
+		$processor = new WP_HTML_Tag_Processor( get_echo( 'wp_print_scripts' ) );
+		$this->assertTrue( $processor->next_tag( 'SCRIPT' ) );
+		$this->assertSame( 'wp-script-client-data-example', $processor->get_attribute( 'id' ) );
+		$this->assertSame( '', trim( $processor->get_modifiable_text() ) );
+	}
 }
