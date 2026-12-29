@@ -677,4 +677,101 @@ class Tests_REST_WpRestMenusController extends WP_Test_REST_Controller_Testcase 
 		$this->assertStringContainsString( 'wp/v2/taxonomies/' . $term->taxonomy, $links['about'][0]['href'] );
 		$this->assertSame( add_query_arg( 'menus', $term->term_id, rest_url( 'wp/v2/menu-items' ) ), $links['https://api.w.org/post_type'][0]['href'] );
 	}
+
+	/**
+	 * Data provider for malformed `nav_menu_options` option values.
+	 *
+	 * @return array<string, array{0: mixed}>
+	 */
+	public static function data_malformed_nav_menu_options() {
+		return array(
+			'empty array'         => array( array() ),
+			'missing auto_add'    => array( array( 'other_key' => array( 1 ) ) ),
+			'null auto_add'       => array( array( 'auto_add' => null ) ),
+			'string auto_add'     => array( array( 'auto_add' => 'invalid' ) ),
+			'boolean auto_add'    => array( array( 'auto_add' => false ) ),
+			'empty string option' => array( '' ),
+		);
+	}
+
+	/**
+	 * Tests that listing menus does not fatal when `nav_menu_options` lacks a valid `auto_add` array.
+	 *
+	 * @ticket 67264
+	 *
+	 * @covers ::get_items
+	 * @covers ::get_menu_auto_add
+	 *
+	 * @dataProvider data_malformed_nav_menu_options
+	 *
+	 * @param mixed $option_value Value to store in the `nav_menu_options` option.
+	 */
+	public function test_get_items_with_malformed_nav_menu_options( $option_value ) {
+		wp_set_current_user( self::$admin_id );
+		update_option( 'nav_menu_options', $option_value );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/menus' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'GET /wp/v2/menus should return 200 when nav_menu_options is malformed.' );
+
+		$data = $response->get_data();
+		$this->assertCount( 1, $data, 'GET /wp/v2/menus should return the registered menu.' );
+		$this->assertFalse( $data[0]['auto_add'], 'auto_add should default to false when nav_menu_options is malformed.' );
+	}
+
+	/**
+	 * Tests that fetching a single menu does not fatal when `nav_menu_options` lacks a valid `auto_add` array.
+	 *
+	 * @ticket 67264
+	 *
+	 * @covers ::get_item
+	 * @covers ::get_menu_auto_add
+	 *
+	 * @dataProvider data_malformed_nav_menu_options
+	 *
+	 * @param mixed $option_value Value to store in the `nav_menu_options` option.
+	 */
+	public function test_get_item_with_malformed_nav_menu_options( $option_value ) {
+		wp_set_current_user( self::$admin_id );
+		update_option( 'nav_menu_options', $option_value );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/menus/' . $this->menu_id );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'GET /wp/v2/menus/{id} should return 200 when nav_menu_options is malformed.' );
+
+		$data = $response->get_data();
+		$this->assertFalse( $data['auto_add'], 'auto_add should default to false for a single menu when nav_menu_options is malformed.' );
+	}
+
+	/**
+	 * Tests that updating a menu's `auto_add` setting recovers cleanly when `nav_menu_options` lacks a valid `auto_add` array.
+	 *
+	 * @ticket 67264
+	 *
+	 * @covers ::update_item
+	 * @covers ::handle_auto_add
+	 *
+	 * @dataProvider data_malformed_nav_menu_options
+	 *
+	 * @param mixed $option_value Value to store in the `nav_menu_options` option.
+	 */
+	public function test_update_item_auto_add_with_malformed_nav_menu_options( $option_value ) {
+		wp_set_current_user( self::$admin_id );
+		update_option( 'nav_menu_options', $option_value );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/menus/' . $this->menu_id );
+		$request->set_param( 'auto_add', true );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'PUT /wp/v2/menus/{id} should return 200 when updating auto_add with malformed nav_menu_options.' );
+
+		$data = $response->get_data();
+		$this->assertTrue( $data['auto_add'], 'auto_add should be true after enabling it.' );
+
+		$updated_option = get_option( 'nav_menu_options' );
+		$this->assertIsArray( $updated_option['auto_add'], 'nav_menu_options[auto_add] should be stored as an array.' );
+		$this->assertContains( $this->menu_id, $updated_option['auto_add'], 'nav_menu_options[auto_add] should include the updated menu ID.' );
+	}
 }
