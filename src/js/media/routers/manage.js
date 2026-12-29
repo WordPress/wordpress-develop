@@ -13,40 +13,51 @@ var Router = Backbone.Router.extend(/** @lends wp.media.view.MediaFrame.Manage.R
 		'upload.php?item=:slug&mode=edit': 'editItem',
 		'upload.php?item=:slug':           'showItem',
 		'upload.php?search=:query':        'search',
-		'upload.php':                      'reset'
+		'upload.php':                      'filtered'
 	},
 
 	// Map routes against the page URL.
 	baseUrl: function( url ) {
-		return 'upload.php' + url;
+		var props = wp.media.frames.browse.state().get( 'library' ).props,
+			keys = [ 'type', 'year', 'monthnum', 'uploadedTo', 'author', 'status', 'orderby', 'order' ],
+			query = new URLSearchParams(),
+			params = new URLSearchParams( url.replace( /^\?/, '' ) ),
+			queryString;
+
+		_.each( keys, function( key ) {
+			var value = props.get( key );
+
+			if ( null == value || false === value || '' === value ||
+				( 'orderby' === key && 'date' === value ) ||
+				( 'order' === key && 'DESC' === value ) ) {
+				return;
+			}
+			query.set( key, value );
+		} );
+
+		params.forEach( function( value, key ) {
+			if ( -1 === keys.indexOf( key ) ) {
+				query.append( key, value );
+			}
+		} );
+
+		queryString = query.toString().replace( /\+/g, '%20' );
+		return 'upload.php' + ( queryString ? '?' + queryString : '' );
 	},
 
 	/**
-	 * Navigates to a route and preserves the library query in its history entry.
+	 * Handles routes containing library filters alongside an attachment or search.
 	 *
-	 * @param {string} fragment  The route to navigate to.
-	 * @param {Object} [options] Navigation options.
-	 * @return {Backbone.Router} The router.
+	 * @param {string} query The URL query string.
 	 */
-	navigate: function( fragment, options ) {
-		var state = window.history && window.history.state;
+	filtered: function( query ) {
+		var params = new URLSearchParams( query || '' ),
+			route = params.get( 'item' ) ? ( 'edit' === params.get( 'mode' ) ? 'editItem' : 'showItem' ) :
+				( params.has( 'search' ) ? 'search' : 'reset' ),
+			value = params.get( 'item' ) || params.get( 'search' );
 
-		Backbone.Router.prototype.navigate.call( this, fragment, options );
-		this.saveState( state );
-		return this;
-	},
-
-	/**
-	 * Saves the library query without changing other history state properties.
-	 *
-	 * @param {Object} [state] History state to preserve when navigating.
-	 */
-	saveState: function( state ) {
-		if ( window.history && window.history.replaceState ) {
-			window.history.replaceState( _.extend( {}, state, window.history.state, {
-				wpMediaGrid: wp.media.frames.browse.state().get( 'library' ).props.toJSON()
-			} ), '' );
-		}
+		this[ route ]( value );
+		this.trigger( 'route:' + route, value );
 	},
 
 	reset: function() {

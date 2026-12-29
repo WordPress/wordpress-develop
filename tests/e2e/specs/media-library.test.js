@@ -286,6 +286,31 @@ test.describe( 'Media library', () => {
 		} );
 	}
 
+	test( 'restores the unattached filter and search from the URL', async ( {
+		admin,
+		page,
+	} ) => {
+		const search = `${ prefix } a&b+c`;
+		const filter = page.getByRole( 'combobox', {
+			name: 'Filter by type',
+			exact: true,
+		} );
+		const searchInput = page.locator( '#media-search-input' );
+
+		await admin.visitAdminPage( '/upload.php', 'mode=grid' );
+		await page.waitForFunction( () => window.Backbone?.History.started );
+		await filter.selectOption( 'unattached' );
+		await searchInput.fill( search );
+		await expect
+			.poll( () => new URL( page.url() ).searchParams.get( 'search' ) )
+			.toBe( search );
+
+		// Searching drops the mode, which other tests can change for this user.
+		await page.goto( `${ page.url() }&mode=grid` );
+		await expect( filter ).toHaveValue( 'unattached' );
+		await expect( searchInput ).toHaveValue( search );
+	} );
+
 	test( 'searches for an existing image', async ( {
 		admin,
 		page,

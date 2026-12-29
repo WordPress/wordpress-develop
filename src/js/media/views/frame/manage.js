@@ -88,7 +88,7 @@ Manage = MediaFrame.extend(/** @lends wp.media.view.MediaFrame.Manage.prototype 
 
 		wp.media.frames.browse = this;
 		this.listenTo( this.state().get( 'library' ).props, 'change', function() {
-			this.gridRouter.saveState();
+			this.gridRouter.navigate( this.gridRouter.baseUrl( window.location.search ), { replace: true } );
 		} );
 	},
 
@@ -105,7 +105,7 @@ Manage = MediaFrame.extend(/** @lends wp.media.view.MediaFrame.Manage.prototype 
 					url = '';
 
 				if ( val ) {
-					url += '?search=' + val;
+					url += '?search=' + encodeURIComponent( val );
 				}
 
 				this.gridRouter.navigate( this.gridRouter.baseUrl( url ), { replace: true } );
@@ -135,16 +135,24 @@ Manage = MediaFrame.extend(/** @lends wp.media.view.MediaFrame.Manage.prototype 
 	 */
 	createStates: function() {
 		var options = this.options,
-			historyState = window.history && window.history.state;
+			// The filter controls only match when the default order is set.
+			library = _.extend( { order: 'DESC' }, options.library );
 
 		if ( this.options.states ) {
 			return;
 		}
 
+		// Query string values must match the numeric properties used by these filters.
+		_.each( [ 'uploadedTo', 'author' ], function( key ) {
+			if ( library[ key ] ) {
+				library[ key ] = parseInt( library[ key ], 10 );
+			}
+		} );
+
 		// Add the default states.
 		this.states.add([
 			new Library({
-				library:            wp.media.query( _.extend( {}, options.library, historyState && historyState.wpMediaGrid ) ),
+				library:            wp.media.query( library ),
 				multiple:           options.multiple,
 				title:              options.title,
 				content:            'browse',
