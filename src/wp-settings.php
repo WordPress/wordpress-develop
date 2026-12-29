@@ -244,12 +244,15 @@ require ABSPATH . WPINC . '/kses.php';
 require ABSPATH . WPINC . '/cron.php';
 require ABSPATH . WPINC . '/deprecated.php';
 require ABSPATH . WPINC . '/script-loader.php';
-if ( file_exists( ABSPATH . WPINC . '/build/routes.php' ) ) {
-	require ABSPATH . WPINC . '/build/routes.php';
-}
-if ( file_exists( ABSPATH . WPINC . '/build/pages.php' ) ) {
-	require ABSPATH . WPINC . '/build/pages.php';
-}
+// Load auto-generated build route and page loaders inside a closure so temporary variables (e.g. $page_slug) do not leak into $GLOBALS.
+( static function () {
+	if ( file_exists( ABSPATH . WPINC . '/build/routes.php' ) ) {
+		require ABSPATH . WPINC . '/build/routes.php';
+	}
+	if ( file_exists( ABSPATH . WPINC . '/build/pages.php' ) ) {
+		require ABSPATH . WPINC . '/build/pages.php';
+	}
+} )();
 require ABSPATH . WPINC . '/taxonomy.php';
 require ABSPATH . WPINC . '/class-wp-taxonomy.php';
 require ABSPATH . WPINC . '/class-wp-term.php';
