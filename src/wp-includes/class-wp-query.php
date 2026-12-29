@@ -4610,6 +4610,20 @@ class WP_Query {
 		}
 
 		$page_obj = $this->get_queried_object();
+
+		/*
+		 * Before the posts are retrieved, e.g. in 'pre_get_posts', the queried object is not available
+		 * for a page requested by ID, which includes a static front page. It is deliberately not stored
+		 * in the query, as the query variables can still be changed at this point.
+		 */
+		if ( ! $page_obj && ! isset( $this->posts ) && $this->get( 'page_id' ) ) {
+			$requested_page = get_post( (int) $this->get( 'page_id' ) );
+
+			if ( $requested_page && 'page' === $requested_page->post_type ) {
+				$page_obj = $requested_page;
+			}
+		}
+
 		if ( ! $page_obj ) {
 			return false;
 		}
