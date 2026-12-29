@@ -54,8 +54,9 @@
 				selection = this.iasapi.getSelection();
 			}
 
-			// If we don't already have a selection, select the entire image.
-			if ( 0 === selection.x1 && 0 === selection.y1 && 0 === selection.x2 && 0 === selection.y2 ) {
+			// If we don't already have a selection, select the entire image. A closed selection
+			// that started at the top left corner is all zeros too, so check the width field.
+			if ( ! $( '#imgedit-sel-width-' + postid ).val() && 0 === selection.x1 && 0 === selection.y1 && 0 === selection.x2 && 0 === selection.y2 ) {
 				this.iasapi.setSelection( 0, 0, img.innerWidth(), img.innerHeight(), true );
 				this.iasapi.setOptions( { show: true } );
 				this.iasapi.update();

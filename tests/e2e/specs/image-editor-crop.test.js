@@ -145,4 +145,28 @@ test.describe( 'Image editor crop', () => {
 			).toBeLessThanOrEqual( 1 );
 		}
 	} );
+
+	test( 'restores a selection that starts at the top left corner', async ( {
+		page,
+	} ) => {
+		const crop = page.getByRole( 'button', { name: 'Crop', exact: true } );
+		const getSelection = () =>
+			page.evaluate( () => window.imageEdit.iasapi.getSelection() );
+
+		await dragSelection( page, [ 0, 0 ], [ 150, 150 ] );
+		const selection = await getSelection();
+		expect( selection ).toMatchObject( { x1: 0, y1: 0 } );
+
+		await crop.click();
+		await crop.click();
+
+		const restored = await getSelection();
+		for ( const edge of [ 'x1', 'y1', 'x2', 'y2' ] ) {
+			// Converting to full size pixels and back can be one pixel off.
+			expect(
+				Math.abs( restored[ edge ] - selection[ edge ] ),
+				edge
+			).toBeLessThanOrEqual( 1 );
+		}
+	} );
 } );
