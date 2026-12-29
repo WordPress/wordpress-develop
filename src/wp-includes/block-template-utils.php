@@ -882,7 +882,7 @@ function _build_block_template_object_from_post_object( $post, $terms = array(),
 	$template->status         = $post->post_status;
 	$template->has_theme_file = $has_theme_file;
 	$template->is_custom      = empty( $meta['is_wp_suggestion'] );
-	$template->author         = $post->post_author;
+	$template->author         = (int) $post->post_author;
 	$template->modified       = $post->post_modified;
 	$template->date           = $post->post_date;
 
