@@ -185,9 +185,9 @@ Text Statement Wide and Page Blog Home open with a Plain Quote, and Text Stateme
 | `archive` | `ipsum/hidden-archive` | The archive title over the Archive Compact list |
 | `search` | `ipsum/hidden-search` | The search title and field, then results with excerpts |
 | `single` | `ipsum/hidden-single` | The post, tags, author chip, comments and Keep Reading |
-| `page` | `ipsum/hidden-page` | Featured image, title and content |
+| `page` | `ipsum/hidden-page` | Featured image, title, content and comments |
 | `404` | `ipsum/hidden-404` | A fit-text heading, a line of text and search |
-| `page-no-title` | `ipsum/hidden-page-no-title` | Content only |
+| `page-no-title` | `ipsum/hidden-page-no-title` | Content and comments |
 | `page-sidebar` | `ipsum/hidden-page-sidebar` | The page beside the Sidebar part |
 | `single-sidebar` | `ipsum/hidden-single-sidebar` | The post beside the Sidebar part |
 | `index-sidebar` | `ipsum/hidden-index-sidebar` | The feed beside the Sidebar part |
@@ -196,7 +196,7 @@ Text Statement Wide and Page Blog Home open with a Plain Quote, and Text Stateme
 -   Every template starts with the Header part.
 -   One-column templates use the Footer part; sidebar templates use Footer Wide.
 -   All but `404` and `search` add the Search Bar part with the Pinned to Bottom block style, which pins it to the bottom of the screen.
--   Both single templates insert two hidden helper patterns: `ipsum/hidden-comments` and `ipsum/hidden-keep-reading` (the three latest posts).
+-   The single and page templates insert the hidden helper pattern `ipsum/hidden-comments`. Both single templates also insert `ipsum/hidden-keep-reading` (the three latest posts).
 
 ### Custom templates
 

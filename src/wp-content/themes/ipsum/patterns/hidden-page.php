@@ -22,7 +22,9 @@
 <div class="wp-block-group alignfull"><!-- wp:post-title {"level":1,"fontSize":"xx-large"} /--></div>
 <!-- /wp:group -->
 
-<!-- wp:post-content {"align":"full","layout":{"type":"constrained"}} /--></main>
+<!-- wp:post-content {"align":"full","layout":{"type":"constrained"}} /-->
+
+<!-- wp:pattern {"slug":"ipsum/hidden-comments"} /--></main>
 <!-- /wp:group -->
 
 <!-- wp:template-part {"slug":"footer"} /-->
