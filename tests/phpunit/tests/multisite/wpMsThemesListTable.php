@@ -124,16 +124,20 @@ class Tests_Multisite_wpMsThemesListTable extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that themes are sorted by name in the requested order.
+	 *
 	 * @ticket 67259
 	 *
 	 * @covers WP_MS_Themes_List_Table::prepare_items
 	 *
-	 * @dataProvider data_order
+	 * @dataProvider data_themes_are_sorted_by_name_in_the_requested_order
 	 *
 	 * @param array<string, string> $request  Sorting parameters of the request.
 	 * @param string[]              $expected Expected theme names, in order.
 	 */
 	public function test_themes_are_sorted_by_name_in_the_requested_order( $request, $expected ) {
+		global $orderby, $order;
+
 		$all_themes = wp_get_themes();
 		$themes     = array_intersect_key( $all_themes, array_flip( array( 'default', 'sandbox', 'stylesheetonly' ) ) );
 		$this->assertCount( 3, $themes, 'The test themes should be available.' );
@@ -145,9 +149,14 @@ class Tests_Multisite_wpMsThemesListTable extends WP_UnitTestCase {
 			}
 		);
 
-		$_REQUEST = array_merge( $_REQUEST, $request );
+		$orderby_backup = $orderby;
+		$order_backup   = $order;
+		$_REQUEST       = $request;
+
 		$this->table->prepare_items();
-		unset( $_REQUEST['orderby'], $_REQUEST['order'] );
+
+		$orderby = $orderby_backup;
+		$order   = $order_backup;
 
 		$names = array();
 		foreach ( $this->table->items as $theme ) {
@@ -158,11 +167,11 @@ class Tests_Multisite_wpMsThemesListTable extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Data provider.
+	 * Data provider for test_themes_are_sorted_by_name_in_the_requested_order().
 	 *
 	 * @return array<string, array{ request: array<string, string>, expected: string[] }>
 	 */
-	public function data_order() {
+	public static function data_themes_are_sorted_by_name_in_the_requested_order() {
 		$ascending = array( 'Sandbox', 'Stylesheet Only', 'WordPress Default' );
 
 		return array(
