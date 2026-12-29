@@ -140,6 +140,45 @@ test.describe( 'Edit Posts', () => {
 		).toBeVisible();
 	} );
 
+	test( 'shows an error in Quick Edit when the request fails', async ( {
+		admin,
+		page,
+		postFactory,
+	} ) => {
+		const title = postFactory.uniqueTitle( 'Edit Posts quick edit failure' );
+		const post = await postFactory.create( { title, status: 'publish' } );
+		await visitPostList( admin, title );
+
+		const listTable = page.getByRole( 'table', { name: 'Table ordered by' } );
+		const row = postRow( listTable, post.id );
+		await row.hover();
+		await row
+			.getByRole( 'button', {
+				name: `Quick edit “${ title }” inline`,
+				exact: true,
+			} )
+			.click();
+
+		// Make the save request fail, as on a lost connection.
+		await page.route( '**/wp-admin/admin-ajax.php', ( route ) =>
+			new URLSearchParams( route.request().postData() || '' ).get(
+				'action'
+			) === 'inline-save'
+				? route.abort()
+				: route.continue()
+		);
+		await page.getByRole( 'button', { name: 'Update' } ).click();
+
+		const notice = page.locator(
+			`#edit-${ post.id } .inline-edit-save .notice-error`
+		);
+		await expect( notice ).toBeVisible();
+		await expect( notice ).toHaveText( 'Error while saving the changes.' );
+		await expect(
+			page.locator( 'table.widefat .spinner.is-active' )
+		).toHaveCount( 0 );
+	} );
+
 	test( 'allows an existing post to be deleted using the Trash button', async ( {
 		admin,
 		page,

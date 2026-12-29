@@ -244,7 +244,12 @@ window.inlineEditTax = {
 					wp.a11y.speak( wp.i18n.__( 'Error while saving the changes.' ) );
 				}
 			}
-		);
+		).fail( function() {
+			$( 'table.widefat .spinner' ).removeClass( 'is-active' );
+			$( '#edit-' + id + ' .inline-edit-save .notice-error' ).removeClass( 'hidden' )
+				.find( '.error' ).text( wp.i18n.__( 'Error while saving the changes.' ) );
+			wp.a11y.speak( wp.i18n.__( 'Error while saving the changes.' ) );
+		} );
 
 		// Prevent submitting the form when pressing Enter on a focused field.
 		return false;

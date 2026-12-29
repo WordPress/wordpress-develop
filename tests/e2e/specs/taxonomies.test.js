@@ -14,6 +14,26 @@ import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import { bulkActionApply, bulkActionSelect } from '../utils/admin';
 import { WRITING_SETTINGS } from '../utils/locks';
 
+const REQUEST_FAILED_MESSAGE =
+	'An error occurred while processing your request. Please try again later.';
+
+/**
+ * Makes the admin Ajax requests for one action fail, as on a lost connection.
+ *
+ * @param {import('@playwright/test').Page} page   The page.
+ * @param {string}                          action The Ajax action.
+ * @return {Promise<void>}
+ */
+async function failAjaxAction( page, action ) {
+	await page.route( '**/wp-admin/admin-ajax.php', ( route ) =>
+		new URLSearchParams( route.request().postData() || '' ).get(
+			'action'
+		) === action
+			? route.abort()
+			: route.continue()
+	);
+}
+
 for ( const { taxonomy, endpoint, label } of [
 	{ taxonomy: 'category', endpoint: 'categories', label: 'Category' },
 	{ taxonomy: 'post_tag', endpoint: 'tags', label: 'Tag' },
@@ -99,6 +119,40 @@ for ( const { taxonomy, endpoint, label } of [
 			).toBeVisible();
 		} );
 
+		test( 'adds a term after a failed request', async ( { admin, page } ) => {
+			const name = `${ prefix }-retry`;
+			await admin.visitAdminPage(
+				'/edit-tags.php',
+				`taxonomy=${ taxonomy }`
+			);
+			const form = page.locator( '#addtag' );
+			const add = form.getByRole( 'button', {
+				name: `Add ${ label }`,
+				exact: true,
+			} );
+			await form
+				.getByRole( 'textbox', { name: 'Name', exact: true } )
+				.fill( name );
+
+			await failAjaxAction( page, 'add-tag' );
+			await add.click();
+
+			await expect( page.locator( '#ajax-response' ) ).toHaveText(
+				REQUEST_FAILED_MESSAGE
+			);
+			await expect( form.locator( '.spinner' ) ).not.toHaveClass(
+				/is-active/
+			);
+
+			// The button works again once the connection is back.
+			await page.unrouteAll();
+			await add.click();
+
+			await expect(
+				page.getByRole( 'link', { name, exact: true } )
+			).toBeVisible();
+		} );
+
 		test( 'quick edits a term', async ( { admin, page, requestUtils } ) => {
 			const term = await createTerm( requestUtils, 'original' );
 			await admin.visitAdminPage(
@@ -139,6 +193,45 @@ for ( const { taxonomy, endpoint, label } of [
 			await expect( editor ).toBeHidden();
 			await page.reload();
 			await expect( link ).toBeVisible();
+		} );
+
+		test( 'shows an error in Quick Edit when the request fails', async ( {
+			admin,
+			page,
+			requestUtils,
+		} ) => {
+			const term = await createTerm( requestUtils, 'quick-edit-failed' );
+			await admin.visitAdminPage(
+				'/edit-tags.php',
+				`taxonomy=${ taxonomy }&s=${ prefix }`
+			);
+			const row = page.locator( `#tag-${ term.id }` );
+			await row.hover();
+			await row
+				.getByRole( 'button', {
+					name: `Quick edit “${ term.name }” inline`,
+					exact: true,
+				} )
+				.click();
+
+			await failAjaxAction( page, 'inline-save-tax' );
+			await page
+				.getByRole( 'button', {
+					name: `Update ${ label }`,
+					exact: true,
+				} )
+				.click();
+
+			const notice = page.locator(
+				`#edit-${ term.id } .inline-edit-save .notice-error`
+			);
+			await expect( notice ).toBeVisible();
+			await expect( notice ).toHaveText(
+				'Error while saving the changes.'
+			);
+			await expect(
+				page.locator( 'table.widefat .spinner.is-active' )
+			).toHaveCount( 0 );
 		} );
 
 		test( 'explains that a term was not updated because its slug is already in use', async ( {
@@ -206,6 +299,43 @@ for ( const { taxonomy, endpoint, label } of [
 				params: { slug: term.slug },
 			} );
 			expect( terms ).toEqual( [] );
+		} );
+
+		test( 'restores the row when deleting a term fails', async ( {
+			admin,
+			page,
+			requestUtils,
+		} ) => {
+			const term = await createTerm( requestUtils, 'delete-failed' );
+			await admin.visitAdminPage(
+				'/edit-tags.php',
+				`taxonomy=${ taxonomy }&s=${ prefix }`
+			);
+			const row = page.locator( `#tag-${ term.id }` );
+			await expect( row ).toBeVisible();
+
+			await failAjaxAction( page, 'delete-tag' );
+			await row.hover();
+			await Promise.all( [
+				page.waitForEvent( 'dialog' ).then( ( dialog ) =>
+					dialog.accept()
+				),
+				row
+					.getByRole( 'button', {
+						name: `Delete “${ term.name }”`,
+						exact: true,
+					} )
+					.click(),
+			] );
+
+			await expect( page.locator( '#ajax-response' ) ).toHaveText(
+				REQUEST_FAILED_MESSAGE
+			);
+			await expect( row ).toBeVisible();
+			await expect( row ).not.toHaveCSS( 'pointer-events', 'none' );
+			await expect(
+				row.getByRole( 'link', { name: term.name, exact: true } )
+			).not.toHaveAttribute( 'tabindex', '-1' );
 		} );
 
 		test( 'shows an empty result when searching for a missing term', async ( {
