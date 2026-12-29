@@ -97,8 +97,7 @@ $menu[15] = array( __( 'Links' ), 'manage_links', 'link-manager.php', '', 'menu-
 
 // Avoid the comment count query for users who cannot edit_posts.
 if ( current_user_can( 'edit_posts' ) ) {
-	$awaiting_moderation      = wp_count_comments();
-	$awaiting_moderation      = $awaiting_moderation->moderated;
+	$awaiting_moderation      = _wp_count_comments_awaiting_moderation();
 	$awaiting_moderation_i18n = number_format_i18n( $awaiting_moderation );
 	/* translators: %s: Number of comments. */
 	$awaiting_moderation_text = sprintf( _n( '%s Comment in moderation', '%s Comments in moderation', $awaiting_moderation ), $awaiting_moderation_i18n );

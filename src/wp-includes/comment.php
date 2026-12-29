@@ -1622,6 +1622,40 @@ function wp_count_comments( $post_id = 0 ) {
 }
 
 /**
+ * Retrieves the number of comments awaiting moderation for the whole site.
+ *
+ * Unlike {@see wp_count_comments()}, which queries every comment status, this
+ * function only counts pending comments unless the {@see 'wp_count_comments'}
+ * filter provides counts or the full site-wide counts are already cached.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return int The number of comments awaiting moderation.
+ */
+function _wp_count_comments_awaiting_moderation() {
+	/** This filter is documented in wp-includes/comment.php */
+	$filtered = apply_filters( 'wp_count_comments', array(), 0 );
+	if ( ! empty( $filtered ) ) {
+		return isset( $filtered->moderated ) ? (int) $filtered->moderated : 0;
+	}
+
+	$count = wp_cache_get( 'comments-0', 'counts' );
+	if ( false !== $count && isset( $count->moderated ) ) {
+		return (int) $count->moderated;
+	}
+
+	return (int) get_comments(
+		array(
+			'count'                     => true,
+			'update_comment_meta_cache' => false,
+			'orderby'                   => 'none',
+			'status'                    => 'hold',
+		)
+	);
+}
+
+/**
  * Trashes or deletes a comment.
  *
  * The comment is moved to Trash instead of permanently deleted unless Trash is
