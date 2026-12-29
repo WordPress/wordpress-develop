@@ -9,18 +9,13 @@
  * @covers ::wp_add_inline_script
  * @covers ::wp_set_script_translations
  *
- * @phpstan-type ScriptArgs array{
- *     in_footer?: bool,
- *     strategy?: 'async'|'defer',
- *     fetchpriority?: 'low'|'auto'|'high',
- *     module_dependencies?: array<non-empty-string|array{ id: non-empty-string, ... }>,
- * }
- * @phpstan-type WpEnqueueScriptArgs array{
+ * @phpstan-import-type Script_Args from WP_Scripts
+ * @phpstan-type Enqueue_Script_Args array{
  *     0: non-empty-string, // $handle
  *     1?: non-empty-string, // $src
  *     2?: non-empty-string[], // $deps
  *     3?: null|bool|string, // $version
- *     4?: ScriptArgs,
+ *     4?: Script_Args,
  * }
  */
 class Tests_Dependencies_Scripts extends WP_UnitTestCase {
@@ -1425,7 +1420,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 	 * @param array           $args          Arguments to pass to the function.
 	 * @param bool            $should_warn   Whether the call is expected to trigger a `_doing_it_wrong` warning.
 	 *
-	 * @phpstan-param WpEnqueueScriptArgs $args
+	 * @phpstan-param Enqueue_Script_Args $args
 	 */
 	public function test_module_dependencies_require_footer_or_defer( string $function_name, array $args, bool $should_warn ): void {
 		if ( $should_warn ) {
@@ -1464,7 +1459,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 	 *
 	 * @phpstan-return array<string, array{
 	 *     function_name: callable-string,
-	 *     args: WpEnqueueScriptArgs,
+	 *     args: Enqueue_Script_Args,
 	 *     should_warn: bool,
 	 * }>
 	 */

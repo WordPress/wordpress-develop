@@ -2943,8 +2943,12 @@ function stripslashes_from_strings_only( $value ) {
  *
  * @since 2.2.0
  *
- * @param mixed $value The array or string to be encoded.
- * @return mixed The encoded value.
+ * @param mixed[]|object|scalar $value The array, object, or scalar to be encoded.
+ * @return mixed[]|object|string The encoded value.
+ *
+ * @phpstan-template T of mixed[]|object|scalar
+ * @phpstan-param T $value
+ * @phpstan-return (T is array ? array<key-of<T>, mixed> : (T is object ? T : string))
  */
 function urlencode_deep( $value ) {
 	return map_deep( $value, 'urlencode' );
@@ -2955,8 +2959,12 @@ function urlencode_deep( $value ) {
  *
  * @since 3.4.0
  *
- * @param mixed $value The array or string to be encoded.
- * @return mixed The encoded value.
+ * @param mixed[]|object|scalar $value The array, object, or scalar to be encoded.
+ * @return mixed[]|object|string The encoded value.
+ *
+ * @phpstan-template T of mixed[]|object|scalar
+ * @phpstan-param T $value
+ * @phpstan-return (T is array ? array<key-of<T>, mixed> : (T is object ? T : string))
  */
 function rawurlencode_deep( $value ) {
 	return map_deep( $value, 'rawurlencode' );
@@ -2967,8 +2975,12 @@ function rawurlencode_deep( $value ) {
  *
  * @since 4.4.0
  *
- * @param mixed $value The array or string to be decoded.
- * @return mixed The decoded value.
+ * @param mixed[]|object|scalar $value The array, object, or scalar to be decoded.
+ * @return mixed[]|object|string The decoded value.
+ *
+ * @phpstan-template T of mixed[]|object|scalar
+ * @phpstan-param T $value
+ * @phpstan-return (T is array ? array<key-of<T>, mixed> : (T is object ? T : string))
  */
 function urldecode_deep( $value ) {
 	return map_deep( $value, 'urldecode' );
@@ -4171,7 +4183,9 @@ function wp_trim_words( $text, $num_words = 55, $more = null ) {
 
 	$original_text = $text;
 	$text          = wp_strip_all_tags( $text );
-	$num_words     = (int) $num_words;
+
+	// Leave room for the one extra word requested below, so the limit stays an integer.
+	$num_words = min( (int) $num_words, PHP_INT_MAX - 1 );
 
 	if ( str_starts_with( wp_get_word_count_type(), 'characters' ) && preg_match( '/^utf\-?8$/i', get_option( 'blog_charset' ) ) ) {
 		$text = trim( preg_replace( "/[\n\r\t ]+/", ' ', $text ), ' ' );

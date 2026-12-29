@@ -13,6 +13,8 @@ on:
       # Any change to a source PHP file should run checks.
       - 'src/**.php'
       - '*.php' # PHP files in the root, like wp-config-sample.php.
+      # Contains the Gutenberg version. A change can remove built files that upgrades must delete.
+      - 'package.json'
       # Confirm any changes to relevant workflow files.
       - '.github/actions/setup-wp-cli/**'
       - '.github/actions/run-with-retry/**'
@@ -30,6 +32,8 @@ on:
       # Any change to a source PHP file should run checks.
       - 'src/**.php'
       - '*.php' # PHP files in the root, like wp-config-sample.php.
+      # Contains the Gutenberg version. A change can remove built files that upgrades must delete.
+      - 'package.json'
       # Confirm any changes to relevant workflow files.
       - '.github/actions/setup-npm/**'
       - '.github/actions/setup-wp-cli/**'

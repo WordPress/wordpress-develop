@@ -120,13 +120,12 @@ class Xmlrpc_Wp_WpXmlrpcServer_WpGetTerms_Test extends WP_XMLRPC_UnitTestCase {
 		$this->assertNotIXRError( $results );
 		$this->assertNotCount( 0, $results );
 
-		foreach ( $results as $term ) {
-			if ( $term['term_id'] === $cat1 ) {
-				break; // Found cat1 first as expected.
-			} elseif ( $term['term_id'] === $cat2 ) {
-				$this->assertFalse( false, 'Incorrect category ordering.' );
-			}
-		}
+		$term_ids = array_map( 'intval', wp_list_pluck( $results, 'term_id' ) );
+		$this->assertSame(
+			array( $cat1, $cat2 ),
+			array_values( array_intersect( $term_ids, array( $cat1, $cat2 ) ) ),
+			'Incorrect category ordering.'
+		);
 	}
 
 	public function test_terms_search() {

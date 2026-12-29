@@ -1027,7 +1027,7 @@ function wp_admin_bar_command_palette_menu( WP_Admin_Bar $wp_admin_bar ): void {
 	$is_apple_os     = (bool) preg_match( "/{$apple_pattern}/i", $_SERVER['HTTP_USER_AGENT'] ?? '' );
 	$shortcut_label  = $is_apple_os ? $shortcut_labels['appleOS'] : $shortcut_labels['default'];
 	$title           = sprintf(
-		'<span class="ab-label"><kbd>%s</kbd><span class="screen-reader-text"> %s</span></span>',
+		'<span class="ab-label"><kbd dir="ltr">%s</kbd><span class="screen-reader-text"> %s</span></span>',
 		$shortcut_label,
 		/* translators: Hidden accessibility text. */
 		__( 'Open command palette' ),
@@ -1442,10 +1442,8 @@ function wp_enqueue_admin_bar_bump_styles() {
 	}
 	remove_action( 'wp_head', $header_callback );
 
-	$css = '
-		@media screen { html { margin-top: 32px !important; } }
-		@media screen and ( max-width: 782px ) { html { margin-top: 46px !important; } }
-	';
+	// The custom property is defined in admin-bar.css, including its value for small screens.
+	$css = '@media screen { html { margin-top: var(--wp-admin--admin-bar--height) !important; } }';
 	wp_add_inline_style( 'admin-bar', $css );
 }
 

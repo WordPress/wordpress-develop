@@ -46,7 +46,7 @@ class Option_WpPrimeOptionCaches_Test extends WP_UnitTestCase {
 				"$option was not primed in the 'options' cache group."
 			);
 
-			$new_notoptions = wp_cache_get( $option, 'notoptions' );
+			$new_notoptions = wp_cache_get( 'notoptions', 'options' );
 			if ( ! is_array( $new_notoptions ) ) {
 				$new_notoptions = array();
 			}
@@ -111,14 +111,14 @@ class Option_WpPrimeOptionCaches_Test extends WP_UnitTestCase {
 
 		// Ensure the last query does not contain the pre-primed option.
 		$this->assertStringNotContainsString(
-			"\'option1\'",
+			"'option1'",
 			$wpdb->last_query,
 			'The last query should not contain the pre-primed option.'
 		);
 
 		// Ensure the last query does not contain the pre-primed notoption.
 		$this->assertStringNotContainsString(
-			"\'option404notfound\'",
+			"'option404notfound'",
 			$wpdb->last_query,
 			'The last query should not contain the pre-primed non-existent option.'
 		);
@@ -255,6 +255,8 @@ class Option_WpPrimeOptionCaches_Test extends WP_UnitTestCase {
 
 		// Call the wp_prime_option_caches function to prime the options.
 		wp_prime_option_caches( array( 'type_of_option' ) );
+		wp_cache_get( 'type_of_option', 'options', false, $found );
+		$this->assertTrue( $found, 'type_of_option was not primed.' );
 		$value_after_pre_priming = get_option( 'type_of_option' );
 
 		// Clear the cache and call get_option directly.
@@ -336,7 +338,7 @@ class Option_WpPrimeOptionCaches_Test extends WP_UnitTestCase {
 				"$option was not primed in the 'options' cache group."
 			);
 
-			$new_notoptions = wp_cache_get( $option, 'notoptions' );
+			$new_notoptions = wp_cache_get( 'notoptions', 'options' );
 			if ( ! is_array( $new_notoptions ) ) {
 				$new_notoptions = array();
 			}
@@ -393,7 +395,7 @@ class Option_WpPrimeOptionCaches_Test extends WP_UnitTestCase {
 				"$option was primed in the 'options' cache group."
 			);
 
-			$new_notoptions = wp_cache_get( $option, 'notoptions' );
+			$new_notoptions = wp_cache_get( 'notoptions', 'options' );
 			if ( ! is_array( $new_notoptions ) ) {
 				$new_notoptions = array();
 			}

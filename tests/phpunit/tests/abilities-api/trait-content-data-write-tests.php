@@ -204,8 +204,19 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	 */
 	public static function data_malformed_status_or_author(): array {
 		return array(
-			'status that is a list' => array( array( 'status' => array( 'draft' ) ) ),
-			'author that is a word' => array( array( 'author' => 'admin' ) ),
+			'status that is a list'    => array( array( 'status' => array( 'draft' ) ) ),
+			'author that is a word'    => array( array( 'author' => 'admin' ) ),
+			'author that is a user ID' => array( array( 'author' => 1 ) ),
+			'author without an ID'     => array( array( 'author' => array( 'slug' => 'admin' ) ) ),
+			'author with another key'  => array(
+				array(
+					'author' => array(
+						'id'   => 1,
+						'slug' => 'admin',
+					),
+				),
+			),
+			'author ID that is a word' => array( array( 'author' => array( 'id' => 'admin' ) ) ),
 		);
 	}
 
@@ -369,9 +380,9 @@ trait WP_Abilities_Content_Data_Write_Tests {
 				'editor',
 				array(
 					'title'  => 'Nobody',
-					'author' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
+					'author' => array( 'id' => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ),
 				),
-				'author',
+				'author.id',
 				'The author must be an existing user of this site.',
 			),
 			'slug that sanitizes to nothing'              => array(
@@ -658,7 +669,7 @@ trait WP_Abilities_Content_Data_Write_Tests {
 			$post_id,
 			array(
 				'title'  => 'Ghost written',
-				'author' => self::$user_ids[ $author ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
+				'author' => array( 'id' => self::$user_ids[ $author ] ?? REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ),
 			)
 		);
 		$result = $this->run_ability_that_writes_nothing( $input, $post_id );
@@ -687,12 +698,12 @@ trait WP_Abilities_Content_Data_Write_Tests {
 			$post_id,
 			array(
 				'title'  => 'Not a member',
-				'author' => $non_member,
+				'author' => array( 'id' => $non_member ),
 			)
 		);
 		$result = $this->run_ability_that_writes_nothing( $input, $post_id );
 
-		$this->assert_invalid_attribute( $result, 'author', 'An author who is not a member of the site', 'The author must be an existing user of this site.' );
+		$this->assert_invalid_attribute( $result, 'author.id', 'An author who is not a member of the site', 'The author must be an existing user of this site.' );
 	}
 
 	/**
