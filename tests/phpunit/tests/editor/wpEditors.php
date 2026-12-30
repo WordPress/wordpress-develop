@@ -15,7 +15,7 @@ class Tests_Editor_wpEditors extends WP_UnitTestCase {
 	 * Tests that a CSP nonce can be added to the editor settings, translations,
 	 * and initialization script, in the order the browser receives them.
 	 *
-	 * @ticket 67262
+	 * @ticket 66857
 	 *
 	 * @covers ::editor_js
 	 * @covers ::print_tinymce_scripts
@@ -57,7 +57,7 @@ class Tests_Editor_wpEditors extends WP_UnitTestCase {
 	/**
 	 * Tests that TinyMCE callbacks keep their original source when safe to embed.
 	 *
-	 * @ticket 67262
+	 * @ticket 66857
 	 *
 	 * @covers ::editor_js
 	 *
@@ -122,7 +122,7 @@ class Tests_Editor_wpEditors extends WP_UnitTestCase {
 	/**
 	 * Tests that the legacy language script receives a nonce before TinyMCE starts.
 	 *
-	 * @ticket 67262
+	 * @ticket 66857
 	 *
 	 * @covers ::editor_js
 	 *
@@ -172,7 +172,7 @@ class Tests_Editor_wpEditors extends WP_UnitTestCase {
 	/**
 	 * Tests that the default settings script accepts a nonce even without TinyMCE.
 	 *
-	 * @ticket 67262
+	 * @ticket 66857
 	 *
 	 * @covers ::print_default_editor_scripts
 	 *
