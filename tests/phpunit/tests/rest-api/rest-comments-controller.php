@@ -1068,6 +1068,61 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
+	 * Tests that a query without a limit reports at most one page and no pagination links.
+	 *
+	 * @ticket 67238
+	 *
+	 * @dataProvider data_get_items_with_filtered_number_without_limit
+	 *
+	 * @param string     $method         HTTP method to use.
+	 * @param int|string $number         Filtered comment query limit.
+	 * @param int        $page           Requested page.
+	 * @param string     $search         Search term.
+	 * @param string     $expected_pages Expected total number of pages.
+	 */
+	public function test_get_items_with_filtered_number_without_limit( $method, $number, $page, $search, $expected_pages ) {
+		wp_set_current_user( self::$admin_id );
+
+		add_filter(
+			'rest_comment_query',
+			static function ( $args ) use ( $number ) {
+				$args['number'] = $number;
+				return $args;
+			}
+		);
+
+		$request = new WP_REST_Request( $method, '/wp/v2/comments' );
+		$request->set_param( 'page', $page );
+		$request->set_param( 'search', $search );
+		$response       = rest_get_server()->dispatch( $request );
+		$headers        = $response->get_headers();
+		$expected_total = '1' === $expected_pages ? self::$total_comments : 0;
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		if ( 'GET' === $method ) {
+			$this->assertCount( $expected_total, $response->get_data(), 'Every matching comment should be returned.' );
+		}
+		$this->assertSame( (string) $expected_total, $headers['X-WP-Total'], 'The total should count every matching comment.' );
+		$this->assertSame( $expected_pages, $headers['X-WP-TotalPages'], 'There should be at most one page without a limit.' );
+		$this->assertArrayNotHasKey( 'Link', $headers, 'There should be no pagination links without a limit.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_get_items_with_filtered_number_without_limit() {
+		return array(
+			'zero'                => array( 'GET', 0, 1, '', '1' ),
+			'zero, page 2'        => array( 'GET', 0, 2, '', '1' ),
+			'zero, HEAD request'  => array( 'HEAD', 0, 1, '', '1' ),
+			'zero and no matches' => array( 'GET', 0, 2, 'no-such-comment', '0' ),
+			'empty string'        => array( 'GET', '', 1, '', '1' ),
+		);
+	}
+
+	/**
 	 * @dataProvider data_readable_http_methods
 	 * @ticket 56481
 	 *
