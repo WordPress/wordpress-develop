@@ -16,15 +16,15 @@ class Tests_CssApi_WpCssToken extends WP_UnitTestCase {
 	 *
 	 * @covers WP_CSS_Token_Processor::get_token
 	 */
-	public function test_get_token_matches_spec( string $css, array $expected_tokens ): void {
-		$processor = WP_CSS_Token_Processor::create( $css );
-		$tokens    = array();
+	public function test_get_token_matches_spec( string $css, array $tokens ): void {
+		$processor   = WP_CSS_Token_Processor::create( $css );
+		$read_tokens = array();
 		while ( $processor->next_token() ) {
-			$tokens[] = $processor->get_token();
+			$read_tokens[] = $processor->get_token();
 		}
 
 		$actual_tokens = array();
-		foreach ( $tokens as $token ) {
+		foreach ( $read_tokens as $token ) {
 			$actual_token = array(
 				'type'       => $token->get_type(),
 				'startIndex' => $token->get_start(),
@@ -45,10 +45,10 @@ class Tests_CssApi_WpCssToken extends WP_UnitTestCase {
 
 		$expected_tokens = array_map(
 			static function ( array $token ): array {
-				unset( $token['raw'], $token['normalized'] );
+				unset( $token['raw'] );
 				return $token;
 			},
-			$expected_tokens
+			$tokens
 		);
 
 		$this->assertSame( $expected_tokens, $actual_tokens );

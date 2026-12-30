@@ -13,9 +13,9 @@ class Tests_CssApi_WpCssTokenProcessor extends WP_UnitTestCase {
 	 *
 	 * @dataProvider corpus_provider
 	 */
-	public function test_processor_matches_spec( string $css, array $expected_tokens ): void {
+	public function test_processor_matches_spec( string $css, array $tokens ): void {
 		$actual_tokens = $this->collect_tokens( $css );
-		$this->assertSame( $expected_tokens, $actual_tokens );
+		$this->assertSame( $tokens, $actual_tokens );
 	}
 
 	/**

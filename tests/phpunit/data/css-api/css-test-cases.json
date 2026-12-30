@@ -206,6 +206,75 @@
 			}
 		]
 	},
+	"tests/at-keyword/0010": {
+		"css": "@a😀\n",
+		"tokens": [
+			{
+				"type": "at-keyword-token",
+				"raw": "@a😀",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": "a😀"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": null
+			}
+		]
+	},
+	"tests/at-keyword/0011": {
+		"css": "@\\61 b\n",
+		"tokens": [
+			{
+				"type": "at-keyword-token",
+				"raw": "@\\61 b",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": "ab"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": null
+			}
+		]
+	},
+	"tests/at-keyword/0012": {
+		"css": "@\\31 2\n",
+		"tokens": [
+			{
+				"type": "at-keyword-token",
+				"raw": "@\\31 2",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": "12"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": null
+			}
+		]
+	},
+	"tests/at-keyword/0013": {
+		"css": "@\\0\n",
+		"tokens": [
+			{
+				"type": "at-keyword-token",
+				"raw": "@\\0\n",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "�"
+			}
+		]
+	},
 	"tests/bad-string/0001": {
 		"css": "\"foo\n\"\n",
 		"tokens": [
@@ -612,6 +681,529 @@
 			}
 		]
 	},
+	"tests/comment/0007": {
+		"css": "/**/\n",
+		"tokens": [
+			{
+				"type": "comment",
+				"raw": "/**/",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": ""
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": null
+			}
+		]
+	},
+	"tests/comment/0008": {
+		"css": "/*\n*/\n",
+		"tokens": [
+			{
+				"type": "comment",
+				"raw": "/*\n*/",
+				"startIndex": 0,
+				"endIndex": 5,
+				"value": "\n"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
+	"tests/comment/0009": {
+		"css": "1/**/2\n",
+		"tokens": [
+			{
+				"type": "number-token",
+				"raw": "1",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "1",
+				"numberType": "integer"
+			},
+			{
+				"type": "comment",
+				"raw": "/**/",
+				"startIndex": 1,
+				"endIndex": 5,
+				"value": ""
+			},
+			{
+				"type": "number-token",
+				"raw": "2",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": "2",
+				"numberType": "integer"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": null
+			}
+		]
+	},
+	"tests/comment/0010": {
+		"css": "/*/\n",
+		"tokens": [
+			{
+				"type": "comment",
+				"raw": "/*/\n",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "/\n"
+			}
+		]
+	},
+	"tests/comment/0011": {
+		"css": "/*/*/\n",
+		"tokens": [
+			{
+				"type": "comment",
+				"raw": "/*/*/",
+				"startIndex": 0,
+				"endIndex": 5,
+				"value": "/"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
+	"tests/comment/0012": {
+		"css": "a/*b*/c\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "a",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "a"
+			},
+			{
+				"type": "comment",
+				"raw": "/*b*/",
+				"startIndex": 1,
+				"endIndex": 6,
+				"value": "b"
+			},
+			{
+				"type": "ident-token",
+				"raw": "c",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": "c"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 7,
+				"endIndex": 8,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0001": {
+		"css": "*\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "*",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "*"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0002": {
+		"css": "/\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "/",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "/"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0003": {
+		"css": "/x\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "/",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "/"
+			},
+			{
+				"type": "ident-token",
+				"raw": "x",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": "x"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0004": {
+		"css": "&\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "&",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "&"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0005": {
+		"css": "=\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "=",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "="
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0006": {
+		"css": "~\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "~",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "~"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0007": {
+		"css": "|\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "|",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "|"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0008": {
+		"css": "^\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "^",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "^"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0009": {
+		"css": "$\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "$",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "$"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0010": {
+		"css": "!\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "!",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "!"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0011": {
+		"css": "?\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "?",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "?"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0012": {
+		"css": "`\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "`",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "`"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0013": {
+		"css": ">\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": ">",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": ">"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0014": {
+		"css": "%\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "%",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "%"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0015": {
+		"css": "a*b\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "a",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "a"
+			},
+			{
+				"type": "delim-token",
+				"raw": "*",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": "*"
+			},
+			{
+				"type": "ident-token",
+				"raw": "b",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": "b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0016": {
+		"css": "a/b\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "a",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "a"
+			},
+			{
+				"type": "delim-token",
+				"raw": "/",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": "/"
+			},
+			{
+				"type": "ident-token",
+				"raw": "b",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": "b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/delim/0017": {
+		"css": "a*b*c\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "a",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "a"
+			},
+			{
+				"type": "delim-token",
+				"raw": "*",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": "*"
+			},
+			{
+				"type": "ident-token",
+				"raw": "b",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": "b"
+			},
+			{
+				"type": "delim-token",
+				"raw": "*",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": "*"
+			},
+			{
+				"type": "ident-token",
+				"raw": "c",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": "c"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
 	"tests/digit/0001": {
 		"css": "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n",
 		"tokens": [
@@ -921,6 +1513,27 @@
 			}
 		]
 	},
+	"tests/dimension/0009": {
+		"css": "10a😀\n",
+		"tokens": [
+			{
+				"type": "dimension-token",
+				"raw": "10a😀",
+				"startIndex": 0,
+				"endIndex": 7,
+				"value": "10",
+				"unit": "a😀",
+				"numberType": "integer"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 7,
+				"endIndex": 8,
+				"value": null
+			}
+		]
+	},
 	"tests/escaped-code-point/0001": {
 		"css": "\\",
 		"tokens": [
@@ -1215,6 +1828,92 @@
 				"startIndex": 0,
 				"endIndex": 9,
 				"value": "a\u0012b"
+			}
+		]
+	},
+	"tests/escaped-code-point/0017": {
+		"css": "\\1F\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "\\1F\n",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "\u001f"
+			}
+		]
+	},
+	"tests/escaped-code-point/0018": {
+		"css": "\\7F\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "\\7F\n",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "\u007f"
+			}
+		]
+	},
+	"tests/escaped-code-point/0019": {
+		"css": "\\2000000\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "\\2000000",
+				"startIndex": 0,
+				"endIndex": 8,
+				"value": "�0"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 8,
+				"endIndex": 9,
+				"value": null
+			}
+		]
+	},
+	"tests/escaped-code-point/0020": {
+		"css": "\\10FFFF\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "\\10FFFF\n",
+				"startIndex": 0,
+				"endIndex": 8,
+				"value": "\udbff\udfff"
+			}
+		]
+	},
+	"tests/escaped-code-point/0021": {
+		"css": "\\D800 \n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "\\D800 ",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": "�"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": null
+			}
+		]
+	},
+	"tests/escaped-code-point/0022": {
+		"css": "\\DFFF\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "\\DFFF\n",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": "�"
 			}
 		]
 	},
@@ -2358,6 +3057,82 @@
 			}
 		]
 	},
+	"tests/hash/0016": {
+		"css": "#aa😀\n",
+		"tokens": [
+			{
+				"type": "hash-token",
+				"raw": "#aa😀",
+				"startIndex": 0,
+				"endIndex": 7,
+				"value": "aa😀"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 7,
+				"endIndex": 8,
+				"value": null
+			}
+		]
+	},
+	"tests/hash/0017": {
+		"css": "#\\61 b\n",
+		"tokens": [
+			{
+				"type": "hash-token",
+				"raw": "#\\61 b",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": "ab"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": null
+			}
+		]
+	},
+	"tests/hash/0018": {
+		"css": "#\\0x\n",
+		"tokens": [
+			{
+				"type": "hash-token",
+				"raw": "#\\0x",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "�x"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": null
+			}
+		]
+	},
+	"tests/hash/0019": {
+		"css": "#\\ D800\n",
+		"tokens": [
+			{
+				"type": "hash-token",
+				"raw": "#\\ D800",
+				"startIndex": 0,
+				"endIndex": 7,
+				"value": " D800"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 7,
+				"endIndex": 8,
+				"value": null
+			}
+		]
+	},
 	"tests/hyphen-minus/0001": {
 		"css": "-\n",
 		"tokens": [
@@ -2471,6 +3246,77 @@
 				"raw": "\n",
 				"startIndex": 3,
 				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/hyphen-minus/0007": {
+		"css": "-->",
+		"tokens": [
+			{
+				"type": "CDC-token",
+				"raw": "-->",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": null
+			}
+		]
+	},
+	"tests/hyphen-minus/0008": {
+		"css": "-->x\n",
+		"tokens": [
+			{
+				"type": "CDC-token",
+				"raw": "-->",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": null
+			},
+			{
+				"type": "ident-token",
+				"raw": "x",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": "x"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": null
+			}
+		]
+	},
+	"tests/hyphen-minus/0009": {
+		"css": "a-->b\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "a--",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": "a--"
+			},
+			{
+				"type": "delim-token",
+				"raw": ">",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": ">"
+			},
+			{
+				"type": "ident-token",
+				"raw": "b",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": "b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
 				"value": null
 			}
 		]
@@ -2649,6 +3495,139 @@
 				"raw": "\n",
 				"startIndex": 7,
 				"endIndex": 8,
+				"value": null
+			}
+		]
+	},
+	"tests/ident/0010": {
+		"css": "--a😀\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "--a😀",
+				"startIndex": 0,
+				"endIndex": 7,
+				"value": "--a😀"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 7,
+				"endIndex": 8,
+				"value": null
+			}
+		]
+	},
+	"tests/ident/0011": {
+		"css": "-é\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "-é",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": "-é"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/ident/0012": {
+		"css": "-𐀀\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "-𐀀",
+				"startIndex": 0,
+				"endIndex": 5,
+				"value": "-𐀀"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
+	"tests/ident/0013": {
+		"css": "--é\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "--é",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "--é"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": null
+			}
+		]
+	},
+	"tests/ident/0014": {
+		"css": "-\\61 b\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "-\\61 b",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": "-ab"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": null
+			}
+		]
+	},
+	"tests/ident/0015": {
+		"css": "é\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "é",
+				"startIndex": 0,
+				"endIndex": 2,
+				"value": "é"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": null
+			}
+		]
+	},
+	"tests/ident/0016": {
+		"css": "𐀀\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "𐀀",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "𐀀"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 4,
+				"endIndex": 5,
 				"value": null
 			}
 		]
@@ -2922,6 +3901,152 @@
 			}
 		]
 	},
+	"tests/ident-like/0010": {
+		"css": "foo(bar)\n",
+		"tokens": [
+			{
+				"type": "function-token",
+				"raw": "foo(",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "foo"
+			},
+			{
+				"type": "ident-token",
+				"raw": "bar",
+				"startIndex": 4,
+				"endIndex": 7,
+				"value": "bar"
+			},
+			{
+				"type": ")-token",
+				"raw": ")",
+				"startIndex": 7,
+				"endIndex": 8,
+				"value": null
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 8,
+				"endIndex": 9,
+				"value": null
+			}
+		]
+	},
+	"tests/ident-like/0011": {
+		"css": "FOO()\n",
+		"tokens": [
+			{
+				"type": "function-token",
+				"raw": "FOO(",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "FOO"
+			},
+			{
+				"type": ")-token",
+				"raw": ")",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": null
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
+	"tests/ident-like/0012": {
+		"css": "foo (bar)\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "foo",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": "foo"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": " ",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			},
+			{
+				"type": "(-token",
+				"raw": "(",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": null
+			},
+			{
+				"type": "ident-token",
+				"raw": "bar",
+				"startIndex": 5,
+				"endIndex": 8,
+				"value": "bar"
+			},
+			{
+				"type": ")-token",
+				"raw": ")",
+				"startIndex": 8,
+				"endIndex": 9,
+				"value": null
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 9,
+				"endIndex": 10,
+				"value": null
+			}
+		]
+	},
+	"tests/ident-like/0013": {
+		"css": "foo(  bar)\n",
+		"tokens": [
+			{
+				"type": "function-token",
+				"raw": "foo(",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "foo"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "  ",
+				"startIndex": 4,
+				"endIndex": 6,
+				"value": null
+			},
+			{
+				"type": "ident-token",
+				"raw": "bar",
+				"startIndex": 6,
+				"endIndex": 9,
+				"value": "bar"
+			},
+			{
+				"type": ")-token",
+				"raw": ")",
+				"startIndex": 9,
+				"endIndex": 10,
+				"value": null
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 10,
+				"endIndex": 11,
+				"value": null
+			}
+		]
+	},
 	"tests/left-curly-bracket/0001": {
 		"css": "{\n",
 		"tokens": [
@@ -3072,6 +4197,103 @@
 				"raw": "\n",
 				"startIndex": 3,
 				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/less-than/0005": {
+		"css": "<!--",
+		"tokens": [
+			{
+				"type": "CDO-token",
+				"raw": "<!--",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/less-than/0006": {
+		"css": "<!--x\n",
+		"tokens": [
+			{
+				"type": "CDO-token",
+				"raw": "<!--",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": null
+			},
+			{
+				"type": "ident-token",
+				"raw": "x",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": "x"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
+	"tests/less-than/0007": {
+		"css": "<!\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "<",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "<"
+			},
+			{
+				"type": "delim-token",
+				"raw": "!",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": "!"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": null
+			}
+		]
+	},
+	"tests/less-than/0008": {
+		"css": "a<!--b\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "a",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "a"
+			},
+			{
+				"type": "CDO-token",
+				"raw": "<!--",
+				"startIndex": 1,
+				"endIndex": 5,
+				"value": null
+			},
+			{
+				"type": "ident-token",
+				"raw": "b",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": "b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
 				"value": null
 			}
 		]
@@ -3493,6 +4715,247 @@
 			}
 		]
 	},
+	"tests/number/0021": {
+		"css": "10.\n",
+		"tokens": [
+			{
+				"type": "number-token",
+				"raw": "10",
+				"startIndex": 0,
+				"endIndex": 2,
+				"value": "10",
+				"numberType": "integer"
+			},
+			{
+				"type": "delim-token",
+				"raw": ".",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": "."
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/number/0022": {
+		"css": "+0.\n",
+		"tokens": [
+			{
+				"type": "number-token",
+				"raw": "+0",
+				"startIndex": 0,
+				"endIndex": 2,
+				"value": "+0",
+				"numberType": "integer"
+			},
+			{
+				"type": "delim-token",
+				"raw": ".",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": "."
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/number/0023": {
+		"css": "-0.\n",
+		"tokens": [
+			{
+				"type": "number-token",
+				"raw": "-0",
+				"startIndex": 0,
+				"endIndex": 2,
+				"value": "-0",
+				"numberType": "integer"
+			},
+			{
+				"type": "delim-token",
+				"raw": ".",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": "."
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/number/0024": {
+		"css": "00\n",
+		"tokens": [
+			{
+				"type": "number-token",
+				"raw": "00",
+				"startIndex": 0,
+				"endIndex": 2,
+				"value": "00",
+				"numberType": "integer"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": null
+			}
+		]
+	},
+	"tests/number/0025": {
+		"css": "0e0\n",
+		"tokens": [
+			{
+				"type": "number-token",
+				"raw": "0e0",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": "0e0",
+				"numberType": "number"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/number/0026": {
+		"css": "1E5\n",
+		"tokens": [
+			{
+				"type": "number-token",
+				"raw": "1E5",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": "1E5",
+				"numberType": "number"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/number/0027": {
+		"css": "1e2e3\n",
+		"tokens": [
+			{
+				"type": "dimension-token",
+				"raw": "1e2e3",
+				"startIndex": 0,
+				"endIndex": 5,
+				"value": "1e2",
+				"unit": "e3",
+				"numberType": "number"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
+	"tests/number/0028": {
+		"css": "1.\n",
+		"tokens": [
+			{
+				"type": "number-token",
+				"raw": "1",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "1",
+				"numberType": "integer"
+			},
+			{
+				"type": "delim-token",
+				"raw": ".",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": "."
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": null
+			}
+		]
+	},
+	"tests/number/0029": {
+		"css": "+.\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "+",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "+"
+			},
+			{
+				"type": "delim-token",
+				"raw": ".",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": "."
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": null
+			}
+		]
+	},
+	"tests/number/0030": {
+		"css": "-.\n",
+		"tokens": [
+			{
+				"type": "delim-token",
+				"raw": "-",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "-"
+			},
+			{
+				"type": "delim-token",
+				"raw": ".",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": "."
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": null
+			}
+		]
+	},
 	"tests/numeric/0001": {
 		"css": "-123.753e-2\n",
 		"tokens": [
@@ -3571,6 +5034,201 @@
 				"endIndex": 5,
 				"value": ".3",
 				"numberType": "number"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
+	"tests/numeric/0005": {
+		"css": "10%\n",
+		"tokens": [
+			{
+				"type": "percentage-token",
+				"raw": "10%",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": "10"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/numeric/0006": {
+		"css": "+0%\n",
+		"tokens": [
+			{
+				"type": "percentage-token",
+				"raw": "+0%",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": "+0"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/numeric/0007": {
+		"css": "-0%\n",
+		"tokens": [
+			{
+				"type": "percentage-token",
+				"raw": "-0%",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": "-0"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/numeric/0008": {
+		"css": "0.5%\n",
+		"tokens": [
+			{
+				"type": "percentage-token",
+				"raw": "0.5%",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "0.5"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": null
+			}
+		]
+	},
+	"tests/numeric/0009": {
+		"css": ".5%\n",
+		"tokens": [
+			{
+				"type": "percentage-token",
+				"raw": ".5%",
+				"startIndex": 0,
+				"endIndex": 3,
+				"value": ".5"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/numeric/0010": {
+		"css": "1e2%\n",
+		"tokens": [
+			{
+				"type": "percentage-token",
+				"raw": "1e2%",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "1e2"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": null
+			}
+		]
+	},
+	"tests/numeric/0011": {
+		"css": ".5e2%\n",
+		"tokens": [
+			{
+				"type": "percentage-token",
+				"raw": ".5e2%",
+				"startIndex": 0,
+				"endIndex": 5,
+				"value": ".5e2"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
+	"tests/numeric/0012": {
+		"css": "10 %\n",
+		"tokens": [
+			{
+				"type": "number-token",
+				"raw": "10",
+				"startIndex": 0,
+				"endIndex": 2,
+				"value": "10",
+				"numberType": "integer"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": " ",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": null
+			},
+			{
+				"type": "delim-token",
+				"raw": "%",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": "%"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": null
+			}
+		]
+	},
+	"tests/numeric/0013": {
+		"css": "10px%\n",
+		"tokens": [
+			{
+				"type": "dimension-token",
+				"raw": "10px",
+				"startIndex": 0,
+				"endIndex": 4,
+				"value": "10",
+				"unit": "px",
+				"numberType": "integer"
+			},
+			{
+				"type": "delim-token",
+				"raw": "%",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": "%"
 			},
 			{
 				"type": "whitespace-token",
@@ -4037,6 +5695,158 @@
 			}
 		]
 	},
+	"tests/string/0010": {
+		"css": "\"😀\"\n",
+		"tokens": [
+			{
+				"type": "string-token",
+				"raw": "\"😀\"",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": "😀"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": null
+			}
+		]
+	},
+	"tests/string/0011": {
+		"css": "\"😀foo😀\"\n",
+		"tokens": [
+			{
+				"type": "string-token",
+				"raw": "\"😀foo😀\"",
+				"startIndex": 0,
+				"endIndex": 13,
+				"value": "😀foo😀"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 13,
+				"endIndex": 14,
+				"value": null
+			}
+		]
+	},
+	"tests/string/0012": {
+		"css": "\"\"\n",
+		"tokens": [
+			{
+				"type": "string-token",
+				"raw": "\"\"",
+				"startIndex": 0,
+				"endIndex": 2,
+				"value": ""
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": null
+			}
+		]
+	},
+	"tests/string/0013": {
+		"css": "\"a\\\\b\"\n",
+		"tokens": [
+			{
+				"type": "string-token",
+				"raw": "\"a\\\\b\"",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": "a\\b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": null
+			}
+		]
+	},
+	"tests/string/0014": {
+		"css": "\"a\\0b\"\n",
+		"tokens": [
+			{
+				"type": "string-token",
+				"raw": "\"a\\0b\"",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": "a\u000b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 6,
+				"endIndex": 7,
+				"value": null
+			}
+		]
+	},
+	"tests/string/0015": {
+		"css": "\"a\\D800 b\"\n",
+		"tokens": [
+			{
+				"type": "string-token",
+				"raw": "\"a\\D800 b\"",
+				"startIndex": 0,
+				"endIndex": 10,
+				"value": "a�b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 10,
+				"endIndex": 11,
+				"value": null
+			}
+		]
+	},
+	"tests/string/0016": {
+		"css": "\"a\\  b\"\n",
+		"tokens": [
+			{
+				"type": "string-token",
+				"raw": "\"a\\  b\"",
+				"startIndex": 0,
+				"endIndex": 7,
+				"value": "a  b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 7,
+				"endIndex": 8,
+				"value": null
+			}
+		]
+	},
+	"tests/string/0017": {
+		"css": "'\\\r\n'\n",
+		"tokens": [
+			{
+				"type": "string-token",
+				"raw": "'\\\r\n'",
+				"startIndex": 0,
+				"endIndex": 5,
+				"value": ""
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
 	"tests/url/0001": {
 		"css": "url(\n",
 		"tokens": [
@@ -4329,6 +6139,170 @@
 			}
 		]
 	},
+	"tests/url/0016": {
+		"css": "url(😀)\n",
+		"tokens": [
+			{
+				"type": "url-token",
+				"raw": "url(😀)",
+				"startIndex": 0,
+				"endIndex": 9,
+				"value": "😀"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 9,
+				"endIndex": 10,
+				"value": null
+			}
+		]
+	},
+	"tests/url/0017": {
+		"css": "url(😀foo😀)\n",
+		"tokens": [
+			{
+				"type": "url-token",
+				"raw": "url(😀foo😀)",
+				"startIndex": 0,
+				"endIndex": 16,
+				"value": "😀foo😀"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 16,
+				"endIndex": 17,
+				"value": null
+			}
+		]
+	},
+	"tests/url/0018": {
+		"css": "url(a(b)\n",
+		"tokens": [
+			{
+				"type": "bad-url-token",
+				"raw": "url(a(b)",
+				"startIndex": 0,
+				"endIndex": 8,
+				"value": null
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 8,
+				"endIndex": 9,
+				"value": null
+			}
+		]
+	},
+	"tests/url/0019": {
+		"css": "url(a{b)\n",
+		"tokens": [
+			{
+				"type": "url-token",
+				"raw": "url(a{b)",
+				"startIndex": 0,
+				"endIndex": 8,
+				"value": "a{b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 8,
+				"endIndex": 9,
+				"value": null
+			}
+		]
+	},
+	"tests/url/0020": {
+		"css": "url(a\tb)\n",
+		"tokens": [
+			{
+				"type": "bad-url-token",
+				"raw": "url(a\tb)",
+				"startIndex": 0,
+				"endIndex": 8,
+				"value": null
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 8,
+				"endIndex": 9,
+				"value": null
+			}
+		]
+	},
+	"tests/url/0021": {
+		"css": "url(\\))\n",
+		"tokens": [
+			{
+				"type": "url-token",
+				"raw": "url(\\))",
+				"startIndex": 0,
+				"endIndex": 7,
+				"value": ")"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 7,
+				"endIndex": 8,
+				"value": null
+			}
+		]
+	},
+	"tests/url/0022": {
+		"css": "url(\\\n",
+		"tokens": [
+			{
+				"type": "bad-url-token",
+				"raw": "url(\\\n",
+				"startIndex": 0,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
+	"tests/url/0023": {
+		"css": "url(a\\1F b)\n",
+		"tokens": [
+			{
+				"type": "url-token",
+				"raw": "url(a\\1F b)",
+				"startIndex": 0,
+				"endIndex": 11,
+				"value": "a\u001fb"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 11,
+				"endIndex": 12,
+				"value": null
+			}
+		]
+	},
+	"tests/url/0024": {
+		"css": "url(a\u000bb)\n",
+		"tokens": [
+			{
+				"type": "bad-url-token",
+				"raw": "url(a\u000bb)",
+				"startIndex": 0,
+				"endIndex": 8,
+				"value": null
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 8,
+				"endIndex": 9,
+				"value": null
+			}
+		]
+	},
 	"tests/whitespace/0001": {
 		"css": "\n",
 		"tokens": [
@@ -4484,6 +6458,217 @@
 				"raw": "\n",
 				"startIndex": 7,
 				"endIndex": 8,
+				"value": null
+			}
+		]
+	},
+	"tests/whitespace/0009": {
+		"css": "\r\n",
+		"tokens": [
+			{
+				"type": "whitespace-token",
+				"raw": "\r\n",
+				"startIndex": 0,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/whitespace/0010": {
+		"css": "\r",
+		"tokens": [
+			{
+				"type": "whitespace-token",
+				"raw": "\r",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": null
+			}
+		]
+	},
+	"tests/whitespace/0011": {
+		"css": "\f",
+		"tokens": [
+			{
+				"type": "whitespace-token",
+				"raw": "\f",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": null
+			}
+		]
+	},
+	"tests/whitespace/0012": {
+		"css": "\n\n",
+		"tokens": [
+			{
+				"type": "whitespace-token",
+				"raw": "\n\n",
+				"startIndex": 0,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/whitespace/0013": {
+		"css": "a\rb\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "a",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "a"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\r",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			},
+			{
+				"type": "ident-token",
+				"raw": "b",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": "b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/whitespace/0014": {
+		"css": "a\fb\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "a",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "a"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\f",
+				"startIndex": 1,
+				"endIndex": 2,
+				"value": null
+			},
+			{
+				"type": "ident-token",
+				"raw": "b",
+				"startIndex": 2,
+				"endIndex": 3,
+				"value": "b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": null
+			}
+		]
+	},
+	"tests/whitespace/0015": {
+		"css": "a\r\nb\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "a",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "a"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\r\n",
+				"startIndex": 1,
+				"endIndex": 3,
+				"value": null
+			},
+			{
+				"type": "ident-token",
+				"raw": "b",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": "b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 4,
+				"endIndex": 5,
+				"value": null
+			}
+		]
+	},
+	"tests/whitespace/0016": {
+		"css": "\\61\tb\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "\\61\tb",
+				"startIndex": 0,
+				"endIndex": 5,
+				"value": "ab"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 5,
+				"endIndex": 6,
+				"value": null
+			}
+		]
+	},
+	"tests/whitespace/0017": {
+		"css": "\t\n",
+		"tokens": [
+			{
+				"type": "whitespace-token",
+				"raw": "\t\n",
+				"startIndex": 0,
+				"endIndex": 2,
+				"value": null
+			}
+		]
+	},
+	"tests/whitespace/0018": {
+		"css": "a \tb\n",
+		"tokens": [
+			{
+				"type": "ident-token",
+				"raw": "a",
+				"startIndex": 0,
+				"endIndex": 1,
+				"value": "a"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": " \t",
+				"startIndex": 1,
+				"endIndex": 3,
+				"value": null
+			},
+			{
+				"type": "ident-token",
+				"raw": "b",
+				"startIndex": 3,
+				"endIndex": 4,
+				"value": "b"
+			},
+			{
+				"type": "whitespace-token",
+				"raw": "\n",
+				"startIndex": 4,
+				"endIndex": 5,
 				"value": null
 			}
 		]
