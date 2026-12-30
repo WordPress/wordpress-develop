@@ -1105,6 +1105,69 @@ class WP_Test_REST_Revisions_Controller extends WP_Test_REST_Controller_Testcase
 	}
 
 	/**
+	 * Tests that all the revisions are on one page when the query has no limit.
+	 *
+	 * @ticket 67284
+	 * @dataProvider data_readable_http_methods
+	 *
+	 * @param string $method The HTTP method to use.
+	 */
+	public function test_get_items_without_limit_should_have_one_page( $method ) {
+		wp_set_current_user( self::$editor_id );
+
+		add_filter(
+			'rest_revision_query',
+			static function ( $args ) {
+				$args['nopaging'] = true;
+				return $args;
+			}
+		);
+
+		$request = new WP_REST_Request( $method, '/wp/v2/posts/' . self::$post_id . '/revisions' );
+		$request->set_param( 'per_page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertCount( 'HEAD' === $method ? 0 : $this->total_revisions, $response->get_data(), 'Every revision should be returned.' );
+
+		$headers = $response->get_headers();
+		$this->assertSame( $this->total_revisions, $headers['X-WP-Total'], 'The total should count every revision.' );
+		$this->assertSame( 1, $headers['X-WP-TotalPages'], 'All the revisions should be on one page.' );
+		$this->assertArrayNotHasKey( 'Link', $headers, 'There should be no pagination links.' );
+	}
+
+	/**
+	 * Tests that a second page is out of bounds when the query has no limit.
+	 *
+	 * @ticket 67284
+	 * @dataProvider data_readable_http_methods
+	 *
+	 * @param string $method The HTTP method to use.
+	 */
+	public function test_get_items_without_limit_second_page_should_error( $method ) {
+		wp_set_current_user( self::$editor_id );
+
+		add_filter(
+			'rest_revision_query',
+			static function ( $args ) {
+				$args['nopaging'] = true;
+				return $args;
+			}
+		);
+
+		$request = new WP_REST_Request( $method, '/wp/v2/posts/' . self::$post_id . '/revisions' );
+		$request->set_query_params(
+			array(
+				'per_page' => 2,
+				'page'     => 2,
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_revision_invalid_page_number', $response, 400 );
+	}
+
+	/**
 	 * Test that impossibly high 'page' query should error.
 	 *
 	 * @dataProvider data_readable_http_methods
