@@ -2250,12 +2250,14 @@ EOF;
 			// Line breaks, single quotes.
 			array(
 				"background-image: url(\n'http://example.com/valid.gif' );",
+				"background-image: url( 'http://example.com/valid.gif' )",
 				"background-image: url('http://example.com/valid.gif' )",
 			),
 
 			// Tabs not spaces, single quotes.
 			array(
 				"background-image: url(\t'http://example.com/valid.gif'\t\t);",
+				"background-image: url( 'http://example.com/valid.gif' )",
 				"background-image: url('http://example.com/valid.gif')",
 			),
 
