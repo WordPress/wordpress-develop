@@ -3,18 +3,76 @@
  */
 import { test, expect } from '../fixtures';
 
-test( 'Site Health lists a result with a description', async ( {
-	admin,
-	page,
-} ) => {
-	await admin.visitAdminPage( 'site-health.php' );
+test.describe( 'Site Health', () => {
+	test( 'switches between Status and Info', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'site-health.php' );
 
-	await page.getByRole( 'button', { name: 'Passed tests' } ).click();
-	await page
-		.getByRole( 'button', { name: 'PHP default timezone is valid' } )
-		.click();
+		await page.getByRole( 'link', { name: 'Info', exact: true } ).click();
+		await expect(
+			page.getByRole( 'heading', { name: 'Site Health Info' } )
+		).toBeVisible();
 
-	await expect(
-		page.getByText( 'PHP default timezone was configured by WordPress' )
-	).toBeVisible();
+		await page.getByRole( 'link', { name: 'Status', exact: true } ).click();
+		await expect(
+			page.getByRole( 'button', { name: 'Passed tests' } )
+		).toBeVisible();
+	} );
+
+	test( 'toggles passed tests and result details', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'site-health.php' );
+
+		const passedTests = page.getByRole( 'button', {
+			name: 'Passed tests',
+		} );
+		const result = page.getByRole( 'button', {
+			name: 'PHP default timezone is valid',
+		} );
+		const description = page.getByText(
+			'PHP default timezone was configured by WordPress'
+		);
+
+		await expect( result ).toBeHidden();
+		await passedTests.click();
+		await expect( result ).toBeVisible();
+		await expect( description ).toBeHidden();
+
+		await result.click();
+		await expect( description ).toBeVisible();
+
+		await result.click();
+		await expect( description ).toBeHidden();
+
+		await passedTests.click();
+		await expect( result ).toBeHidden();
+	} );
+
+	test( 'toggles Info sections independently', async ( { admin, page } ) => {
+		await admin.visitAdminPage( 'site-health.php', 'tab=debug' );
+
+		const server = page.getByRole( 'button', {
+			name: 'Server',
+			exact: true,
+		} );
+		const database = page.getByRole( 'button', {
+			name: 'Database',
+			exact: true,
+		} );
+		const phpVersion = page.getByText( 'PHP version', { exact: true } );
+		const databaseHost = page.getByText( 'Database host', { exact: true } );
+
+		await server.click();
+		await expect( phpVersion ).toBeVisible();
+		await expect( databaseHost ).toBeHidden();
+
+		await database.click();
+		await expect( databaseHost ).toBeVisible();
+		await expect( phpVersion ).toBeVisible();
+
+		await server.click();
+		await expect( phpVersion ).toBeHidden();
+		await expect( databaseHost ).toBeVisible();
+	} );
 } );
