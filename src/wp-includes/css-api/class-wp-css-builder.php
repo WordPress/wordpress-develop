@@ -25,11 +25,14 @@
  * // Outputs: <p style="font-family: &quot;Exo 2&quot;, serif">Hello</p>
  * ```
  *
+ * The builder escapes more characters than CSSOM requires.
  * The spelling of CSS escapes may change. For valid UTF-8, the CSS
  * reads back as the input value, except that U+0000 becomes U+FFFD.
  * An empty string passed to ident() produces no token.
  *
  * @since 7.3.0
+ *
+ * @link https://www.w3.org/TR/css-syntax-3/#escaping
  */
 class WP_CSS_Builder {
 	/**
@@ -37,8 +40,13 @@ class WP_CSS_Builder {
 	 *
 	 * The builder hex-escapes quotes, `\`, `< > & , ; { }`, U+0001 through
 	 * U+001F and U+007F.
-	 * U+0000 NULL and invalid UTF-8 read back as U+FFFD. The CSS text
-	 * includes the opening and closing double quotes.
+	 * The CSS text includes the opening and closing double quotes.
+	 *
+	 * CSSOM specifies how to serialize a null character in a string.
+	 *
+	 * > If the character is NULL (U+0000), then the REPLACEMENT CHARACTER (U+FFFD).
+	 *
+	 * The builder also replaces invalid UTF-8 with U+FFFD.
 	 *
 	 * Example:
 	 *
@@ -48,6 +56,9 @@ class WP_CSS_Builder {
 	 * ```
 	 *
 	 * @since 7.3.0
+	 *
+	 * @link https://drafts.csswg.org/cssom/#serialize-a-string
+	 * @link https://www.w3.org/TR/css-syntax-3/#escaping
 	 *
 	 * @param string $value Value the string should read back as.
 	 * @return string Quoted CSS string.
@@ -84,6 +95,10 @@ class WP_CSS_Builder {
 	/**
 	 * Writes a URL as a CSS `url()` function holding a quoted string.
 	 *
+	 * CSS Values defines two forms of `url()`. The builder uses the string form.
+	 *
+	 * > `<url()> = url( <string> <url-modifier>* ) | <url-token>`
+	 *
 	 * Pass the URL as it should read back in CSS. This method escapes it
 	 * with string() without validating or rewriting the URL. esc_url()
 	 * can encode `&` as an HTML character reference and sanitize_url() can
@@ -113,8 +128,12 @@ class WP_CSS_Builder {
 	/**
 	 * Writes a value as a CSS identifier.
 	 *
-	 * Use this for a property name or a keyword. For a literal font family
-	 * name, use string() to quote the name. In `font-family`, unquoted
+	 * Use this for a property name or a keyword. CSS Fonts allows two
+	 * forms for a font family name.
+	 *
+	 * > `<font-family-name> = <string> | <custom-ident>+`
+	 *
+	 * For a literal name, use string(). In `font-family`, unquoted
 	 * `serif` selects a generic family and `inherit` is a CSS-wide keyword.
 	 *
 	 * Code points that cannot appear at their position in an identifier
@@ -131,6 +150,10 @@ class WP_CSS_Builder {
 	 * @since 7.3.0
 	 *
 	 * @link https://www.w3.org/TR/css-syntax-3/#ident-token-diagram
+	 * @link https://www.w3.org/TR/css-syntax-3/#would-start-an-identifier
+	 * @link https://www.w3.org/TR/css-syntax-3/#escaping
+	 * @link https://drafts.csswg.org/cssom/#serialize-an-identifier
+	 * @link https://www.w3.org/TR/css-fonts-4/#font-family-name-syntax
 	 *
 	 * @param string $value Value the identifier should read back as.
 	 * @return string CSS identifier, or an empty string for an empty value.
@@ -164,7 +187,7 @@ class WP_CSS_Builder {
 	 * point, as browsers do. CSS Syntax allows fewer, so the others are escaped
 	 * and the output reads the same under both rules.
 	 *
-	 * @link https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point
+	 * @link https://www.w3.org/TR/css-syntax-3/#non-ascii-ident-code-point
 	 *
 	 * @since 7.3.0
 	 * @access private
@@ -221,7 +244,7 @@ class WP_CSS_Builder {
 	/**
 	 * Reports whether a code point above U+007F is a non-ASCII ident code point.
 	 *
-	 * @link https://drafts.csswg.org/css-syntax-3/#non-ascii-ident-code-point
+	 * @link https://www.w3.org/TR/css-syntax-3/#non-ascii-ident-code-point
 	 *
 	 * @since 7.3.0
 	 * @ignore

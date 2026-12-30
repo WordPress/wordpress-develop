@@ -26,6 +26,8 @@
  *
  * @see WP_CSS_Token_Processor
  * @see WP_CSS_Builder
+ * @link https://www.w3.org/TR/css-syntax-3/#serialization
+ * @link https://html.spec.whatwg.org/multipage/syntax.html#cdata-rcdata-restrictions
  */
 final class WP_CSS_Token_Serializer {
 	/**
@@ -175,7 +177,7 @@ final class WP_CSS_Token_Serializer {
 	 * > The only requirement for serialization is that it must "round-trip" with parsing,
 	 * > that is, parsing the stylesheet must produce the same data structures as
 	 * > parsing, serializing, and parsing again,
-	 * > except for consecutive <whitespace-token>s,
+	 * > except for consecutive `<whitespace-token>`s,
 	 * > which may be collapsed into a single token.
 	 *
 	 * Comment tokens are dropped. Each run of whitespace, including a run
@@ -187,10 +189,10 @@ final class WP_CSS_Token_Serializer {
 	 * names, at-keywords, hash names, dimension units, strings and url values
 	 * are escaped again, so `\66 oo` becomes `foo` and `"a&b"` becomes `"a\26 b"`.
 	 *
-	 * > A <delim-token> containing U+005C REVERSE SOLIDUS (\)
+	 * > A `<delim-token>` containing U+005C REVERSE SOLIDUS (\)
 	 * > must be serialized as U+005C REVERSE SOLIDUS
 	 * > followed by a newline.
-	 * > (The tokenizer only ever emits such a token followed by a <whitespace-token>
+	 * > (The tokenizer only ever emits such a token followed by a `<whitespace-token>`
 	 * > that starts with a newline.)
 	 *
 	 * The newline is written whether or not whitespace follows the delim, and
@@ -199,14 +201,14 @@ final class WP_CSS_Token_Serializer {
 	 * If a later step replaces the newline with a space, the `\` escapes the
 	 * space, and `a\` LF `b` reads as the single identifier `a b`.
 	 *
-	 * > A <hash-token> with the "unrestricted" type flag may not need
+	 * > A `<hash-token>` with the "unrestricted" type flag may not need
 	 * > as much escaping as the same token with the "id" type flag.
 	 *
 	 * A hash with the "id" flag is escaped as an identifier, so `#\31 a` stays
 	 * `#\31 a`. A hash with the "unrestricted" flag may start with a digit or
 	 * `-`, so `#1a` stays `#1a`.
 	 *
-	 * > The unit of a <dimension-token> may need escaping
+	 * > The unit of a `<dimension-token>` may need escaping
 	 * > to disambiguate with scientific notation.
 	 *
 	 * A unit that starts with `e`, an optional `-`, and a digit has the `e`
@@ -218,9 +220,11 @@ final class WP_CSS_Token_Serializer {
 	 * > and there’s a ✗ in the cell denoted by the intersection of the chosen row and column,
 	 * > the pair of tokens must be serialized with a comment between them.
 	 * >
-	 * > Single characters in the row and column headings represent a <delim-token> with that value,
+	 * > […]
+	 * >
+	 * > Single characters in the row and column headings represent a `<delim-token>` with that value,
 	 * > except for "(",
-	 * > which represents a (-token.
+	 * > which represents a `(-token`.
 	 *
 	 *     ┌────────────┬───────┬──────────┬─────┬─────────┬───┬────────┬────────────┬───────────┬─────┬───┬───┬───┐
 	 *     │            │ ident │ function │ url │ bad url │ - │ number │ percentage │ dimension │ CDC │ ( │ * │ % │

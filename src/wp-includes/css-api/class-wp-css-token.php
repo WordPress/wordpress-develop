@@ -32,6 +32,7 @@
  * @since 7.3.0
  *
  * @see WP_CSS_Token_Processor::get_token()
+ * @link https://www.w3.org/TR/css-syntax-3/#tokenization
  */
 final class WP_CSS_Token {
 	/**
@@ -145,6 +146,8 @@ final class WP_CSS_Token {
 	 * @access private
 	 * @ignore
 	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokenization
+	 *
 	 * @param string      $css           CSS source the offsets index.
 	 * @param string      $type          Token type, one of the WP_CSS_Token_Processor::TOKEN_* constants.
 	 * @param int         $start         Byte offset at which the token starts.
@@ -181,6 +184,8 @@ final class WP_CSS_Token {
 	 * Gets the token type.
 	 *
 	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokenization
 	 *
 	 * @return string One of the WP_CSS_Token_Processor::TOKEN_* constants.
 	 * @phpstan-return WP_CSS_Token_Processor::TOKEN_*
@@ -225,8 +230,15 @@ final class WP_CSS_Token {
 	 * - Every other type, including bad-string and bad-url: null.
 	 *
 	 * The first call decodes the value and keeps it for later calls.
-	 * Decoding preserves case. For example, the function token in
-	 * `URL("a.png")` has the value `'URL'`.
+	 * Decoding preserves case. When matching a built-in CSS function,
+	 * compare the decoded name as CSS Values specifies.
+	 *
+	 * > Like keywords, function names are ASCII case-insensitive.
+	 *
+	 * For example, `URL("a.png")` starts with a function token whose value
+	 * is `'URL'`. For that token, `0 === strcasecmp( $token->get_value(), 'url' )`
+	 * is true. Without quotes, `URL(a.png)` is a single URL token with the
+	 * value `'a.png'`.
 	 *
 	 * Test for a missing value with `null === $token->get_value()`.
 	 * An empty string token has the value `''` and `0px` has the value `'0'`.
@@ -243,6 +255,10 @@ final class WP_CSS_Token {
 	 * @since 7.3.0
 	 *
 	 * @link https://www.w3.org/TR/css-syntax-3/#tokenization
+	 * @link https://www.w3.org/TR/css-syntax-3/#input-preprocessing
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-ident-like-token
+	 * @link https://drafts.csswg.org/css-values-4/#functional-notations
 	 *
 	 * @return string|null The decoded value, or null for token types without a value.
 	 */
@@ -261,6 +277,8 @@ final class WP_CSS_Token {
 	 *
 	 * @since 7.3.0
 	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-numeric-token
+	 *
 	 * @return string|null The unit, or null for other token types.
 	 */
 	public function get_unit(): ?string {
@@ -276,6 +294,8 @@ final class WP_CSS_Token {
 	 *
 	 * @since 7.3.0
 	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#input-preprocessing
+	 *
 	 * @return int Byte offset.
 	 */
 	public function get_start(): int {
@@ -290,6 +310,8 @@ final class WP_CSS_Token {
 	 *
 	 * @since 7.3.0
 	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#input-preprocessing
+	 *
 	 * @return int Byte length.
 	 */
 	public function get_length(): int {
@@ -303,6 +325,14 @@ final class WP_CSS_Token {
 	 * before its closing delimiter. An identifier, hash, at-keyword or
 	 * dimension is incomplete if the input ends inside an escape.
 	 * In either case, appending a semicolon makes it part of the token.
+	 *
+	 * For example, CSS Syntax specifies how to consume a string at EOF.
+	 *
+	 * > EOF
+	 * >
+	 * > This is a parse error. Return the `<string-token>`.
+	 *
+	 * The processor returns that string token and reports it as incomplete.
 	 *
 	 * A complete token can still be a parse error, such as a bad URL
 	 * ending in `)`. The function token `calc(` is complete even if the
@@ -325,6 +355,7 @@ final class WP_CSS_Token {
 	 * @link https://www.w3.org/TR/css-syntax-3/#consume-comment
 	 * @link https://www.w3.org/TR/css-syntax-3/#consume-string-token
 	 * @link https://www.w3.org/TR/css-syntax-3/#consume-url-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-remnants-of-bad-url
 	 * @link https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point
 	 *
 	 * @return bool Whether the token is complete.

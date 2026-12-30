@@ -22,7 +22,7 @@
  *
  * ### On-the-fly normalization
  *
- * The CSS Spec requires the following normalization step:
+ * CSS Syntax defines how to preprocess the input stream.
  *
  * > Replace any U+000D CARRIAGE RETURN (CR) code points, U+000C FORM FEED (FF)
  * > code points, or pairs of U+000D CARRIAGE RETURN (CR) followed by U+000A LINE
@@ -39,8 +39,14 @@
  *
  * ### No EOF token
  *
- * The EOF token is a CSS parsing concept, not CSS tokenization concept. Therefore,
- * this processor does not produce it.
+ * CSS Syntax §5.3 defines the EOF token.
+ *
+ * > An `<eof-token>` is a conceptual token,
+ * > not actually produced by the tokenizer,
+ * > used to indicate that the token stream has been exhausted.
+ *
+ * This processor signals the end of the input or range by returning
+ * `false` from next_token(). It never exposes an EOF token.
  *
  * ### UTF-8 handling
  *
@@ -103,14 +109,22 @@
  *
  * @since 7.3.0
  *
+ * @link https://www.w3.org/TR/css-syntax-3/#input-preprocessing
  * @link https://www.w3.org/TR/css-syntax-3/#tokenization
+ * @link https://www.w3.org/TR/css-syntax-3/#consume-token
+ * @link https://www.w3.org/TR/css-syntax-3/#typedef-eof-token
  * @link https://www.unicode.org/versions/Unicode18.0.0/core-spec/chapter-3/#G66453
  */
 final class WP_CSS_Token_Processor {
 	/**
-	 * Token type constants matching the CSS Syntax Level 3 specification.
+	 * A run of whitespace, such as a space followed by a tab.
 	 *
-	 * @link https://www.w3.org/TR/css-syntax-3/#tokenization
+	 * > Consume as much whitespace as possible. Return a `<whitespace-token>`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-whitespace-token
 	 */
 	public const TOKEN_WHITESPACE = 'whitespace-token';
 
@@ -118,21 +132,27 @@ final class WP_CSS_Token_Processor {
 	 * Comment tokens, which open with `/` `*` and close with `*` `/`.
 	 *
 	 * The specification's tokenizer produces no comment tokens. This processor
-	 * does, so callers can find comments by their byte offsets. CSS Syntax
-	 * Level 3 §9 allows this:
+	 * does, so callers can locate comments in the source. CSS Syntax §9
+	 * permits this.
 	 *
 	 * > Implementations may preserve the contents of comments and their location in the token stream.
 	 * > If they do, this preserved information must have no effect on the parsing step.
 	 *
+	 * @since 7.3.0
+	 *
 	 * @link https://www.w3.org/TR/css-syntax-3/#serialization
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-comment
 	 */
 	public const TOKEN_COMMENT = 'comment';
 
 	/**
 	 * String tokens, such as `"hello"` and `'world'`.
 	 *
+	 * @since 7.3.0
+	 *
 	 * @see WP_CSS_Token_Processor::TOKEN_BAD_STRING
 	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-string-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-string-token
 	 */
 	public const TOKEN_STRING = 'string-token';
 
@@ -148,17 +168,24 @@ final class WP_CSS_Token_Processor {
 	 *     "hello
 	 *     world"
 	 *
-	 * The processor stops at the newline and produces a bad-string token for error recovery.
+	 * The newline starts the next token. A string that reaches the end of
+	 * the input without a closing quote remains a string token.
+	 *
+	 * @since 7.3.0
 	 *
 	 * @see WP_CSS_Token_Processor::TOKEN_STRING
 	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-bad-string-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-string-token
 	 */
 	public const TOKEN_BAD_STRING = 'bad-string-token';
 
 	/**
 	 * Hash tokens, such as `#fff` and `#header`.
 	 *
-	 * A hash token has an "id" or "unrestricted" type flag.
+	 * The type flag is "id" if the text after `#` would start an identifier.
+	 * Otherwise the flag is "unrestricted".
+	 *
+	 * @since 7.3.0
 	 *
 	 * @see WP_CSS_Token_Processor::FLAG_HASH_ID
 	 * @see WP_CSS_Token_Processor::FLAG_HASH_UNRESTRICTED
@@ -208,36 +235,168 @@ final class WP_CSS_Token_Processor {
 	 */
 	public const FLAG_NUMBER_NUMBER = 'number';
 
-	public const TOKEN_DELIM         = 'delim-token';
-	public const TOKEN_NUMBER        = 'number-token';
-	public const TOKEN_PERCENTAGE    = 'percentage-token';
-	public const TOKEN_DIMENSION     = 'dimension-token';
-	public const TOKEN_AT_KEYWORD    = 'at-keyword-token';
-	public const TOKEN_COLON         = 'colon-token';
-	public const TOKEN_SEMICOLON     = 'semicolon-token';
-	public const TOKEN_COMMA         = 'comma-token';
-	public const TOKEN_LEFT_PAREN    = '(-token';
-	public const TOKEN_RIGHT_PAREN   = ')-token';
-	public const TOKEN_LEFT_BRACKET  = '[-token';
+	/**
+	 * A single delimiter, such as `+` in `a + b`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-delim-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-token
+	 */
+	public const TOKEN_DELIM = 'delim-token';
+
+	/**
+	 * A number without a unit or percent sign, such as `-1.5` or `2e3`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_CSS_Token::get_flag()
+	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-number-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-numeric-token
+	 */
+	public const TOKEN_NUMBER = 'number-token';
+
+	/**
+	 * A number followed by a percent sign, such as `50%`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-percentage-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-numeric-token
+	 */
+	public const TOKEN_PERCENTAGE = 'percentage-token';
+
+	/**
+	 * A number immediately followed by an identifier, such as `12px`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_CSS_Token::get_flag()
+	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-dimension-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-numeric-token
+	 */
+	public const TOKEN_DIMENSION = 'dimension-token';
+
+	/**
+	 * An at-sign followed by an identifier, such as `@media`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-at-keyword-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-token
+	 */
+	public const TOKEN_AT_KEYWORD = 'at-keyword-token';
+
+	/**
+	 * A colon (`:`).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-colon-token
+	 */
+	public const TOKEN_COLON = 'colon-token';
+
+	/**
+	 * A semicolon (`;`).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-semicolon-token
+	 */
+	public const TOKEN_SEMICOLON = 'semicolon-token';
+
+	/**
+	 * A comma (`,`).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-comma-token
+	 */
+	public const TOKEN_COMMA = 'comma-token';
+
+	/**
+	 * A standalone opening parenthesis (`(`).
+	 *
+	 * In `calc((1px + 2px) * 2)`, the first `(` belongs to the function
+	 * token `calc(`. The second `(` is a token on its own.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokendef-open-paren
+	 */
+	public const TOKEN_LEFT_PAREN = '(-token';
+
+	/**
+	 * A closing parenthesis (`)`).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokendef-close-paren
+	 */
+	public const TOKEN_RIGHT_PAREN = ')-token';
+
+	/**
+	 * An opening square bracket (`[`).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokendef-open-square
+	 */
+	public const TOKEN_LEFT_BRACKET = '[-token';
+
+	/**
+	 * A closing square bracket (`]`).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokendef-close-square
+	 */
 	public const TOKEN_RIGHT_BRACKET = ']-token';
-	public const TOKEN_LEFT_BRACE    = '{-token';
-	public const TOKEN_RIGHT_BRACE   = '}-token';
-	public const TOKEN_FUNCTION      = 'function-token';
+
+	/**
+	 * An opening brace (`{`).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokendef-open-curly
+	 */
+	public const TOKEN_LEFT_BRACE = '{-token';
+
+	/**
+	 * A closing brace (`}`).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokendef-close-curly
+	 */
+	public const TOKEN_RIGHT_BRACE = '}-token';
+
+	/**
+	 * A function name and its opening parenthesis, such as `calc(`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_CSS_Token::get_value() For comparing the decoded function name.
+	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-function-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-ident-like-token
+	 */
+	public const TOKEN_FUNCTION = 'function-token';
 
 	/**
 	 * URL tokens represent unquoted URLs in url() notation.
 	 *
 	 * For example, `url(image.jpg)` is a URL token.
 	 *
-	 * Quoted URLs like `url( "https://example.com" )` are handled as a function
-	 * token, _not_ a URL token.
+	 * A quoted URL such as `url("image.jpg")` produces a function token,
+	 * a string token and a closing parenthesis token.
 	 *
-	 * Bad URL tokens are created when invalid characters are encountered in
-	 * a URL token.
+	 * @since 7.3.0
 	 *
 	 * @see WP_CSS_Token_Processor::TOKEN_BAD_URL
 	 * @see WP_CSS_Token_Processor::TOKEN_FUNCTION
 	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-url-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-ident-like-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-url-token
 	 */
 	public const TOKEN_URL = 'url-token';
 
@@ -247,11 +406,14 @@ final class WP_CSS_Token_Processor {
 	 * Invalid characters include quotes (`"`), apostrophes (`'`) and opening
 	 * parentheses (`(`), as in `url(image(.jpg)` or `url(image".jpg)`.
 	 *
-	 * When detected, the processor consumes everything up to `)` or EOF.
-	 * This prevents the bad URL from breaking subsequent tokens.
+	 * The processor consumes the rest of the URL through the first
+	 * unescaped `)` or the end of the input.
+	 *
+	 * @since 7.3.0
 	 *
 	 * @see WP_CSS_Token_Processor::TOKEN_URL
 	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-bad-url-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-remnants-of-bad-url
 	 */
 	public const TOKEN_BAD_URL = 'bad-url-token';
 
@@ -259,10 +421,15 @@ final class WP_CSS_Token_Processor {
 	 * Identifier tokens, such as `color`, `margin-top`, `red`,
 	 * `inherit`, `--my-var`, `\x-escaped`, `über` (Unicode), etc.
 	 *
-	 * There are restrictions on the codepoints that start or are contained in
-	 * an identifier, and identifiers may contain escape sequences.
+	 * An identifier can contain escapes. The processor accepts every
+	 * non-ASCII code point in an identifier, as CSS Syntax specified
+	 * in 2021. The current definition allows a smaller set.
+	 *
+	 * @since 7.3.0
 	 *
 	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-ident-token
+	 * @link https://www.w3.org/TR/2021/CRD-css-syntax-3-20211224/#ident-start-code-point
+	 * @link https://www.w3.org/TR/css-syntax-3/#non-ascii-ident-code-point
 	 */
 	public const TOKEN_IDENT = 'ident-token';
 
@@ -278,11 +445,13 @@ final class WP_CSS_Token_Processor {
 	 *     -->
 	 *     </style>
 	 *
-	 * Modern CSS no longer needs these, but they're preserved for compatibility.
-	 * In stylesheets, they're typically treated like whitespace.
+	 * CSS Syntax discards CDO and CDC tokens at the top level of a stylesheet.
+	 *
+	 * @since 7.3.0
 	 *
 	 * @see WP_CSS_Token_Processor::TOKEN_CDO
 	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-cdc-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-stylesheet-contents
 	 */
 	public const TOKEN_CDC = 'CDC-token';
 
@@ -292,8 +461,11 @@ final class WP_CSS_Token_Processor {
 	 * Legacy token from when CSS was embedded in HTML `<style>` tags.
 	 * TOKEN_CDC describes the HTML comment compatibility.
 	 *
+	 * @since 7.3.0
+	 *
 	 * @see WP_CSS_Token_Processor::TOKEN_CDC
 	 * @link https://www.w3.org/TR/css-syntax-3/#typedef-cdo-token
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-stylesheet-contents
 	 */
 	public const TOKEN_CDO = 'CDO-token';
 
@@ -521,6 +693,8 @@ final class WP_CSS_Token_Processor {
 	 * ```
 	 *
 	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#input-byte-stream
 	 *
 	 * @param string $css CSS source to tokenize.
 	 * @return self The created processor.
@@ -920,6 +1094,8 @@ final class WP_CSS_Token_Processor {
 	 *
 	 * @since 7.3.0
 	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokenization
+	 *
 	 * @return WP_CSS_Token|null The current token, or null before the first
 	 *                           token and after the last.
 	 */
@@ -950,6 +1126,8 @@ final class WP_CSS_Token_Processor {
 	 *
 	 * @since 7.3.0
 	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#tokenization
+	 *
 	 * @return string|null One of the TOKEN_* constants, or null before the first token and after the last.
 	 * @phpstan-return self::TOKEN_*|null
 	 */
@@ -965,6 +1143,8 @@ final class WP_CSS_Token_Processor {
 	 *
 	 * @since 7.3.0
 	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#input-preprocessing
+	 *
 	 * @return int|null Byte offset, or null before the first token and after the last.
 	 */
 	public function get_token_start(): ?int {
@@ -978,6 +1158,8 @@ final class WP_CSS_Token_Processor {
 	 * delimiters and escapes as written.
 	 *
 	 * @since 7.3.0
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#input-preprocessing
 	 *
 	 * @return int|null Byte length, or null before the first token and after the last.
 	 */
@@ -1524,13 +1706,11 @@ final class WP_CSS_Token_Processor {
 	}
 
 	/**
-	 * Ident-start code point
-	 *     A letter, a non-ASCII code point, or U+005F LOW LINE (_).
+	 * Measures an ident code point under the 2021 CSS Syntax definition.
 	 *
-	 * Ident code point
-	 *     An ident-start code point, a digit, or U+002D HYPHEN-MINUS (-).
+	 * > An ident-start code point, a digit, or U+002D HYPHEN-MINUS (-).
 	 *
-	 * @link https://www.w3.org/TR/css-syntax-3/#ident-start-code-point
+	 * @link https://www.w3.org/TR/2021/CRD-css-syntax-3-20211224/#ident-code-point
 	 *
 	 * @since 7.3.0
 	 * @ignore
@@ -1548,13 +1728,11 @@ final class WP_CSS_Token_Processor {
 	}
 
 	/**
-	 * Ident-start code point
-	 *     A letter, a non-ASCII code point, or U+005F LOW LINE (_).
+	 * Measures an ident-start code point under the 2021 CSS Syntax definition.
 	 *
-	 * Ident code point
-	 *     An ident-start code point, a digit, or U+002D HYPHEN-MINUS (-).
+	 * > A letter, a non-ASCII code point, or U+005F LOW LINE (_).
 	 *
-	 * @link https://www.w3.org/TR/css-syntax-3/#ident-start-code-point
+	 * @link https://www.w3.org/TR/2021/CRD-css-syntax-3-20211224/#ident-start-code-point
 	 *
 	 * @since 7.3.0
 	 * @ignore
@@ -1610,6 +1788,9 @@ final class WP_CSS_Token_Processor {
 	 * @since 7.3.0
 	 * @access private
 	 * @ignore
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-escaped-code-point
+	 * @link https://www.w3.org/TR/css-syntax-3/#consume-string-token
 	 *
 	 * @param string $css            CSS source the offsets index.
 	 * @param int    $start          Start byte offset.
@@ -1721,6 +1902,8 @@ final class WP_CSS_Token_Processor {
 	 * @since 7.3.0
 	 * @access private
 	 * @ignore
+	 *
+	 * @link https://www.w3.org/TR/css-syntax-3/#input-preprocessing
 	 *
 	 * @param string $css    CSS source the offsets index.
 	 * @param int    $start  Start byte offset.
