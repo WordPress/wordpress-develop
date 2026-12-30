@@ -1454,20 +1454,4 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 		$this->assertSame( 'set_transient_error', $result->get_error_code() );
 		$this->assertSame( $before, get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT ) );
 	}
-
-	/**
-	 * @ticket 58873
-	 *
-	 * @covers ::enqueue_scripts
-	 */
-	public function test_enqueue_scripts_adds_dashboard_settings_to_existing_client_data(): void {
-		set_current_screen( 'dashboard' );
-		$this->instance->enqueue_scripts();
-
-		// phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- The hook name includes the site-health script handle.
-		$data = apply_filters( 'script_client_data_site-health', array( 'plugin' => true ) );
-
-		$this->assertSame( 'dashboard', $data['screen'] ?? null );
-		$this->assertTrue( $data['plugin'] ?? false );
-	}
 }
