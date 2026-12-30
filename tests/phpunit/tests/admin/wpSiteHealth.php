@@ -1454,4 +1454,25 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 		$this->assertSame( 'set_transient_error', $result->get_error_code() );
 		$this->assertSame( $before, get_transient( WP_Site_Health::STATUS_RESULT_TRANSIENT ) );
 	}
+
+	/**
+	 * @ticket 58873
+	 *
+	 * @covers ::enqueue_scripts
+	 */
+	public function test_enqueue_scripts_prints_client_data(): void {
+		set_current_screen( 'dashboard' );
+		$this->instance->enqueue_scripts();
+		wp_enqueue_script( 'site-health' );
+
+		$processor = new WP_HTML_Tag_Processor( get_echo( 'wp_print_scripts' ) );
+		while ( $processor->next_tag( 'SCRIPT' ) ) {
+			if ( 'wp-script-client-data-site-health' === $processor->get_attribute( 'id' ) ) {
+				$data = json_decode( $processor->get_modifiable_text(), true );
+				$this->assertSame( 'dashboard', $data['screen'] ?? null );
+				return;
+			}
+		}
+		$this->fail( 'The site-health client data was not printed.' );
+	}
 }

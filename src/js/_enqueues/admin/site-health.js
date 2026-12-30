@@ -4,6 +4,18 @@
 
 /* global ajaxurl, ClipboardJS, SiteHealth, wp */
 
+( function() {
+	var dataContainer = document.querySelector( 'script[id="wp-script-client-data-site-health"]' );
+	if ( dataContainer instanceof HTMLScriptElement ) {
+		try {
+			// Deprecated since 7.3.0. Read the site-health client data instead.
+			window.SiteHealth = JSON.parse( dataContainer.text );
+		} catch ( error ) {
+			// Keep any settings supplied by a plugin.
+		}
+	}
+} )();
+
 /**
  * Handles the interactions used by the Site Health modules in WordPress.
  *

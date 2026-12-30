@@ -234,7 +234,12 @@ class WP_Site_Health {
 			}
 		}
 
-		wp_localize_script( 'site-health', 'SiteHealth', $health_check_js_variables );
+		add_filter(
+			'script_client_data_site-health',
+			static function ( array $data ) use ( $health_check_js_variables ): array {
+				return array_merge( $data, $health_check_js_variables );
+			}
+		);
 	}
 
 	/**
