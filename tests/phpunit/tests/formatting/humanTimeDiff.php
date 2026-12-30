@@ -75,7 +75,9 @@ class Tests_Formatting_HumanTimeDiff extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the output at, and one second below, each unit threshold.
+	 * Tests the output at, and just below, each unit threshold.
+	 *
+	 * @ticket 67273
 	 *
 	 * @dataProvider data_human_time_diff_unit_boundaries
 	 *
@@ -96,20 +98,28 @@ class Tests_Formatting_HumanTimeDiff extends WP_UnitTestCase {
 	 */
 	public static function data_human_time_diff_unit_boundaries(): array {
 		return array(
-			'no difference'             => array( 0, '1 second' ),
-			'1 second'                  => array( 1, '1 second' ),
-			'one second below a minute' => array( MINUTE_IN_SECONDS - 1, '59 seconds' ),
-			'exactly a minute'          => array( MINUTE_IN_SECONDS, '1 minute' ),
-			'one second below an hour'  => array( HOUR_IN_SECONDS - 1, '60 minutes' ),
-			'exactly an hour'           => array( HOUR_IN_SECONDS, '1 hour' ),
-			'one second below a day'    => array( DAY_IN_SECONDS - 1, '24 hours' ),
-			'exactly a day'             => array( DAY_IN_SECONDS, '1 day' ),
-			'one second below a week'   => array( WEEK_IN_SECONDS - 1, '7 days' ),
-			'exactly a week'            => array( WEEK_IN_SECONDS, '1 week' ),
-			'one second below a month'  => array( MONTH_IN_SECONDS - 1, '4 weeks' ),
-			'exactly a month'           => array( MONTH_IN_SECONDS, '1 month' ),
-			'one second below a year'   => array( YEAR_IN_SECONDS - 1, '12 months' ),
-			'exactly a year'            => array( YEAR_IN_SECONDS, '1 year' ),
+			'no difference'                            => array( 0, '1 second' ),
+			'1 second'                                 => array( 1, '1 second' ),
+			'one second below a minute'                => array( MINUTE_IN_SECONDS - 1, '59 seconds' ),
+			'exactly a minute'                         => array( MINUTE_IN_SECONDS, '1 minute' ),
+			'59 minutes 29 seconds'                    => array( 59 * MINUTE_IN_SECONDS + 29, '59 minutes' ),
+			'59 minutes 30 seconds promotes to 1 hour' => array( 59 * MINUTE_IN_SECONDS + 30, '1 hour' ),
+			'one second below an hour'                 => array( HOUR_IN_SECONDS - 1, '1 hour' ),
+			'exactly an hour'                          => array( HOUR_IN_SECONDS, '1 hour' ),
+			'23 hours 29 minutes 59 seconds'           => array( 23 * HOUR_IN_SECONDS + 29 * MINUTE_IN_SECONDS + 59, '23 hours' ),
+			'23 hours 30 minutes promotes to 1 day'    => array( 23 * HOUR_IN_SECONDS + 30 * MINUTE_IN_SECONDS, '1 day' ),
+			'one second below a day'                   => array( DAY_IN_SECONDS - 1, '1 day' ),
+			'exactly a day'                            => array( DAY_IN_SECONDS, '1 day' ),
+			'6 days 11 hours 59 minutes 59 seconds'    => array( 6 * DAY_IN_SECONDS + 11 * HOUR_IN_SECONDS + 59 * MINUTE_IN_SECONDS + 59, '6 days' ),
+			'6 days 12 hours promotes to 1 week'       => array( 6 * DAY_IN_SECONDS + 12 * HOUR_IN_SECONDS, '1 week' ),
+			'one second below a week'                  => array( WEEK_IN_SECONDS - 1, '1 week' ),
+			'exactly a week'                           => array( WEEK_IN_SECONDS, '1 week' ),
+			'one second below a month'                 => array( MONTH_IN_SECONDS - 1, '4 weeks' ),
+			'exactly a month'                          => array( MONTH_IN_SECONDS, '1 month' ),
+			'344 days 23 hours 59 minutes 59 seconds'  => array( 344 * DAY_IN_SECONDS + 23 * HOUR_IN_SECONDS + 59 * MINUTE_IN_SECONDS + 59, '11 months' ),
+			'345 days promotes to 1 year'              => array( 345 * DAY_IN_SECONDS, '1 year' ),
+			'one second below a year'                  => array( YEAR_IN_SECONDS - 1, '1 year' ),
+			'exactly a year'                           => array( YEAR_IN_SECONDS, '1 year' ),
 		);
 	}
 }
