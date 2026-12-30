@@ -466,11 +466,13 @@ function attachment_submit_meta_box( $post ) {
 	<div id="delete-action">
 	<?php
 	if ( current_user_can( 'delete_post', $post->ID ) ) {
+		$has_versions = (bool) wp_get_attachment_version_ids( $post->ID );
+
 		if ( EMPTY_TRASH_DAYS && MEDIA_TRASH ) {
 			printf(
 				'<a class="submitdelete deletion" href="%1$s">%2$s</a>',
 				get_delete_post_link( $post->ID ),
-				__( 'Move to Trash' )
+				$has_versions ? __( 'Move this version to Trash' ) : __( 'Move to Trash' )
 			);
 		} else {
 			$show_confirmation = ! MEDIA_TRASH ? " onclick='return showNotice.warn();'" : '';
@@ -479,7 +481,7 @@ function attachment_submit_meta_box( $post ) {
 				'<a class="submitdelete deletion"%1$s href="%2$s">%3$s</a>',
 				$show_confirmation,
 				get_delete_post_link( $post->ID, '', true ),
-				__( 'Delete permanently' )
+				$has_versions ? __( 'Delete this version permanently' ) : __( 'Delete permanently' )
 			);
 		}
 	}
@@ -1495,6 +1497,17 @@ function post_thumbnail_meta_box( $post ) {
 }
 
 /**
+ * Displays the versions of an attachment.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Post $post Current attachment.
+ */
+function attachment_versions_meta_box( WP_Post $post ): void {
+	wp_attachment_versions_list( $post->ID, true );
+}
+
+/**
  * Displays fields for ID3 data.
  *
  * @since 3.9.0
@@ -1563,6 +1576,10 @@ function register_and_do_post_meta_boxes( $post ) {
 		wp_enqueue_style( 'imgareaselect' );
 		add_meta_box( 'submitdiv', __( 'Save' ), 'attachment_submit_meta_box', null, 'side', 'core', array( '__back_compat_meta_box' => true ) );
 		add_action( 'edit_form_after_title', 'edit_form_image_editor' );
+
+		if ( wp_prepare_attachment_versions_for_js( $post->ID ) ) {
+			add_meta_box( 'attachment-versions', __( 'Versions' ), 'attachment_versions_meta_box', null, 'normal', 'core', array( '__back_compat_meta_box' => true ) );
+		}
 
 		if ( wp_attachment_is( 'audio', $post ) ) {
 			add_meta_box( 'attachment-id3', __( 'Metadata' ), 'attachment_id3_data_meta_box', null, 'normal', 'core', array( '__back_compat_meta_box' => true ) );

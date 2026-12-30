@@ -219,6 +219,28 @@ switch ( $action ) {
 
 		break;
 
+	case 'set-current-version':
+		check_admin_referer( 'set-current-version_' . $post_id );
+
+		if ( ! _wp_can_set_current_attachment_version( $post_id ) ) {
+			wp_die( __( 'Sorry, you are not allowed to change the current version of this image.' ), 403 );
+		}
+
+		if ( ! wp_set_current_attachment_version( $post_id ) ) {
+			wp_die( __( 'This image has no other versions.' ), 400 );
+		}
+
+		$location = wp_get_referer();
+
+		if ( $location && str_contains( $location, 'post.php' ) ) {
+			$location = add_query_arg( 'message', 1, $location );
+		} else {
+			$location = add_query_arg( 'posted', 1, $location ? $location : admin_url( 'upload.php' ) );
+		}
+
+		wp_safe_redirect( $location );
+		exit;
+
 	case 'editattachment':
 		check_admin_referer( 'update-post_' . $post_id );
 

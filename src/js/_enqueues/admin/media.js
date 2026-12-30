@@ -161,6 +161,14 @@
 			$mediaGridWrap.trigger( 'wp-media-grid-ready', frame );
 		}
 
+		// Shows or hides the versions of an image in the list view.
+		$( '.attachment-versions-toggle' ).on( 'click', function() {
+			var expand = 'false' === this.getAttribute( 'aria-expanded' );
+
+			this.setAttribute( 'aria-expanded', expand );
+			$( document.getElementById( this.getAttribute( 'aria-controls' ) ) ).toggleClass( 'hidden', ! expand );
+		} );
+
 		// Prevents form submission if no post has been selected.
 		$( '#find-posts-submit' ).on( 'click', function( event ) {
 			if ( ! $( '#find-posts-response input[type="radio"]:checked' ).length )

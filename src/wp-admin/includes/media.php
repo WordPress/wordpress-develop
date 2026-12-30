@@ -3213,6 +3213,64 @@ function multisite_over_quota_message() {
 }
 
 /**
+ * Displays the versions of an attachment, with links to edit them or make them current.
+ *
+ * @since 7.3.0
+ *
+ * @param int  $attachment_id ID of any version.
+ * @param bool $mark_selected Optional. Whether to mark the given version as the one being viewed.
+ *                            Default false.
+ */
+function wp_attachment_versions_list( int $attachment_id, bool $mark_selected = false ): void {
+	?>
+	<div class="attachment-versions">
+		<p>
+			<?php _e( 'Select a version to edit it. The current version is the one listed in the Media Library.' ); ?>
+			<?php _e( 'Posts and pages that already use another version do not change.' ); ?>
+		</p>
+		<ul>
+			<?php
+			foreach ( wp_prepare_attachment_versions_for_js( $attachment_id ) as $version ) :
+				$edit_link   = get_edit_post_link( $version['id'] );
+				$is_selected = $mark_selected && $version['id'] === $attachment_id;
+				$set_link    = wp_nonce_url( admin_url( 'post.php?action=set-current-version&post=' . $version['id'] ), 'set-current-version_' . $version['id'] );
+				/* translators: %s: Name of the version, for example 'Original' or 'Edit 2'. */
+				$set_label = sprintf( __( 'Set as current version: %s' ), $version['label'] );
+				?>
+				<li>
+					<?php if ( $edit_link ) : ?>
+						<a class="attachment-version" href="<?php echo esc_url( $edit_link ); ?>"<?php echo $is_selected ? ' aria-current="page"' : ''; ?>>
+					<?php else : ?>
+						<span class="attachment-version">
+					<?php endif; ?>
+						<span class="attachment-version-thumbnail"><img src="<?php echo esc_url( $version['thumbnail'] ); ?>" alt="" /></span>
+						<span class="attachment-version-label">
+							<strong><?php echo esc_html( $version['label'] ); ?></strong>
+							<?php if ( $version['isCurrent'] ) : ?>
+								<span class="attachment-version-current"><?php _ex( 'Current', 'attachment version' ); ?></span>
+							<?php endif; ?>
+						</span>
+						<?php if ( $version['width'] && $version['height'] ) : ?>
+							<span>
+								<?php
+								/* translators: 1: A number of pixels wide, 2: A number of pixels tall. */
+								printf( __( '%1$s by %2$s pixels' ), $version['width'], $version['height'] );
+								?>
+							</span>
+						<?php endif; ?>
+						<span><?php echo esc_html( $version['dateFormatted'] ); ?></span>
+					<?php echo $edit_link ? '</a>' : '</span>'; ?>
+					<?php if ( $version['canSetCurrent'] && ! $version['isCurrent'] ) : ?>
+						<a class="button button-small" href="<?php echo esc_url( $set_link ); ?>" aria-label="<?php echo esc_attr( $set_label ); ?>"><?php _e( 'Set as current' ); ?></a>
+					<?php endif; ?>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+	</div>
+	<?php
+}
+
+/**
  * Displays the image and editor in the post editor
  *
  * @since 3.5.0
