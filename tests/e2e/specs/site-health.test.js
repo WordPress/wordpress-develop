@@ -4,6 +4,17 @@
 import { test, expect } from '../fixtures';
 
 test.describe( 'Site Health', () => {
+	test.beforeEach( async ( { page } ) => {
+		// Some asynchronous checks request api.wordpress.org. The script ignores an empty result.
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.href ).includes(
+					'/wp-site-health/v1/tests/'
+				),
+			( route ) => route.fulfill( { json: {} } )
+		);
+	} );
+
 	test( 'switches between Status and Info', async ( { admin, page } ) => {
 		await admin.visitAdminPage( 'site-health.php' );
 
@@ -23,6 +34,10 @@ test.describe( 'Site Health', () => {
 		page,
 	} ) => {
 		await admin.visitAdminPage( 'site-health.php' );
+		// Late results move the buttons.
+		await expect(
+			page.getByText( 'Results are still loading' )
+		).toBeHidden();
 
 		const passedTests = page.getByRole( 'button', {
 			name: 'Passed tests',
