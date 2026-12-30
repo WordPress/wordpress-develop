@@ -222,6 +222,157 @@
 	width: 15%;
 }
 
+.upload-php .fixed .column-versions {
+	width: 10%;
+}
+
+/* Versions of an edited image. */
+.attachment-versions h2 {
+	margin: 0;
+	font-size: 14px;
+}
+
+.attachment-versions p {
+	margin: 4px 0 12px;
+}
+
+.attachment-versions .notice {
+	margin: 0 0 16px;
+}
+
+.attachment-versions .notice p {
+	margin: 8px 0;
+}
+
+.attachment-versions ul {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+	gap: 16px;
+	max-width: 900px;
+	margin: 0;
+}
+
+.attachment-versions li {
+	margin: 0;
+}
+
+.attachment-version {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	width: 100%;
+	margin-bottom: 8px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: #50575e;
+	font: inherit;
+	text-align: left;
+	text-decoration: none;
+}
+
+button.attachment-version {
+	cursor: pointer;
+}
+
+a.attachment-version:hover,
+a.attachment-version:focus,
+button.attachment-version:hover {
+	color: #1d2327;
+}
+
+.attachment-version:focus {
+	box-shadow: none;
+	outline: none;
+}
+
+.attachment-version-thumbnail {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	aspect-ratio: 4 / 3;
+	margin-bottom: 4px;
+	overflow: hidden;
+	border: 1px solid #dcdcde;
+	background: #f0f0f1;
+}
+
+.attachment-version-thumbnail img {
+	display: block;
+	max-width: 100%;
+	max-height: 100%;
+}
+
+.attachment-version:hover .attachment-version-thumbnail {
+	border-color: var(--wp-admin-theme-color);
+}
+
+.attachment-version[aria-current] .attachment-version-thumbnail {
+	border-color: var(--wp-admin-theme-color);
+	box-shadow: 0 0 0 2px var(--wp-admin-theme-color);
+}
+
+.attachment-version:focus-visible .attachment-version-thumbnail {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 3px;
+}
+
+.attachment-version-label {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	min-height: 24px;
+	color: #1d2327;
+}
+
+.attachment-version-current {
+	padding: 0 8px;
+	border-radius: 2px;
+	background: #f0f6fc;
+	color: #1d2327;
+	font-size: 12px;
+	line-height: 20px;
+}
+
+.attachment-versions-toggle .dashicons {
+	font-size: 16px;
+	line-height: 20px;
+}
+
+/* Small screens lay table rows out as flex containers. */
+.attachment-versions-row > td {
+	flex: 1;
+	min-width: 0;
+	padding: 12px 16px 16px;
+}
+
+.wp-list-table .attachment-versions-row.hidden {
+	display: none;
+}
+
+.attachment-versions-badge {
+	position: absolute;
+	top: 8px;
+	left: 8px;
+	padding: 2px 8px;
+	border-radius: 12px;
+	background: #1d2327;
+	color: #fff;
+	font-size: 12px;
+	font-weight: 600;
+	line-height: 20px;
+	pointer-events: none;
+}
+
+.attachment-versions-badge .dashicons {
+	width: 16px;
+	height: 20px;
+	font-size: 16px;
+	line-height: 20px;
+}
+
 .js .html-uploader #plupload-upload-ui {
 	display: none;
 }
@@ -807,6 +958,25 @@ border color while dragging a file over the uploader drop area */
 
 .edit-attachment-frame .wp-media-wrapper {
 	margin-bottom: 12px;
+}
+
+/* Leaves room for the versions without scrolling on most screens. */
+.edit-attachment-frame .attachment-media-view:has(.attachment-versions) .thumbnail {
+	height: auto;
+}
+
+.edit-attachment-frame .attachment-media-view:has(.attachment-versions) .details-image {
+	max-height: 45vh;
+}
+
+.edit-attachment-frame .set-current-version {
+	margin-right: 8px;
+}
+
+.edit-attachment-frame .attachment-versions {
+	margin-top: 24px;
+	padding: 16px;
+	border-top: 1px solid #dcdcde;
 }
 
 .edit-attachment-frame input,

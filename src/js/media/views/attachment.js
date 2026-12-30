@@ -41,6 +41,29 @@ Attachment = View.extend(/** @lends wp.media.view.Attachment.prototype */{
 		return ariaLabel;
 	},
 
+	/**
+	 * Gets the number of edited versions as text, for the Media Library grid.
+	 *
+	 * Media modals list every version on its own, so they do not show a number.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return {string} Text such as "3 edits". Empty when there is nothing to show.
+	 */
+	getVersionsLabel: function() {
+		var edits = _.where( this.model.get( 'versions' ) || [], { isOriginal: false } ).length;
+
+		if ( ! edits || ! this.controller.isModeActive || ! this.controller.isModeActive( 'grid' ) ) {
+			return '';
+		}
+
+		return wp.i18n.sprintf(
+			/* translators: %s: Number of edited versions of an image. */
+			wp.i18n._n( '%s edit', '%s edits', edits ),
+			edits
+		);
+	},
+
 	attributes: function() {
 		return {
 			'tabIndex':     0,
@@ -148,6 +171,8 @@ Attachment = View.extend(/** @lends wp.media.view.Attachment.prototype */{
 			options.can.save = !! options.nonces.update;
 		}
 
+		options.versionsLabel = this.getVersionsLabel();
+
 		if ( this.controller.state().get('allowLocalEdits') && ! options.uploading ) {
 			options.allowLocalEdits = true;
 		}
@@ -183,7 +208,10 @@ Attachment = View.extend(/** @lends wp.media.view.Attachment.prototype */{
 		 * reset attributes (e.g. Attachment.Details). See #65852, #47458.
 		 */
 		if ( undefined !== _.result( this, 'attributes' )['aria-label'] ) {
-			this.$el.attr( 'aria-label', this.getAriaLabel() );
+			this.$el.attr( {
+				'aria-label':       this.getAriaLabel(),
+				'aria-describedby': options.versionsLabel ? 'attachment-versions-badge-' + this.model.id : null
+			} );
 		}
 
 		return this;

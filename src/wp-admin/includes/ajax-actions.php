@@ -3077,7 +3077,18 @@ function wp_ajax_query_attachments() {
 	 *
 	 * @param array $query An array of query variables.
 	 */
-	$query             = apply_filters( 'ajax_query_attachments_args', $query );
+	$query = apply_filters( 'ajax_query_attachments_args', $query );
+
+	// Only the Media Library grid asks for this. Media modals list every version, so any can be inserted.
+	if ( isset( $_REQUEST['query'] ) && is_array( $_REQUEST['query'] ) && ! empty( $_REQUEST['query']['group_versions'] ) ) {
+		/** @var array<string, mixed> $query */
+		$not_in                = $query['post__not_in'] ?? array();
+		$query['post__not_in'] = array_merge(
+			is_array( $not_in ) || is_string( $not_in ) ? wp_parse_id_list( $not_in ) : array(),
+			_wp_get_superseded_attachment_ids( $query )
+		);
+	}
+
 	$attachments_query = new WP_Query( $query );
 	update_post_parent_caches( $attachments_query->posts );
 
@@ -3191,6 +3202,27 @@ function wp_ajax_save_attachment() {
 	}
 
 	wp_send_json_success();
+}
+
+/**
+ * Handles making an attachment the current version via AJAX.
+ *
+ * @since 7.3.0
+ */
+function wp_ajax_set_current_attachment_version(): void {
+	$id = absint( $_REQUEST['id'] ?? 0 );
+
+	check_ajax_referer( 'update-post_' . $id, 'nonce' );
+
+	if ( ! _wp_can_set_current_attachment_version( $id ) ) {
+		wp_send_json_error( array( 'message' => __( 'Sorry, you are not allowed to change the current version of this image.' ) ) );
+	}
+
+	if ( ! wp_set_current_attachment_version( $id ) ) {
+		wp_send_json_error( array( 'message' => __( 'This image has no other versions.' ) ) );
+	}
+
+	wp_send_json_success( wp_prepare_attachment_versions_for_js( $id ) );
 }
 
 /**

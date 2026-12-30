@@ -164,6 +164,9 @@ if ( 'grid' === $mode ) {
 		}
 	}
 
+	// List every image once, as its current version.
+	$query_vars['group_versions'] = 1;
+
 	wp_localize_script(
 		'media-grid',
 		'_wpMediaGridSettings',
