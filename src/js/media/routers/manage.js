@@ -42,17 +42,17 @@ var Router = Backbone.Router.extend(/** @lends wp.media.view.MediaFrame.Manage.R
 	openQuery: function( query ) {
 		var params = new URLSearchParams( query || '' ),
 			item = params.get( 'item' ),
-			search = params.get( 'search' );
+			value = item || params.get( 'search' ),
+			route = value ? 'search' : 'reset';
 
 		if ( item ) {
-			this[ 'edit' === params.get( 'mode' ) ? 'editItem' : 'showItem' ]( item );
-		} else if ( search ) {
-			this.search( search );
-			this.trigger( 'route:search', search );
-		} else {
-			this.reset();
-			this.trigger( 'route:reset' );
+			route = 'edit' === params.get( 'mode' ) ? 'editItem' : 'showItem';
 		}
+
+		this[ route ]( value );
+
+		// Keep firing the event for each action, as separate routes would.
+		this.trigger( 'route:' + route, value );
 	},
 
 	reset: function() {
