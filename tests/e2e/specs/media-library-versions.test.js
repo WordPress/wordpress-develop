@@ -1,6 +1,7 @@
 /**
  * External dependencies
  */
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 /**
@@ -9,20 +10,24 @@ import path from 'node:path';
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 
 const IMAGE = path.resolve( 'tests/phpunit/data/images/canola.jpg' );
-const TITLE = 'Canola versions';
 
 test.describe( 'Media library image versions', () => {
 	let latest;
-	const posts = [];
+	let media;
+	let posts;
+	let title;
 
 	test.beforeEach( async ( { requestUtils } ) => {
-		await requestUtils.deleteAllMedia();
+		media = [];
+		posts = [];
+		title = `e2e-versions-${ randomUUID() }`;
 
 		const original = await requestUtils.uploadMedia( IMAGE );
+		media.push( original.id );
 		await requestUtils.rest( {
 			method: 'POST',
 			path: `/wp/v2/media/${ original.id }`,
-			data: { title: TITLE },
+			data: { title },
 		} );
 
 		// Two edits, the second one made from the first.
@@ -41,18 +46,29 @@ test.describe( 'Media library image versions', () => {
 					],
 				},
 			} );
+			media.push( latest.id );
 		}
 	} );
 
 	test.afterEach( async ( { requestUtils } ) => {
-		for ( const id of posts.splice( 0 ) ) {
+		for ( const id of posts ) {
 			await requestUtils.rest( {
 				method: 'DELETE',
 				path: `/wp/v2/posts/${ id }`,
 				params: { force: true },
 			} );
 		}
-		await requestUtils.deleteAllMedia();
+		if ( ! media.length ) {
+			return;
+		}
+		// A test may have deleted some of them.
+		const remaining = await requestUtils.rest( {
+			path: '/wp/v2/media',
+			params: { include: media, per_page: media.length },
+		} );
+		for ( const { id } of remaining ) {
+			await requestUtils.deleteMedia( id );
+		}
 	} );
 
 	test( 'changes the current version in the grid without changing posts', async ( {
@@ -69,7 +85,7 @@ test.describe( 'Media library image versions', () => {
 
 		await admin.visitAdminPage( 'upload.php', 'mode=grid' );
 
-		const items = page.getByRole( 'checkbox', { name: TITLE } );
+		const items = page.getByRole( 'checkbox', { name: title } );
 		await expect( items ).toHaveCount( 1 );
 		await expect( items ).toHaveAccessibleDescription( '2 edits' );
 
@@ -91,7 +107,8 @@ test.describe( 'Media library image versions', () => {
 			details.getByRole( 'button', { name: /^Original Current/ } )
 		).toBeFocused();
 
-		await page.reload();
+		await admin.visitAdminPage( 'upload.php', 'mode=grid' );
+		await items.click();
 		await expect(
 			details.getByRole( 'button', { name: /^Original Current/ } )
 		).toBeVisible();
@@ -109,7 +126,7 @@ test.describe( 'Media library image versions', () => {
 		page.on( 'dialog', ( dialog ) => dialog.accept() );
 		await admin.visitAdminPage( 'upload.php', 'mode=grid' );
 
-		const items = page.getByRole( 'checkbox', { name: TITLE } );
+		const items = page.getByRole( 'checkbox', { name: title } );
 		await items.click();
 		await page
 			.getByRole( 'button', { name: 'Delete this version permanently' } )
@@ -124,7 +141,7 @@ test.describe( 'Media library image versions', () => {
 		admin,
 		page,
 	} ) => {
-		await admin.visitAdminPage( 'upload.php', 'mode=list' );
+		await admin.visitAdminPage( 'upload.php', `mode=list&s=${ title }` );
 
 		const toggle = page.getByRole( 'button', { name: '2 edits' } );
 		await expect( toggle ).toHaveCount( 1 );

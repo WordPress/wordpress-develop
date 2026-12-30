@@ -308,6 +308,7 @@ var Attachments = Backbone.Collection.extend(/** @lends wp.media.model.Attachmen
 	_validateAllHandler: function( attachments, options ) {
 		return this.validateAll( attachments, options );
 	},
+
 	/**
 	 * Lists one version of an image in place of the others.
 	 *

@@ -119,13 +119,16 @@ class Media_AttachmentVersions_Test extends WP_UnitTestCase {
 	 * Changing the current version must not touch content that uses another one.
 	 */
 	public function test_posts_keep_the_version_they_use(): void {
-		$url     = wp_get_attachment_url( $this->edit_ids[1] );
+		$url = wp_get_attachment_url( $this->edit_ids[1] );
+		$this->assertIsString( $url );
 		$content = sprintf( '<img src="%s" class="wp-image-%d" alt="" />', $url, $this->edit_ids[1] );
 		$post    = self::factory()->post->create_and_get( array( 'post_content' => $content ) );
+		$saved   = get_post_field( 'post_content', $post->ID );
+		$this->assertStringContainsString( $url, $saved );
 
 		wp_set_current_attachment_version( $this->original_id );
 
-		$this->assertSame( $content, get_post_field( 'post_content', $post->ID ) );
+		$this->assertSame( $saved, get_post_field( 'post_content', $post->ID ) );
 		$this->assertSame( $url, wp_get_attachment_url( $this->edit_ids[1] ) );
 	}
 
