@@ -388,8 +388,13 @@ function create_initial_comment_types(): void {
 	);
 
 	foreach ( $builtin_comment_types as $comment_type => $args ) {
-		// Re-registration of a built-in type is rejected, so clear it first ('init', 'change_locale').
-		unset( $wp_comment_types[ $comment_type ] );
+		/*
+		 * Re-registration of a built-in type is rejected, so lift that guard first ('init', 'change_locale').
+		 * The old object stays registered until it is replaced, so queries run by a filter still leave out notes.
+		 */
+		if ( isset( $wp_comment_types[ $comment_type ] ) ) {
+			$wp_comment_types[ $comment_type ]->_builtin = false;
+		}
 
 		$args['_builtin'] = true;
 
