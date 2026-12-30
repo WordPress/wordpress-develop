@@ -412,7 +412,7 @@
 								return;
 							}
 
-							if ( /^https?:/.test( request.term ) || request.term.indexOf( '.' ) !== -1 ) {
+							if ( /^https?:/.test( request.term ) ) {
 								return response();
 							}
 
