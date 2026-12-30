@@ -1286,6 +1286,7 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		/*
 		 * 'all' disables the default exclusions, but comments_template() never renders those
 		 * types. Types requested through the filter are still counted, also alongside 'all'.
+		 * An empty type applies the exclusions after 'pre_get_comments', which may request them too.
 		 */
 		$requested_types = (array) ( $comment_args['type'] ?? '' );
 
@@ -1295,7 +1296,7 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 			empty( $comment_args['type__in'] ) &&
 			! isset( $comment_args['type__not_in'] )
 		) {
-			$comment_args['type__not_in'] = wp_get_default_excluded_comment_types();
+			$comment_args['type'] = '';
 		}
 
 		// The page number is calculated from a count, whatever the filter returned.

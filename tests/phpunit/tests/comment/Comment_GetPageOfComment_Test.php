@@ -656,6 +656,54 @@ class Comment_GetPageOfComment_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Default-excluded types are counted when a 'pre_get_comments' callback requests them.
+	 *
+	 * @ticket 67133
+	 *
+	 * @dataProvider data_query_vars_requesting_notes
+	 *
+	 * @param string          $query_var Query var set by the callback.
+	 * @param string|string[] $value     Value of the query var.
+	 */
+	public function test_pre_get_comments_can_request_excluded_types( string $query_var, $value ): void {
+		$post_id      = self::factory()->post->create();
+		$last_comment = 0;
+
+		foreach ( array( 1, 2, 3 ) as $minute ) {
+			$last_comment = self::factory()->comment->create(
+				array(
+					'comment_post_ID'  => $post_id,
+					'comment_type'     => 'note',
+					'comment_approved' => '1',
+					'comment_date'     => sprintf( '2024-01-01 10:0%d:00', $minute ),
+					'comment_date_gmt' => sprintf( '2024-01-01 10:0%d:00', $minute ),
+				)
+			);
+		}
+
+		add_action(
+			'pre_get_comments',
+			static function ( WP_Comment_Query $query ) use ( $query_var, $value ): void {
+				$query->query_vars[ $query_var ] = $value;
+			}
+		);
+
+		$this->assertSame( 3, get_page_of_comment( $last_comment, array( 'per_page' => 1 ) ) );
+	}
+
+	/**
+	 * Data provider for test_pre_get_comments_can_request_excluded_types().
+	 *
+	 * @return array<string, array{string, string|string[]}>
+	 */
+	public function data_query_vars_requesting_notes(): array {
+		return array(
+			'type'     => array( 'type', 'note' ),
+			'type__in' => array( 'type__in', array( 'note' ) ),
+		);
+	}
+
+	/**
 	 * The page is still calculated from a count when the query args filter turns off `count`,
 	 * and the other query args it returns still apply.
 	 *
