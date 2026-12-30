@@ -2663,6 +2663,11 @@ footer.entry-meta {
 	max-width:         calc(33% - 4px);
 }
 
+/* Post entry classes in widgets */
+.sidebar .widget :where(.entry-header, .entry-content, .entry-summary, .entry-meta) {
+	padding: 0;
+}
+
 /**
  * 7.0 Footer
  * ----------------------------------------------------------------------------
