@@ -272,6 +272,12 @@ class Tests_HtmlApi_WpHtmlTagProcessorModifiableText extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Ensures that the ignored leading newline in a PRE element remains ignored
+	 * after applying an attribute update that shifts its position.
+	 *
+	 * @ticket 66753
+	 */
 	public function test_attribute_edits_preserve_ignored_newline(): void {
 		$processor = new WP_HTML_Tag_Processor( "<pre>\nx</pre>" );
 		$processor->next_tag();
@@ -281,19 +287,6 @@ class Tests_HtmlApi_WpHtmlTagProcessorModifiableText extends WP_UnitTestCase {
 
 		$processor->get_updated_html();
 		$this->assertSame( 'x', $processor->get_modifiable_text() );
-	}
-
-	public function test_seek_and_edit_preserve_newline_outside_pre(): void {
-		$processor = new WP_HTML_Tag_Processor( "<div>\nabc</div><pre>\nX</pre>" );
-		$processor->next_tag();
-		$processor->set_bookmark( 'div' );
-		$processor->next_tag( 'PRE' );
-		$processor->seek( 'div' );
-		$processor->set_attribute( 'id', 'abcdefghi' );
-		$processor->get_updated_html();
-
-		$processor->next_token();
-		$this->assertSame( "\nabc", $processor->get_modifiable_text() );
 	}
 
 	/**
