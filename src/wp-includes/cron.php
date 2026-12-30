@@ -129,10 +129,8 @@ function wp_schedule_single_event( $timestamp, $hook, $args = array(), $wp_error
 	 * current time) all events scheduled within the next ten minutes
 	 * are considered duplicates.
 	 */
-	$crons = _get_cron_array();
-
-	$key       = md5( serialize( $event->args ) );
-	$duplicate = false;
+	$hook = $event->hook;
+	$key  = md5( serialize( $event->args ) );
 
 	if ( $event->timestamp < time() + 10 * MINUTE_IN_SECONDS ) {
 		$min_timestamp = 0;
@@ -146,22 +144,11 @@ function wp_schedule_single_event( $timestamp, $hook, $args = array(), $wp_error
 		$max_timestamp = $event->timestamp + 10 * MINUTE_IN_SECONDS;
 	}
 
-	foreach ( $crons as $event_timestamp => $cron ) {
-		if ( $event_timestamp < $min_timestamp ) {
-			continue;
-		}
+	$is_duplicate = static fn( $hooks, $event_timestamp ) => $event_timestamp >= $min_timestamp
+		&& $event_timestamp <= $max_timestamp
+		&& isset( $hooks[ $hook ][ $key ] );
 
-		if ( $event_timestamp > $max_timestamp ) {
-			break;
-		}
-
-		if ( isset( $cron[ $event->hook ][ $key ] ) ) {
-			$duplicate = true;
-			break;
-		}
-	}
-
-	if ( $duplicate ) {
+	if ( array_any( _get_cron_array(), $is_duplicate ) ) {
 		if ( $wp_error ) {
 			return new WP_Error(
 				'duplicate_event',
@@ -201,18 +188,24 @@ function wp_schedule_single_event( $timestamp, $hook, $args = array(), $wp_error
 		return false;
 	}
 
-	// The filter may have changed the scheduled events.
-	$stored = _get_stored_cron_option();
-	$crons  = _get_cron_array();
+	return _update_cron_array(
+		static function ( $crons ) use ( $event, $key, $is_duplicate, $wp_error ) {
+			// Another request may have scheduled the same event in the meantime.
+			if ( array_any( $crons, $is_duplicate ) ) {
+				return $wp_error ? new WP_Error( 'duplicate_event', __( 'A duplicate event already exists.' ) ) : false;
+			}
 
-	$crons[ $event->timestamp ][ $event->hook ][ $key ] = array(
-		'schedule' => $event->schedule,
-		'args'     => $event->args,
+			$crons[ $event->timestamp ][ $event->hook ][ $key ] = array(
+				'schedule' => $event->schedule,
+				'args'     => $event->args,
+			);
+
+			ksort( $crons );
+
+			return $crons;
+		},
+		$wp_error
 	);
-
-	ksort( $crons );
-
-	return _save_cron_array( $crons, $stored, $wp_error, static fn() => wp_schedule_single_event( $timestamp, $hook, $args, $wp_error ) );
 }
 
 /**
@@ -233,6 +226,8 @@ function wp_schedule_single_event( $timestamp, $hook, $args = array(), $wp_error
  * @since 5.1.0 Return value modified to boolean indicating success or failure,
  *              {@see 'pre_schedule_event'} filter added to short-circuit the function.
  * @since 5.7.0 The `$wp_error` parameter was added.
+ * @since 7.3.0 Returns false or a 'duplicate_event' error if another request has just
+ *              scheduled the same event.
  *
  * @link https://developer.wordpress.org/reference/functions/wp_schedule_event/
  *
@@ -327,38 +322,30 @@ function wp_schedule_event( $timestamp, $recurrence, $hook, $args = array(), $wp
 
 	$key = md5( serialize( $event->args ) );
 
-	$stored = _get_stored_cron_option();
-	$crons  = _get_cron_array();
+	$has_event = static fn( $hooks ) => ( $hooks[ $event->hook ][ $key ]['schedule'] ?? null ) === $event->schedule;
+	$scheduled = array_any( _get_cron_array(), $has_event );
 
-	$has_event = static fn( $crons ) => array_any(
-		$crons,
-		static fn( $hooks ) => isset( $hooks[ $event->hook ][ $key ] ) && $event->schedule === $hooks[ $event->hook ][ $key ]['schedule']
-	);
-	$scheduled = $has_event( $crons );
-
-	$crons[ $event->timestamp ][ $event->hook ][ $key ] = array(
-		'schedule' => $event->schedule,
-		'args'     => $event->args,
-		'interval' => $event->interval,
-	);
-
-	ksort( $crons );
-
-	return _save_cron_array(
-		$crons,
-		$stored,
-		$wp_error,
-		static function () use ( $has_event, $scheduled, $timestamp, $recurrence, $hook, $args, $wp_error ) {
+	return _update_cron_array(
+		static function ( $crons ) use ( $event, $key, $has_event, $scheduled, $wp_error ) {
 			/*
-			 * Most callers check wp_next_scheduled() first. If another request has scheduled the same
-			 * event since that check, a second copy would keep recurring next to it.
+			 * Reject a copy of an event that another request has just added, because both
+			 * would keep recurring. Copies that this request already knew of are allowed.
 			 */
-			if ( ! $scheduled && $has_event( _get_cron_array() ) ) {
+			if ( ! $scheduled && array_any( $crons, $has_event ) ) {
 				return $wp_error ? new WP_Error( 'duplicate_event', __( 'A duplicate event already exists.' ) ) : false;
 			}
 
-			return wp_schedule_event( $timestamp, $recurrence, $hook, $args, $wp_error );
-		}
+			$crons[ $event->timestamp ][ $event->hook ][ $key ] = array(
+				'schedule' => $event->schedule,
+				'args'     => $event->args,
+				'interval' => $event->interval,
+			);
+
+			ksort( $crons );
+
+			return $crons;
+		},
+		$wp_error
 	);
 }
 
@@ -570,21 +557,24 @@ function wp_unschedule_event( $timestamp, $hook, $args = array(), $wp_error = fa
 		return $pre;
 	}
 
-	$stored = _get_stored_cron_option();
-	$crons  = _get_cron_array();
-	$key    = md5( serialize( $args ) );
+	$key = md5( serialize( $args ) );
 
-	unset( $crons[ $timestamp ][ $hook ][ $key ] );
+	return _update_cron_array(
+		static function ( $crons ) use ( $timestamp, $hook, $key ) {
+			unset( $crons[ $timestamp ][ $hook ][ $key ] );
 
-	if ( empty( $crons[ $timestamp ][ $hook ] ) ) {
-		unset( $crons[ $timestamp ][ $hook ] );
-	}
+			if ( empty( $crons[ $timestamp ][ $hook ] ) ) {
+				unset( $crons[ $timestamp ][ $hook ] );
+			}
 
-	if ( empty( $crons[ $timestamp ] ) ) {
-		unset( $crons[ $timestamp ] );
-	}
+			if ( empty( $crons[ $timestamp ] ) ) {
+				unset( $crons[ $timestamp ] );
+			}
 
-	return _save_cron_array( $crons, $stored, $wp_error, static fn() => wp_unschedule_event( $timestamp, $hook, $args, $wp_error ) );
+			return $crons;
+		},
+		$wp_error
+	);
 }
 
 /**
@@ -755,41 +745,28 @@ function wp_unschedule_hook( $hook, $wp_error = false ) {
 		return $pre;
 	}
 
-	$stored = _get_stored_cron_option();
-	$crons  = _get_cron_array();
-	if ( empty( $crons ) ) {
-		return 0;
-	}
+	$count = 0;
 
-	$results = array();
+	$set = _update_cron_array(
+		static function ( $crons ) use ( $hook, &$count ) {
+			$count = 0;
 
-	foreach ( $crons as $timestamp => $args ) {
-		if ( ! empty( $crons[ $timestamp ][ $hook ] ) ) {
-			$results[] = count( $crons[ $timestamp ][ $hook ] );
-		}
+			foreach ( $crons as $timestamp => $hooks ) {
+				$count += count( $hooks[ $hook ] ?? array() );
+				unset( $crons[ $timestamp ][ $hook ] );
 
-		unset( $crons[ $timestamp ][ $hook ] );
+				if ( empty( $crons[ $timestamp ] ) ) {
+					unset( $crons[ $timestamp ] );
+				}
+			}
 
-		if ( empty( $crons[ $timestamp ] ) ) {
-			unset( $crons[ $timestamp ] );
-		}
-	}
+			// Without events to unschedule, no attempt to update the cron array is required.
+			return $count ? $crons : 0;
+		},
+		$wp_error
+	);
 
-	/*
-	 * If the results are empty (zero events to unschedule), no attempt
-	 * to update the cron array is required.
-	 */
-	if ( empty( $results ) ) {
-		return 0;
-	}
-
-	$set = _save_cron_array( $crons, $stored, $wp_error, static fn() => wp_unschedule_hook( $hook, $wp_error ) );
-
-	if ( true === $set ) {
-		return array_sum( $results );
-	}
-
-	return $set;
+	return true === $set ? $count : $set;
 }
 
 /**
@@ -1355,125 +1332,100 @@ function _set_cron_array( $cron, $wp_error = false ) {
 }
 
 /**
- * Retrieves the cron option as this request sees it, in the form it is stored in.
+ * Changes the cron array without overwriting changes by other requests.
+ *
+ * If another request has changed the stored array, it is loaded again and the
+ * change is repeated on it.
  *
  * @since 7.3.0
  * @access private
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
- * @return string|false The stored value, false if the option does not exist or has not been loaded.
+ * @param callable $change   Callback that receives the array from _get_cron_array()
+ *                           and returns the changed array. It can run more than once.
+ *                           Any other type of result is returned without saving.
+ * @param bool     $wp_error Whether to return a WP_Error on failure.
+ * @return mixed True if the array was saved, false or WP_Error on failure, or the
+ *               result of the callback if that is not an array.
  */
-function _get_stored_cron_option() {
+function _update_cron_array( $change, $wp_error ) {
 	global $wpdb;
 
-	// get_option() does not use the cache either while installing.
-	if ( wp_installing() ) {
-		return $wpdb->get_var( "SELECT option_value FROM $wpdb->options WHERE option_name = 'cron'" ) ?? false;
-	}
+	for ( $retries = 0; true; $retries++ ) {
+		// While installing, get_option() reads directly from the database.
+		$loaded = wp_installing() ? null : ( wp_load_alloptions()['cron'] ?? null );
 
-	return wp_load_alloptions()['cron'] ?? wp_cache_get( 'cron', 'options' );
-}
+		/*
+		 * Look for a newer array before every later change, so that a request that
+		 * makes many changes in a row does not keep forcing other requests to retry.
+		 */
+		if ( 0 === $retries && ( null === $loaded || did_action( 'update_option_cron' ) ) && _reload_cron_option( $loaded ) ) {
+			continue;
+		}
 
-/**
- * Saves a changed cron info array, unless another request has changed the stored one.
- *
- * In that case nothing is overwritten. The events are loaded again and `$retry` repeats the change.
- *
- * @since 7.3.0
- * @access private
- *
- * @global wpdb $wpdb WordPress database abstraction object.
- *
- * @param array        $cron     Array of cron info arrays from _get_cron_array(), with the change made.
- * @param string|false $stored   Result of _get_stored_cron_option() from before the events were retrieved.
- *                               Both are passed by reference to free their memory before a repeat.
- * @param bool         $wp_error Whether to return a WP_Error on failure.
- * @param callable     $retry    Function that makes the change again on the current events and saves it.
- * @return mixed True if the events were saved, false or WP_Error on failure, or the result of `$retry`.
- */
-function _save_cron_array( &$cron, &$stored, $wp_error, $retry ) {
-	global $wpdb;
-	static $retries = 0;
+		$crons = $change( _get_cron_array() );
 
-	$cron['version'] = 2;
+		if ( ! is_array( $crons ) ) {
+			return $crons;
+		}
 
-	if ( false === $stored ) {
-		// Create the option without events. This does nothing if another request has just created it.
-		$wpdb->query( "INSERT IGNORE INTO $wpdb->options ( option_name, option_value, autoload ) VALUES ( 'cron', '', 'on' )" );
-		$stored = '';
-	}
+		$crons['version'] = 2;
 
-	/*
-	 * A request that has saved the events before first looks whether they have changed since.
-	 * If it saved many times in a row without looking, other requests would hardly ever be in time.
-	 */
-	$look    = 0 === $retries && did_action( 'update_option_cron' ) && get_option( 'cron' ) !== $cron;
-	$changed = $look && _reload_cron_option( $stored );
-
-	// After a database error, such as a deadlock that ended a transaction, nothing is tried again.
-	if ( ! $changed && ! ( $look && $wpdb->last_error ) ) {
-		if ( update_option( 'cron', $cron, true, array( 'expected' => $stored ) ) ) {
+		if ( update_option( 'cron', $crons, true, array( 'expected' => $loaded ) ) ) {
 			return true;
 		}
 
-		if ( $retries < 100 && ! $wpdb->last_error && get_option( 'cron' ) !== $cron ) {
-			if ( $retries > 0 ) {
-				// Several requests are saving at once. Spread them out.
-				usleep( random_int( 1000, 10000 ) );
-			}
+		if ( $retries >= 100 || $wpdb->last_error ) {
+			break;
+		}
 
-			$changed = _reload_cron_option( $stored );
+		if ( $retries > 0 ) {
+			// Stagger the retries so that competing requests are less likely to collide again.
+			usleep( random_int( 1000, 10000 ) );
+		}
+
+		if ( ! _reload_cron_option( $loaded, true ) ) {
+			break;
 		}
 	}
 
-	if ( $changed ) {
-		$cron   = array();
-		$stored = false;
-		++$retries;
-
-		try {
-			return $retry();
-		} finally {
-			--$retries;
-		}
-	}
-
-	if ( $wp_error ) {
-		return new WP_Error( 'could_not_set', __( 'The cron event list could not be saved.' ) );
-	}
-
-	return false;
+	return $wp_error ? new WP_Error( 'could_not_set', __( 'The cron event list could not be saved.' ) ) : false;
 }
 
 /**
- * Loads the cron option from the database again if another request has changed it.
+ * Loads the cron option from the database again if it has changed.
  *
  * @since 7.3.0
  * @access private
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
- * @param string $stored The option as this request loaded it, in the form it is stored in.
- * @return bool Whether the option has changed.
+ * @param string|null $loaded   The serialized option as this request loaded it,
+ *                              null if it was not loaded.
+ * @param bool        $conflict Optional. Whether saving the option has just failed.
+ *                              Default false.
+ * @return bool True if a different value was found and loaded, false otherwise.
  */
-function _reload_cron_option( $stored ) {
+function _reload_cron_option( $loaded, $conflict = false ) {
 	global $wpdb;
 
-	// FOR UPDATE reads the current row, also within a transaction that started before the row changed.
-	$current = $wpdb->get_var( "SELECT option_value FROM $wpdb->options WHERE option_name = 'cron' FOR UPDATE" );
-
-	if ( ! is_string( $current ) || $current === $stored ) {
+	if ( wp_installing() ) {
 		return false;
 	}
 
-	if ( ! wp_installing() ) {
-		wp_cache_delete( 'cron', 'options' );
+	// After a conflict, FOR UPDATE reads the current row, even within a REPEATABLE READ transaction.
+	$stored = $conflict
+		? $wpdb->get_var( "SELECT option_value FROM $wpdb->options WHERE option_name = 'cron' FOR UPDATE" )
+		: $wpdb->get_var( "SELECT option_value FROM $wpdb->options WHERE option_name = 'cron'" );
 
-		$alloptions         = wp_load_alloptions( true );
-		$alloptions['cron'] = $current;
-		wp_cache_set( 'alloptions', $alloptions, 'options' );
+	if ( null === $stored || $stored === $loaded ) {
+		return false;
 	}
+
+	$alloptions         = wp_load_alloptions( true );
+	$alloptions['cron'] = $stored;
+	wp_cache_set( 'alloptions', $alloptions, 'options' );
 
 	return true;
 }

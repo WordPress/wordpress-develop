@@ -814,7 +814,7 @@ function wp_load_core_site_options( $network_id = null ) {
  * then it will be serialized before it is inserted into the database.
  * Remember, resources cannot be serialized or added as an option.
  *
- * If the option does not exist, it will be created.
+ * If the option does not exist, it will be created, unless `$args['expected']` is set.
 
  * This function is designed to work with or without a logged-in user. In terms of security,
  * plugin developers should check the current user's capabilities before updating any options.
@@ -845,9 +845,9 @@ function wp_load_core_site_options( $network_id = null ) {
  * @param array     $args     {
  *     Optional. Additional arguments. Default empty array.
  *
- *     @type string $expected The value the option is expected to have in the database, as it is stored there.
- *                            The option is only updated if it still has exactly this value, so that a change
- *                            by another request is not overwritten. It is not added if it does not exist.
+ *     @type string|null $expected The exact string that must still be stored in the database,
+ *                                 including any serialization. Otherwise, nothing is updated
+ *                                 or added. Default null, to skip this check.
  * }
  * @return bool True if the value was updated, false otherwise.
  */
@@ -893,6 +893,7 @@ function update_option( $option, $value, $autoload = null, $args = array() ) {
 
 	$value     = sanitize_option( $option, $value );
 	$old_value = get_option( $option );
+	$expected  = is_array( $args ) ? ( $args['expected'] ?? null ) : null;
 
 	/**
 	 * Filters a specific option before its value is (maybe) serialized and updated.
@@ -932,8 +933,6 @@ function update_option( $option, $value, $autoload = null, $args = array() ) {
 		return false;
 	}
 
-	$expected = is_array( $args ) ? ( $args['expected'] ?? null ) : null;
-
 	/** This filter is documented in wp-includes/option.php */
 	if ( null === $expected && apply_filters( "default_option_{$option}", false, $option, false ) === $old_value ) {
 		return add_option( $option, $value, '', $autoload );
@@ -971,8 +970,11 @@ function update_option( $option, $value, $autoload = null, $args = array() ) {
 	}
 
 	if ( null !== $expected ) {
-		// The stored value is compared as bytes, in the character set of the connection: the collation of the
-		// column usually ignores case, accents and trailing spaces. An empty autoload value keeps the stored one.
+		/*
+		 * Compare bytes in the character set of the connection, because the collation
+		 * of the column usually ignores case, accents, and trailing spaces. An empty
+		 * autoload value keeps the stored one.
+		 */
 		$result = $wpdb->query(
 			$wpdb->prepare(
 				"UPDATE $wpdb->options SET option_value = %s, autoload = COALESCE( NULLIF( %s, '' ), autoload ) WHERE option_name = %s AND CAST( option_value AS CHAR ) = CAST( %s AS BINARY )",
