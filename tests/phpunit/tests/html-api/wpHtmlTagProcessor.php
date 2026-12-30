@@ -1884,6 +1884,36 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensures that a numeric class name is not added when it is already present.
+	 *
+	 * @ticket 66753
+	 *
+	 * @covers WP_HTML_Tag_Processor::add_class
+	 */
+	public function test_add_class_does_not_add_duplicate_numeric_class_name(): void {
+		$processor = new WP_HTML_Tag_Processor( '<div class="123 abc">' );
+		$processor->next_tag();
+		$processor->add_class( '123' );
+
+		$this->assertSame( '<div class="123 abc">', $processor->get_updated_html() );
+	}
+
+	/**
+	 * Ensures that a numeric class name is removed.
+	 *
+	 * @ticket 66753
+	 *
+	 * @covers WP_HTML_Tag_Processor::remove_class
+	 */
+	public function test_remove_class_removes_numeric_class_name(): void {
+		$processor = new WP_HTML_Tag_Processor( '<div class="123 abc">' );
+		$processor->next_tag();
+		$processor->remove_class( '123' );
+
+		$this->assertSame( '<div class="abc">', $processor->get_updated_html() );
+	}
+
+	/**
 	 * @ticket 56299
 	 *
 	 * @covers WP_HTML_Tag_Processor::add_class
