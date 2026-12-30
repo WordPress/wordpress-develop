@@ -869,6 +869,14 @@ class WP_HTML_Tag_Processor {
 	private $skip_newline_at = null;
 
 	/**
+	 * Bookmarks on the first text token after PRE or LISTING.
+	 *
+	 * @since 7.3.0
+	 * @var array<string|int, true>
+	 */
+	private $newline_bookmarks = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 6.2.0
@@ -1399,6 +1407,11 @@ class WP_HTML_Tag_Processor {
 		}
 
 		$this->bookmarks[ $name ] = new WP_HTML_Span( $this->token_starts_at, $this->token_length );
+		if ( self::STATE_TEXT_NODE === $this->parser_state && $this->skip_newline_at === $this->token_starts_at ) {
+			$this->newline_bookmarks[ $name ] = true;
+		} else {
+			unset( $this->newline_bookmarks[ $name ] );
+		}
 
 		return true;
 	}
@@ -1420,7 +1433,7 @@ class WP_HTML_Tag_Processor {
 			return false;
 		}
 
-		unset( $this->bookmarks[ $name ] );
+		unset( $this->bookmarks[ $name ], $this->newline_bookmarks[ $name ] );
 
 		return true;
 	}
@@ -2773,6 +2786,7 @@ class WP_HTML_Tag_Processor {
 
 		// Point this tag processor before the sought tag opener and consume it.
 		$this->bytes_already_parsed = $this->bookmarks[ $bookmark_name ]->start;
+		$this->skip_newline_at      = isset( $this->newline_bookmarks[ $bookmark_name ] ) ? $this->bytes_already_parsed : null;
 		$this->parser_state         = self::STATE_READY;
 		return $this->next_token();
 	}
@@ -4007,6 +4021,14 @@ class WP_HTML_Tag_Processor {
 	 */
 	public function set_modifiable_text( string $plaintext_content ): bool {
 		if ( self::STATE_TEXT_NODE === $this->parser_state ) {
+			// HTML ignores the first line feed after a PRE or LISTING start tag.
+			if (
+				$this->skip_newline_at === $this->text_starts_at &&
+				1 === strspn( $plaintext_content, "\n\r", 0, 1 )
+			) {
+				$plaintext_content = "\n{$plaintext_content}";
+			}
+
 			$this->lexical_updates['modifiable text'] = new WP_HTML_Text_Replacement(
 				$this->text_starts_at,
 				$this->text_length,

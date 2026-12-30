@@ -324,14 +324,11 @@ HTML
 		);
 
 		$processor->seek( 'listing' );
-		if ( "\ngone" === $processor->get_modifiable_text() ) {
-			$this->markTestSkipped( "There's no support currently for handling the leading newline after seeking." );
-		}
 
 		$this->assertSame(
 			'gone',
 			$processor->get_modifiable_text(),
-			'Should have remembered to remote leading newline from LISTING element after seeking around it.'
+			'Should have removed the leading newline from the LISTING element after seeking back to it.'
 		);
 
 		$processor->seek( 'div' );
@@ -1001,5 +998,102 @@ HTML;
 			'math STYLE'                 => array( '<style></style>', 'math', 'STYLE' ),
 			'math SCRIPT'                => array( '<script></script>', 'math', 'SCRIPT' ),
 		);
+	}
+
+	/**
+	 * PRE elements ignore the first newline in their content.
+	 * Setting the modifiable text with a leading newline should ensure that the leading newline
+	 * is present in the resulting element.
+	 *
+	 * @ticket 64776
+	 */
+	public function test_modifiable_text_special_pre() {
+		$set_text  = "\nAFTER NEWLINE";
+		$processor = new WP_HTML_Tag_Processor( '<pre>REPLACEME<!--x--></pre>' );
+		$processor->next_tag();
+		$processor->next_token();
+		$this->assertSame( '#text', $processor->get_token_type() );
+		$processor->set_modifiable_text( $set_text );
+		$this->assertSame( $set_text, $processor->get_modifiable_text() );
+		$this->assertEqualHTML(
+			<<<HTML
+			<pre>
+			{$set_text}<!--x--></pre>
+			HTML,
+			$processor->get_updated_html(),
+			'<body>',
+			'Should have preserved the leading newline in the content.'
+		);
+	}
+
+	/**
+	 * LISTING elements ignore the first newline in their content.
+	 * Setting the modifiable text with a leading newline should ensure that the leading newline
+	 * is present in the resulting element.
+	 *
+	 * @ticket 64776
+	 */
+	public function test_modifiable_text_special_listing() {
+		$set_text  = "\nAFTER NEWLINE";
+		$processor = new WP_HTML_Tag_Processor( '<listing>REPLACEME<!--x--></listing>' );
+		$processor->next_tag();
+		$processor->next_token();
+		$this->assertSame( '#text', $processor->get_token_type() );
+		$processor->set_modifiable_text( $set_text );
+		$this->assertSame( $set_text, $processor->get_modifiable_text() );
+		$this->assertEqualHTML(
+			<<<HTML
+			<listing>
+			{$set_text}<!--x--></listing>
+			HTML,
+			$processor->get_updated_html(),
+			'<body>',
+			'Should have preserved the leading newline in the content.'
+		);
+	}
+
+	/**
+	 * Ensures that the special newline is inserted even when seeking to the associated
+	 * text node, especially when seeking back to it.
+	 *
+	 * @ticket 64776
+	 */
+	public function test_modifiable_text_special_newline_after_reverse_seek() {
+		$processor = new WP_HTML_Tag_Processor( '<pre>blah</pre><div><pre class="target">Replace Me!</pre><pre>blah</pre></div><img>' );
+
+		$processor->next_tag( array( 'class_name' => 'target' ) );
+		$processor->next_token();
+		$processor->set_bookmark( 'text' );
+
+		$processor->next_tag( 'IMG' );
+		$processor->seek( 'text' );
+
+		$processor->set_modifiable_text( "\nNewline" );
+
+		$this->assertSame(
+			"<pre>blah</pre><div><pre class=\"target\">\n\nNewline</pre><pre>blah</pre></div><img>",
+			$processor->get_updated_html(),
+			'Should insert a protective newline before the first text node in a PRE element.'
+		);
+	}
+
+	/**
+	 * @ticket 64776
+	 */
+	public function test_reusing_bookmark_does_not_add_a_newline_outside_pre(): void {
+		$processor = new WP_HTML_Tag_Processor( '<pre>a</pre><div>b</div>' );
+		$processor->next_tag( 'PRE' );
+		$processor->next_token();
+		$processor->set_bookmark( 'text' );
+
+		$processor->next_tag( 'DIV' );
+		$processor->next_token();
+		$processor->set_bookmark( 'text' );
+
+		$processor->next_token();
+		$processor->seek( 'text' );
+		$processor->set_modifiable_text( "\nx" );
+
+		$this->assertSame( "<pre>a</pre><div>\nx</div>", $processor->get_updated_html() );
 	}
 }
