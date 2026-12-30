@@ -9114,16 +9114,242 @@ function wp_get_edit_root_attachment_id( $attachment_id ) {
 }
 
 /**
- * Clears the recorded edit root ID from any attachment pointing at a deleted one.
+ * Retrieves the IDs of the attachments that belong to a chain of edits, grouped by edit root.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @return array<int, int[]> Attachment IDs in ascending order, keyed by the ID of their edit root.
+ */
+function _wp_get_attachment_version_groups(): array {
+	global $wpdb;
+
+	$cache_key = 'attachment_version_groups:' . wp_cache_get_last_changed( 'posts' );
+	$groups    = wp_cache_get( $cache_key, 'post-queries' );
+
+	if ( is_array( $groups ) ) {
+		/** @var array<int, int[]> $groups */
+		return $groups;
+	}
+
+	/** @var array<int, object{ post_id: string, meta_value: string }>|null $rows */
+	$rows = $wpdb->get_results( "SELECT post_id, meta_value FROM $wpdb->postmeta WHERE meta_key = '_wp_attachment_edit_root_id'" );
+
+	$groups = array();
+	foreach ( $rows ?? array() as $row ) {
+		$attachment_id = (int) $row->post_id;
+		$edit_root_id  = (int) $row->meta_value;
+
+		if ( $edit_root_id > 0 && $edit_root_id !== $attachment_id ) {
+			$groups[ $edit_root_id ][ $edit_root_id ]  = $edit_root_id;
+			$groups[ $edit_root_id ][ $attachment_id ] = $attachment_id;
+		}
+	}
+
+	foreach ( $groups as $edit_root_id => $attachment_ids ) {
+		sort( $attachment_ids );
+		$groups[ $edit_root_id ] = $attachment_ids;
+	}
+
+	wp_cache_set( $cache_key, $groups, 'post-queries', DAY_IN_SECONDS );
+
+	return $groups;
+}
+
+/**
+ * Retrieves the IDs of every version of an attachment.
+ *
+ * The versions are the image that was uploaded and the images created by editing it, see
+ * wp_get_edit_root_attachment_id(). Versions in the Trash are left out.
+ *
+ * @since 7.3.0
+ *
+ * @param int $attachment_id ID of any version.
+ * @return int[] Attachment IDs, oldest first. Empty when there is no other version.
+ */
+function wp_get_attachment_version_ids( int $attachment_id ): array {
+	$edit_root_id = wp_get_edit_root_attachment_id( $attachment_id );
+	$groups       = _wp_get_attachment_version_groups();
+	$version_ids  = $groups[ $edit_root_id ? $edit_root_id : $attachment_id ] ?? array();
+
+	_prime_post_caches( $version_ids, false );
+
+	$version_ids = array_filter(
+		$version_ids,
+		static function ( int $version_id ): bool {
+			return 'attachment' === get_post_type( $version_id ) && 'trash' !== get_post_status( $version_id );
+		}
+	);
+
+	return count( $version_ids ) > 1 ? array_values( $version_ids ) : array();
+}
+
+/**
+ * Picks the current version out of a list of versions.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int   $edit_root_id ID of the edit root.
+ * @param int[] $version_ids  IDs to pick from. Must not be empty.
+ * @return int The version that was set as current if it is in the list, otherwise the newest one.
+ *
+ * @phpstan-param non-empty-array<int> $version_ids
+ */
+function _wp_pick_current_attachment_version( int $edit_root_id, array $version_ids ): int {
+	$current_id = get_post_meta( $edit_root_id, '_wp_attachment_current_version_id', true );
+	$current_id = is_numeric( $current_id ) ? (int) $current_id : 0;
+
+	return in_array( $current_id, $version_ids, true ) ? $current_id : max( $version_ids );
+}
+
+/**
+ * Retrieves the ID of the current version of an attachment, which is the one the Media Library lists.
+ *
+ * This is the newest version, unless another one was set with wp_set_current_attachment_version().
+ *
+ * @since 7.3.0
+ *
+ * @param int $attachment_id ID of any version.
+ * @return int ID of the current version. The given ID when there is no other version.
+ */
+function wp_get_current_attachment_version_id( int $attachment_id ): int {
+	$version_ids = wp_get_attachment_version_ids( $attachment_id );
+
+	if ( ! $version_ids ) {
+		return $attachment_id;
+	}
+
+	$edit_root_id = wp_get_edit_root_attachment_id( $attachment_id );
+
+	return _wp_pick_current_attachment_version( $edit_root_id ? $edit_root_id : $attachment_id, $version_ids );
+}
+
+/**
+ * Makes an attachment the current version, which is the one the Media Library lists.
+ *
+ * Content that uses another version is not changed.
+ *
+ * @since 7.3.0
+ *
+ * @param int $attachment_id ID of the version to make current.
+ * @return bool True on success, false when the attachment has no other version.
+ */
+function wp_set_current_attachment_version( int $attachment_id ): bool {
+	if ( ! in_array( $attachment_id, wp_get_attachment_version_ids( $attachment_id ), true ) ) {
+		return false;
+	}
+
+	$edit_root_id = wp_get_edit_root_attachment_id( $attachment_id );
+
+	update_post_meta( $edit_root_id ? $edit_root_id : $attachment_id, '_wp_attachment_current_version_id', $attachment_id );
+
+	return true;
+}
+
+/**
+ * Determines whether the current user can make an attachment the current version.
+ *
+ * The choice is stored on the edit root and applies to every user, so this requires permission
+ * to edit both attachments.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int $attachment_id Attachment ID.
+ * @return bool Whether the user can make the attachment the current version.
+ */
+function _wp_can_set_current_attachment_version( int $attachment_id ): bool {
+	$edit_root_id = wp_get_edit_root_attachment_id( $attachment_id );
+
+	return current_user_can( 'upload_files' )
+		&& current_user_can( 'edit_post', $attachment_id )
+		&& ( ! $edit_root_id || current_user_can( 'edit_post', $edit_root_id ) );
+}
+
+/**
+ * Finds the versions to leave out of a Media Library query, so it lists every image once.
+ *
+ * An image is listed as its current version. When the query does not match that one, the newest
+ * version that does match takes its place, so searching for an earlier version still finds it.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array<string, mixed> $query_vars Query variables of the Media Library query.
+ * @return int[] Attachment IDs to exclude.
+ */
+function _wp_get_superseded_attachment_ids( array $query_vars ): array {
+	// The Trash lists every item, and a query for specific attachments must return them.
+	if ( 'trash' === ( $query_vars['post_status'] ?? '' ) || ! empty( $query_vars['post__in'] ) ) {
+		return array();
+	}
+
+	$groups = _wp_get_attachment_version_groups();
+
+	if ( ! $groups ) {
+		return array();
+	}
+
+	// WP_Query removes this filter after reading it, but the Media Library query needs it too.
+	$search_filenames = has_filter( 'wp_allow_query_attachment_by_filename', '__return_true' );
+
+	unset( $query_vars['paged'], $query_vars['offset'] );
+
+	$query = new WP_Query(
+		array_merge(
+			$query_vars,
+			array(
+				'post__in'               => array_merge( ...array_values( $groups ) ),
+				'fields'                 => 'ids',
+				'posts_per_page'         => -1,
+				'nopaging'               => true,
+				'orderby'                => 'none',
+				'no_found_rows'          => true,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+			)
+		)
+	);
+
+	if ( false !== $search_filenames ) {
+		add_filter( 'wp_allow_query_attachment_by_filename', '__return_true' );
+	}
+
+	update_meta_cache( 'post', array_keys( $groups ) );
+
+	/** @var int[] $found_ids */
+	$found_ids      = $query->posts;
+	$superseded_ids = array();
+
+	foreach ( $groups as $edit_root_id => $version_ids ) {
+		$matching_ids = array_values( array_intersect( $version_ids, $found_ids ) );
+
+		if ( count( $matching_ids ) > 1 ) {
+			$current_id = _wp_pick_current_attachment_version( $edit_root_id, $matching_ids );
+
+			array_push( $superseded_ids, ...array_values( array_diff( $matching_ids, array( $current_id ) ) ) );
+		}
+	}
+
+	return $superseded_ids;
+}
+
+/**
+ * Updates the attachments that point at a deleted edit root or current version.
  *
  * Without this, attachments created by editing the deleted image would keep pointing at an
  * ID that no longer exists, and could later point at an unrelated attachment if WordPress
- * reuses that ID.
+ * reuses that ID. The oldest remaining attachment becomes the new edit root, so the rest
+ * of the chain stays together.
  *
  * This only runs when an attachment is deleted for good. On sites where media goes to the
  * trash first, attachments keep pointing at the trashed edit root until the trash is emptied.
  *
  * @since 7.2.0
+ * @since 7.3.0 Keeps the remaining attachments in one chain.
  *
  * @access private
  *
@@ -9136,12 +9362,32 @@ function _wp_delete_edit_root_attachment_id( $post_id ) {
 		return;
 	}
 
+	delete_metadata( 'post', 0, '_wp_attachment_current_version_id', $post_id, true );
+
+	$groups        = _wp_get_attachment_version_groups();
+	$remaining_ids = array_values( array_diff( $groups[ $post_id ] ?? array(), array( $post_id ) ) );
+	$current_id    = get_post_meta( $post_id, '_wp_attachment_current_version_id', true );
+
 	/*
 	 * Deletes the meta from every attachment recording this ID as its edit root. The meta key
 	 * is indexed, so this only scans the rows for attachments created by editing an image,
 	 * and it avoids searching the serialized attachment metadata for the ID.
 	 */
 	delete_metadata( 'post', 0, '_wp_attachment_edit_root_id', $post_id, true );
+
+	if ( count( $remaining_ids ) < 2 ) {
+		return;
+	}
+
+	$new_edit_root_id = array_shift( $remaining_ids );
+
+	foreach ( $remaining_ids as $remaining_id ) {
+		update_post_meta( $remaining_id, '_wp_attachment_edit_root_id', $new_edit_root_id );
+	}
+
+	if ( $current_id ) {
+		update_post_meta( $new_edit_root_id, '_wp_attachment_current_version_id', $current_id );
+	}
 }
 
 /**
