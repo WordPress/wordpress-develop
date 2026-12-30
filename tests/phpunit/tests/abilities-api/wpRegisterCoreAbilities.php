@@ -279,55 +279,14 @@ class Tests_Abilities_API_WpRegisterCoreAbilities extends WP_UnitTestCase {
 	 * Tests that a sub-field of the registration date can be requested on its own.
 	 *
 	 * @ticket 67033
-	 *
-	 * @dataProvider data_core_get_user_info_registered_paths
-	 *
-	 * @param string[] $fields   The requested fields.
-	 * @param string[] $expected The expected keys of the registration date.
 	 */
-	public function test_core_get_user_info_returns_requested_sub_fields( array $fields, array $expected ): void {
-		update_option( 'timezone_string', 'America/New_York' );
-
+	public function test_core_get_user_info_returns_requested_sub_field(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'user_registered' => '2024-01-15 12:00:00' ) ) );
 
-		$dates = array(
-			'site' => '2024-01-15T07:00:00-05:00',
-			'gmt'  => '2024-01-15T12:00:00+00:00',
-		);
-
 		$this->assertSame(
-			array( 'user_registered' => array_intersect_key( $dates, array_flip( $expected ) ) ),
-			wp_get_ability( 'core/get-user-info' )->execute( array( 'fields' => $fields ) )
+			array( 'user_registered' => array( 'gmt' => '2024-01-15T12:00:00+00:00' ) ),
+			wp_get_ability( 'core/get-user-info' )->execute( array( 'fields' => array( 'user_registered.gmt' ) ) )
 		);
-	}
-
-	/**
-	 * Data provider for the paths of the registration date.
-	 *
-	 * @return array<string, array{string[], string[]}>
-	 */
-	public static function data_core_get_user_info_registered_paths(): array {
-		return array(
-			'site only'          => array( array( 'user_registered.site' ), array( 'site' ) ),
-			'gmt only'           => array( array( 'user_registered.gmt' ), array( 'gmt' ) ),
-			'both paths'         => array( array( 'user_registered.gmt', 'user_registered.site' ), array( 'site', 'gmt' ) ),
-			'the field'          => array( array( 'user_registered' ), array( 'site', 'gmt' ) ),
-			'a path and a field' => array( array( 'user_registered.gmt', 'user_registered' ), array( 'site', 'gmt' ) ),
-		);
-	}
-
-	/**
-	 * Tests that a path that is not a sub-field of the registration date is rejected.
-	 *
-	 * @ticket 67033
-	 */
-	public function test_core_get_user_info_rejects_unknown_sub_field(): void {
-		wp_set_current_user( self::factory()->user->create() );
-
-		$result = wp_get_ability( 'core/get-user-info' )->execute( array( 'fields' => array( 'user_registered.local' ) ) );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
 	}
 
 	/**

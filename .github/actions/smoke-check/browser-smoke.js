@@ -14,6 +14,7 @@
 //   SMOKE_CONNECT_TO  send SMOKE_BASE requests elsewhere, in curl --connect-to form (HOST:PORT:HOST2:PORT2)
 //   PW_PATH           path to the playwright-core module (default: normal resolution)
 //   DEBUG_LOG         path to the site's debug.log; new PHP fatals in it fail the run
+//   SMOKE_NETWORK     1 = the site is a network; also walk the network admin
 //   SMOKE_IGNORE_UNLOAD_POLICY  1 = ignore Chrome's unload policy error (WordPress 6.3 and older)
 //   SMOKE_IGNORE_SYNC_XHR       1 = ignore the block editor's request when the page closes (WordPress 5.2)
 //   SMOKE_IGNORE_FIND_TEMPLATE  1 = ignore the block editor's template lookup 404 (WordPress 6.0)
@@ -295,6 +296,7 @@ const main = async () => {
 
 	if ( loggedIn ) {
 		for ( const [ slug, path ] of ADMIN_FLOWS ) await visit( slug, path );
+		if ( env.SMOKE_NETWORK === '1' ) await visit( '13-network-admin', '/wp-admin/network/' );
 	}
 
 	await goto( `${ BASE }/wp-admin/`, { waitUntil: 'domcontentloaded' } ).catch( () => {} );
@@ -307,7 +309,7 @@ const main = async () => {
 		const confirm = await page.$( 'a[href*="action=logout"][href*="_wpnonce"]' ).catch( () => null );
 		if ( confirm ) await confirm.click().catch( () => {} );
 		await page.waitForSelector( '#loginform', { timeout: 25000 } ).catch( () => {} );
-		await page.screenshot( { path: `${ OUT }/13-logout.png` } ).catch( () => {} );
+		await page.screenshot( { path: `${ OUT }/14-logout.png` } ).catch( () => {} );
 		// The login form also shows to a logged-in user, so check that wp-admin now asks to log in.
 		const r = await goto( `${ BASE }/wp-admin/`, { waitUntil: 'domcontentloaded', timeout: 25000 } ).catch( () => null );
 		out.logout = { confirmed: !! r && await page.evaluate( () => /\/wp-login\.php$/.test( location.pathname ) && !! document.getElementById( 'loginform' ) ).catch( () => false ) };

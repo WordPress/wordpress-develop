@@ -10,7 +10,9 @@
 declare( strict_types = 1 );
 
 require_once __DIR__ . '/abilities/class-wp-abilities-content.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-media.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-settings.php';
+require_once __DIR__ . '/abilities/class-wp-abilities-terms.php';
 require_once __DIR__ . '/abilities/class-wp-abilities-users.php';
 
 /**
@@ -50,7 +52,7 @@ function wp_register_core_ability_categories(): void {
  *
  * @since 6.9.0
  * @since 7.2.0 Added the `core/content-query`, `core/settings-get`, and `core/users-query` abilities.
- * @since 7.3.0 Added the `core/content-create`, `core/content-update`, `core/content-delete`, and `core/settings-update` abilities.
+ * @since 7.3.0 Added the `core/content-create`, `core/content-update`, `core/content-delete`, `core/settings-update`, `core/user-create`, `core/user-update`, `core/user-delete`, `core/terms-query`, `core/media-query`, `core/term-create`, `core/term-update`, and `core/term-delete` abilities.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  */
@@ -242,16 +244,6 @@ function wp_register_core_abilities(): void {
 		),
 	);
 
-	// Each field is followed by the paths of its sub-fields, such as `user_registered.gmt`.
-	$user_info_fields = array();
-	foreach ( $user_info_properties as $field => $schema ) {
-		$user_info_fields[] = $field;
-
-		foreach ( array_keys( $schema['properties'] ?? array() ) as $sub_field ) {
-			$user_info_fields[] = "{$field}.{$sub_field}";
-		}
-	}
-
 	// The fields that the ability has returned since WordPress 6.9. Fields added later are returned only on request.
 	$user_info_default_fields = array( 'id', 'display_name', 'user_nicename', 'user_login', 'roles', 'locale' );
 
@@ -268,7 +260,7 @@ function wp_register_core_abilities(): void {
 						'type'        => 'array',
 						'items'       => array(
 							'type' => 'string',
-							'enum' => $user_info_fields,
+							'enum' => WP_Abilities_Utils::get_field_paths( $user_info_properties ),
 						),
 						'default'     => $user_info_default_fields,
 						'description' => sprintf(
@@ -294,17 +286,6 @@ function wp_register_core_abilities(): void {
 				}
 				$current_user = wp_get_current_user();
 
-				// The `user_registered` column holds the date in GMT. Dates that do not
-				// parse, or that fall outside the `date-time` format, are returned as null.
-				$registered        = date_create_immutable_from_format( 'Y-m-d H:i:s', (string) $current_user->user_registered, new DateTimeZone( 'UTC' ) );
-				$format_registered = static function ( DateTimeZone $timezone ) use ( $registered ): ?string {
-					if ( ! $registered ) {
-						return null;
-					}
-					$date = $registered->setTimezone( $timezone )->format( 'c' );
-					return false !== rest_parse_date( $date ) ? $date : null;
-				};
-
 				$all = array(
 					'id'              => $current_user->ID,
 					'display_name'    => $current_user->display_name,
@@ -320,8 +301,8 @@ function wp_register_core_abilities(): void {
 					'user_url'        => $current_user->user_url,
 					'user_email'      => $current_user->user_email,
 					'user_registered' => array(
-						'site' => $format_registered( wp_timezone() ),
-						'gmt'  => $format_registered( new DateTimeZone( 'UTC' ) ),
+						'site' => WP_Abilities_Utils::format_site_date( $current_user->user_registered ),
+						'gmt'  => WP_Abilities_Utils::format_gmt_date( $current_user->user_registered ),
 					),
 				);
 
@@ -446,9 +427,15 @@ function wp_register_core_abilities(): void {
 	// Register the settings abilities (`core/settings-get` and `core/settings-update`).
 	( new WP_Abilities_Settings() )->register();
 
-	// Register the user abilities (currently the read-only `core/users-query`).
+	// Register the user abilities: `core/users-query`, `core/user-create`, `core/user-update`, and `core/user-delete`.
 	( new WP_Abilities_Users() )->register();
 
 	// Register the content abilities (query, create, update, and delete).
 	( new WP_Abilities_Content() )->register();
+
+	// Register the term abilities (query, create, update, and delete).
+	( new WP_Abilities_Terms() )->register();
+
+	// Register the media abilities.
+	( new WP_Abilities_Media() )->register();
 }

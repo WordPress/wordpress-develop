@@ -1,7 +1,7 @@
 #!/bin/bash
 #
-# Walks the main pages of an installed WordPress single site or the main site of a network in the
-# runner's Chrome, and fails on broken pages, console errors, or scripts that do not load.
+# Walks the main pages of an installed WordPress single site, or the main site and the network admin of a
+# network, in the runner's Chrome, and fails on broken pages, console errors, or scripts that do not load.
 #
 # Runs from the root of the installation, with WP-CLI and Node.js available. See serve.sh for how the site
 # is served, and browser-smoke.js for the walkthrough.
@@ -49,6 +49,7 @@ browser_status=0
 SMOKE_BASE="${site_url}" SMOKE_USER="${WP_ADMIN_USER}" SMOKE_PASS="${WP_ADMIN_PASSWORD}" SMOKE_CHANNEL=chrome \
   SMOKE_CONNECT_TO="${connect_to}" SMOKE_IGNORE_UNLOAD_POLICY="${ignore_unload_policy}" \
   SMOKE_IGNORE_SYNC_XHR="${ignore_sync_xhr}" SMOKE_IGNORE_FIND_TEMPLATE="${ignore_find_template}" \
+  SMOKE_NETWORK="$( [ -n "${network}" ] && echo 1 || echo 0 )" \
   PW_PATH="${GITHUB_ACTION_PATH}/node_modules/playwright-core" \
   timeout --kill-after=15s 6m node "${GITHUB_ACTION_PATH}/browser-smoke.js" "${RUNNER_TEMP}/browser-smoke" \
   > "${browser_output}" || browser_status=$?
