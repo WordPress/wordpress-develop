@@ -345,8 +345,6 @@ final class WP_Hook implements Iterator, ArrayAccess {
 
 		$this->iterations[ $nesting_level ] = $this->priorities;
 
-		$num_args = count( $args );
-
 		do {
 			$priority = current( $this->iterations[ $nesting_level ] );
 
@@ -362,14 +360,7 @@ final class WP_Hook implements Iterator, ArrayAccess {
 					$args[0] = $value;
 				}
 
-				// Avoid the array_slice() if possible.
-				if ( 0 === $the_['accepted_args'] ) {
-					$value = call_user_func( $the_['function'] );
-				} elseif ( $the_['accepted_args'] >= $num_args ) {
-					$value = call_user_func_array( $the_['function'], $args );
-				} else {
-					$value = call_user_func_array( $the_['function'], array_slice( $args, 0, $the_['accepted_args'] ) );
-				}
+				$value = call_user_func_array( $the_['function'], array_slice( $args, 0, $the_['accepted_args'] ) );
 			}
 		} while ( false !== next( $this->iterations[ $nesting_level ] ) );
 
