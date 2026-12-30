@@ -247,9 +247,11 @@ class WP_REST_View_Config_Controller_Test extends WP_Test_REST_TestCase {
 	}
 
 	/**
-	 * Both `kind` and `name` are required.
+	 * Both `kind` and `name` are required, and cannot be empty.
 	 *
 	 * @covers ::register_routes
+	 *
+	 * @ticket 66923
 	 */
 	public function test_get_items_requires_kind_and_name() {
 		wp_set_current_user( self::$editor_id );
@@ -259,6 +261,15 @@ class WP_REST_View_Config_Controller_Test extends WP_Test_REST_TestCase {
 
 		$missing_kind = $this->dispatch_request( null, 'page' );
 		$this->assertErrorResponse( 'rest_missing_callback_param', $missing_kind, 400 );
+
+		$empty_kind = $this->dispatch_request( '', 'page' );
+		$this->assertErrorResponse( 'rest_invalid_param', $empty_kind, 400 );
+
+		$empty_name = $this->dispatch_request( 'postType', '' );
+		$this->assertErrorResponse( 'rest_invalid_param', $empty_name, 400 );
+
+		$empty_both = $this->dispatch_request( '', '' );
+		$this->assertErrorResponse( 'rest_invalid_param', $empty_both, 400 );
 	}
 
 	/**
