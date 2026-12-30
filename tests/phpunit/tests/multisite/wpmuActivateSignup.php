@@ -273,18 +273,16 @@ class Tests_Multisite_wpmuActivateSignup extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The `activation_key` column is `varchar(50)`.
+	 * Checks the hash directly because `wpdb::insert()` doesn't write a row when a value is too long for its column.
 	 *
 	 * @ticket 38474
 	 */
 	public function test_activation_key_fits_column_length() {
 		global $wpdb;
 
-		$this->signup_user( 'tuser38474h', 'tuser38474h@example.com' );
+		$column = $wpdb->get_col_length( $wpdb->signups, 'activation_key' );
 
-		$stored = $wpdb->get_var( "SELECT activation_key FROM $wpdb->signups WHERE user_login = 'tuser38474h'" );
-
-		$this->assertNotNull( $stored );
-		$this->assertLessThanOrEqual( 50, strlen( $stored ) );
+		$this->assertIsArray( $column, 'The length of the activation_key column should be known.' );
+		$this->assertLessThanOrEqual( $column['length'], strlen( wp_fast_hash( 'key' ) ), 'The hashed key should fit in the activation_key column.' );
 	}
 }
