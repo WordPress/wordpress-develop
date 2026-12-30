@@ -1048,6 +1048,43 @@ class Tests_REST_wpRestTemplateRevisionsController extends WP_Test_REST_Controll
 	}
 
 	/**
+	 * @ticket 54516
+	 *
+	 * @dataProvider data_delete_item_with_data_provider
+	 * @covers WP_REST_Template_Revisions_Controller::delete_item_permissions_check
+	 *
+	 * @param string $parent_post_property_name A class property name that contains the parent post object.
+	 * @param string $revisions_property_name   A class property name that contains the revisions array.
+	 * @param string $rest_base                 Base part of the REST API endpoint to test.
+	 * @param string $template_id               Template ID to use in the test.
+	 */
+	public function test_delete_item_uses_post_type_capabilities( $parent_post_property_name, $revisions_property_name, $rest_base, $template_id ) {
+		add_filter(
+			'register_post_type_args',
+			static function ( $args, $post_type ) {
+				if ( in_array( $post_type, array( 'wp_template', 'wp_template_part' ), true ) ) {
+					$args['capabilities'] = array_fill_keys( array_keys( $args['capabilities'] ), 'edit_posts' );
+				}
+				return $args;
+			},
+			10,
+			2
+		);
+		create_initial_post_types();
+
+		wp_set_current_user( self::$contributor_id );
+		$this->assertFalse( current_user_can( 'edit_theme_options' ), 'Contributors should not have the default capability.' );
+
+		$revision_id = _wp_put_post_revision( self::$$parent_post_property_name );
+
+		$request = new WP_REST_Request( 'DELETE', '/wp/v2/' . $rest_base . '/' . $template_id . '/revisions/' . $revision_id );
+		$request->set_param( 'force', true );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'Deleting the revision should be allowed.' );
+	}
+
+	/**
 	 * Data provider for test_delete_item_with_data_provider.
 	 *
 	 * @return array

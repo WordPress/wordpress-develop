@@ -230,6 +230,7 @@ class WP_REST_Template_Revisions_Controller extends WP_REST_Revisions_Controller
 	 * Checks if a given request has access to delete a revision.
 	 *
 	 * @since 6.4.0
+	 * @since 7.3.0 Uses the capabilities of the post type instead of `edit_theme_options`.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has access to delete the item, WP_Error object otherwise.
@@ -253,7 +254,7 @@ class WP_REST_Template_Revisions_Controller extends WP_REST_Revisions_Controller
 			return $revision;
 		}
 
-		if ( ! current_user_can( 'edit_theme_options' ) ) {
+		if ( ! current_user_can( 'edit_post', $parent->ID ) ) {
 			return new WP_Error(
 				'rest_cannot_delete',
 				__( 'Sorry, you are not allowed to delete this revision.' ),

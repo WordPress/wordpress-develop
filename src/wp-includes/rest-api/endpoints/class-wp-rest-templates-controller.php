@@ -175,26 +175,101 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 	 * Checks if the user has permissions to make the request.
 	 *
 	 * @since 5.8.0
+	 * @since 7.3.0 Uses the `edit_posts` capability of the post type instead of `edit_theme_options`.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has read access, WP_Error object otherwise.
 	 */
 	protected function permissions_check( $request ) {
-		/*
-		 * Verify if the current user has edit_theme_options capability.
-		 * This capability is required to edit/view/delete templates.
-		 */
-		if ( ! current_user_can( 'edit_theme_options' ) ) {
-			return new WP_Error(
-				'rest_cannot_manage_templates',
-				__( 'Sorry, you are not allowed to access the templates on this site.' ),
-				array(
-					'status' => rest_authorization_required_code(),
-				)
-			);
+		$post_type = get_post_type_object( $this->post_type );
+
+		if ( ! current_user_can( $post_type->cap->edit_posts ) ) {
+			return $this->get_permission_error();
 		}
 
 		return true;
+	}
+
+	/**
+	 * Gets the error returned when the user is not allowed to manage templates.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return WP_Error Error object.
+	 */
+	private function get_permission_error() {
+		return new WP_Error(
+			'rest_cannot_manage_templates',
+			__( 'Sorry, you are not allowed to access the templates on this site.' ),
+			array(
+				'status' => rest_authorization_required_code(),
+			)
+		);
+	}
+
+	/**
+	 * Checks if the current user can save a template.
+	 *
+	 * Saving a template that only exists as a file creates a new post, and saving always
+	 * publishes the template, so the capabilities for both are taken into account.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request        $request  Full details about the request.
+	 * @param WP_Block_Template|null $template The existing template, or null when there is none.
+	 * @return bool Whether the current user can save the template.
+	 */
+	private function can_save_template( $request, $template ) {
+		$post_type = get_post_type_object( $this->post_type );
+
+		if ( $template && $template->wp_id ) {
+			if ( ! current_user_can( 'edit_post', $template->wp_id ) ) {
+				return false;
+			}
+		} elseif ( ! current_user_can( $post_type->cap->create_posts ) ) {
+			return false;
+		}
+
+		$is_published = $template && $template->wp_id && 'publish' === $template->status;
+		if ( ! $is_published && ! current_user_can( $post_type->cap->publish_posts ) ) {
+			return false;
+		}
+
+		if ( ! empty( $request['author'] ) ) {
+			$author         = (int) $request['author'];
+			$current_author = $template ? (int) $template->author : 0;
+
+			if ( get_current_user_id() !== $author
+				&& $current_author !== $author
+				&& ! current_user_can( $post_type->cap->edit_others_posts )
+			) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Checks if the current user can read a template.
+	 *
+	 * Published templates are readable by anyone who passes the endpoint's permission check.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Block_Template $template The template.
+	 * @return bool Whether the current user can read the template.
+	 */
+	private function can_read_template( $template ) {
+		if ( 'publish' === $template->status ) {
+			return true;
+		}
+
+		if ( $template->wp_id ) {
+			return current_user_can( 'edit_post', $template->wp_id );
+		}
+
+		return current_user_can( get_post_type_object( $this->post_type )->cap->edit_posts );
 	}
 
 	/**
@@ -264,7 +339,7 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 	 * Returns a list of templates.
 	 *
 	 * @since 5.8.0
-	 * @since 7.3.0 Restrict non-published templates to users with the `edit_theme_options` capability.
+	 * @since 7.3.0 Restrict non-published templates to users who can edit them.
 	 *
 	 * @param WP_REST_Request $request The request instance.
 	 * @return WP_REST_Response
@@ -286,10 +361,9 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 			$query['post_type'] = $request['post_type'];
 		}
 
-		$can_manage_templates = current_user_can( 'edit_theme_options' );
-		$templates            = array();
+		$templates = array();
 		foreach ( get_block_templates( $query, $this->post_type ) as $template ) {
-			if ( ! $can_manage_templates && 'publish' !== $template->status ) {
+			if ( ! $this->can_read_template( $template ) ) {
 				continue;
 			}
 			$data        = $this->prepare_item_for_response( $template, $request );
@@ -331,7 +405,7 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 	 * Returns the given template
 	 *
 	 * @since 5.8.0
-	 * @since 7.3.0 Restrict non-published templates to users with the `edit_theme_options` capability.
+	 * @since 7.3.0 Restrict non-published templates to users who can edit them.
 	 *
 	 * @param WP_REST_Request $request The request instance.
 	 * @return WP_REST_Response|WP_Error
@@ -347,14 +421,8 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 			return new WP_Error( 'rest_template_not_found', __( 'No templates exist with that id.' ), array( 'status' => 404 ) );
 		}
 
-		if ( 'publish' !== $template->status && ! current_user_can( 'edit_theme_options' ) ) {
-			return new WP_Error(
-				'rest_cannot_manage_templates',
-				__( 'Sorry, you are not allowed to access the templates on this site.' ),
-				array(
-					'status' => rest_authorization_required_code(),
-				)
-			);
+		if ( ! $this->can_read_template( $template ) ) {
+			return $this->get_permission_error();
 		}
 
 		return $this->prepare_item_for_response( $template, $request );
@@ -364,12 +432,31 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 	 * Checks if a given request has access to write a single template.
 	 *
 	 * @since 5.8.0
+	 * @since 7.3.0 Uses the capabilities of the post type instead of `edit_theme_options`.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has write access for the item, WP_Error object otherwise.
 	 */
 	public function update_item_permissions_check( $request ) {
-		return $this->permissions_check( $request );
+		$has_permission = $this->permissions_check( $request );
+		if ( true !== $has_permission ) {
+			return $has_permission;
+		}
+
+		$template = get_block_template( $request['id'], $this->post_type );
+		if ( ! $template ) {
+			// Let the endpoint callback return the 'not found' error.
+			return true;
+		}
+
+		// Reverting to the theme's version deletes the customized post.
+		if ( isset( $request['source'] ) && 'theme' === $request['source'] ) {
+			$allowed = ! $template->wp_id || current_user_can( 'delete_post', $template->wp_id );
+		} else {
+			$allowed = $this->can_save_template( $request, $template );
+		}
+
+		return $allowed ? true : $this->get_permission_error();
 	}
 
 	/**
@@ -445,12 +532,21 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 	 * Checks if a given request has access to create a template.
 	 *
 	 * @since 5.8.0
+	 * @since 7.3.0 Uses the capabilities of the post type instead of `edit_theme_options`.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has access to create items, WP_Error object otherwise.
 	 */
 	public function create_item_permissions_check( $request ) {
-		return $this->permissions_check( $request );
+		$has_permission = $this->permissions_check( $request );
+		if ( true !== $has_permission ) {
+			return $has_permission;
+		}
+
+		// When the ID of an existing template is passed, that template is updated.
+		$template = $request['id'] ? get_block_template( $request['id'], $this->post_type ) : null;
+
+		return $this->can_save_template( $request, $template ) ? true : $this->get_permission_error();
 	}
 
 	/**
@@ -509,12 +605,25 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 	 * Checks if a given request has access to delete a single template.
 	 *
 	 * @since 5.8.0
+	 * @since 7.3.0 Uses the capabilities of the post type instead of `edit_theme_options`.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return true|WP_Error True if the request has delete access for the item, WP_Error object otherwise.
 	 */
 	public function delete_item_permissions_check( $request ) {
-		return $this->permissions_check( $request );
+		$has_permission = $this->permissions_check( $request );
+		if ( true !== $has_permission ) {
+			return $has_permission;
+		}
+
+		$template = get_block_template( $request['id'], $this->post_type );
+
+		// Missing and file-based templates are handled by the endpoint callback.
+		if ( $template && $template->wp_id && ! current_user_can( 'delete_post', $template->wp_id ) ) {
+			return $this->get_permission_error();
+		}
+
+		return true;
 	}
 
 	/**
