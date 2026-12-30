@@ -320,6 +320,7 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 	 * attribute with an invalid name and thus break syntax.
 	 *
 	 * @ticket 63863
+	 * @ticket 66753
 	 *
 	 * @expectedIncorrectUsage WP_HTML_Tag_Processor::set_attribute
 	 *
