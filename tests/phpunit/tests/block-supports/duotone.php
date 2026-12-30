@@ -278,7 +278,7 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 67287
 	 *
 	 * @dataProvider data_get_custom_filter_id
 	 *
@@ -355,7 +355,7 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	 * style variation can follow it at the same specificity. Only the SVG and
 	 * the preset custom property come from here.
 	 *
-	 * @ticket XXXXX
+	 * @ticket 67287
 	 *
 	 * @dataProvider data_global_styles_duotone
 	 *
@@ -383,7 +383,7 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 67287
 	 *
 	 * @covers ::render_duotone_support
 	 */
@@ -408,7 +408,7 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 67287
 	 *
 	 * @covers ::render_duotone_support
 	 */

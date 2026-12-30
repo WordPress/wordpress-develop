@@ -4541,7 +4541,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 67287
 	 *
 	 * @covers WP_Theme_JSON::remove_insecure_properties
 	 */
@@ -4592,7 +4592,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 67287
 	 *
 	 * @covers WP_Theme_JSON::remove_insecure_properties
 	 */
@@ -4669,7 +4669,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @ticket XXXXX
+	 * @ticket 67287
 	 *
 	 * @covers WP_Theme_JSON::get_stylesheet
 	 */
