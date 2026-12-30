@@ -211,7 +211,7 @@ class WP_Ability {
 				_doing_it_wrong(
 					__METHOD__,
 					sprintf(
-						/* translators: %s: Property name. */
+						/* translators: 1: Property name, 2: Ability name, 3: Class name. */
 						__( 'Property "%1$s" is not a valid property for ability "%2$s". Please check the %3$s class for allowed properties.' ),
 						'<code>' . esc_html( $property_name ) . '</code>',
 						'<code>' . esc_html( $this->name ) . '</code>',
