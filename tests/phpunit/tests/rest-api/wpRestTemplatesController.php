@@ -1522,8 +1522,9 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 			'POST',
 			$base,
 			array(
-				'slug'  => 'caps-new',
-				'title' => 'New',
+				'slug'    => 'caps-new',
+				'title'   => 'New',
+				'content' => 'Content',
 			)
 		);
 		$this->assertSame( 201, $response->get_status(), 'Creating should be allowed.' );
