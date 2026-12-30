@@ -7,7 +7,7 @@
  *
  * @covers ::wp_kses_uri_attributes
  */
-class Tests_Kses_wpKsesUriAttributes extends WP_UnitTestCase {
+class Kses_WpKsesUriAttributes_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819
