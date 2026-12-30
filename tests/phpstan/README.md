@@ -197,6 +197,18 @@ Calls whose hook name contains no literal text, such as the `apply_filters_ref_a
 
 One consequence worth knowing: because a hook's documentation may live in a different file than the call inheriting it, editing a hook docblock in a file that reference comments point at discards PHPStan's result cache. Every call site inheriting that docblock has to be analyzed again, and PHPStan cannot infer that dependency on its own.
 
+### Extensions from szepeviktor/phpstan-wordpress
+
+[szepeviktor/phpstan-wordpress](https://github.com/szepeviktor/phpstan-wordpress) is the set of PHPStan extensions maintained for the WordPress ecosystem, and the hook extensions above began as adaptations of it. It is installed as a Composer development dependency so that core can load its extensions directly rather than carry copies of them. Its own `extension.neon` is not included, because that loads [php-stubs/wordpress-stubs](https://github.com/php-stubs/wordpress-stubs), a declaration of every core function and class, which is the code being analyzed here. Instead, [`base.neon`](base.neon) registers the extensions that apply to core one at a time. Installing the package installs the stubs as well; they are not read.
+
+What the package provides falls into three groups, and only the first is loaded:
+
+- **Used, because a docblock cannot express what they do.**
+  - Return type extensions: `WpParseArgsDynamicFunctionReturnTypeExtension` merges parsed arguments over the defaults to preserve array shapes; `ShortcodeAttsDynamicFunctionReturnTypeExtension` types `shortcode_atts()` from the defaults passed to it (dropping unsupported attributes); `WpSlashDynamicFunctionReturnTypeExtension` and `EscSqlDynamicFunctionReturnTypeExtension` recursively transform array shapes and leaf values, preserving shapes that a `@phpstan-return` tag cannot; `WpParseUrlFunctionDynamicReturnTypeExtension` narrows `wp_parse_url()` by component constant and evaluates constant URLs at analysis time; `SlashitFunctionsDynamicFunctionReturnTypeExtension`, `NormalizeWhitespaceDynamicFunctionReturnTypeExtension`, and `StripslashesFromStringsOnlyDynamicFunctionReturnTypeExtension` evaluate constant strings and preserve or narrow string accessory types; and `WpHashPasswordDynamicFunctionReturnTypeExtension` types `wp_hash_password()` according to the analyzed PHP version range (`non-falsy-string` on PHP 8.0+, `non-falsy-string|null` when PHP 7.4 is included).
+  - Rules: `HookCallbackRule` checks a callback registered with `add_action()` or `add_filter()` against its registration: that `$accepted_args` agrees with the parameters the callback declares, and that a filter callback returns a value. Its third check, that an action callback returns nothing, does not fit core, which registers functions that happen to return a value on actions as a matter of course and discards the value, so core configures the rule with `checkActionReturnType: false`. `HookDocsRule` checks that the type each `@param` of a hook docblock documents accepts the value the hook passes, both for inline docblocks and for hooks documented elsewhere via `"This filter/action is documented in"` reference comments. That documented type is what `apply_filters()` is typed from, so a wrong one misleads every caller.
+- **Not used, because core's own versions do the same and more.** `HookDocsVisitor`, `HookDocBlock`, and `ApplyFiltersDynamicFunctionReturnTypeExtension` are what the [hook documentation](#hook-documentation) extensions were adapted from. Core's versions also run `HashNotationVisitor` on referenced hook docblocks and report missing docblocks and broken references (phpstan-wordpress's `HookDocBlock` is registered only because `HookDocsRule` depends on it), and core's rules already check the `@param` counts that `HookDocsRule` also checks, so only its type check adds anything.
+- **Not applicable to core.** `WpConstantFetchRule` discourages reading a constant such as `MULTISITE` where a function exists to read it, but core is where those functions read them. `AssertWpErrorTypeSpecifyingExtension` narrows the argument of `assertWPError()` in tests, which are not analyzed; when they are, `@phpstan-assert` on the methods themselves is the way to express it.
+
 ### Errors these rules report
 
 These identifiers are specific to WordPress, and can be ignored or baselined like any other error, as described [below](#ignoring-and-baselining-errors).
@@ -208,6 +220,16 @@ These identifiers are specific to WordPress, and can be ignored or baselined lik
 | `wordpress.hookDocReferenceFileMissing` | A reference comment names a file that does not exist in the tree being analyzed. The path is resolved relative to the file holding the comment and to the WordPress root; one that resolves outside the tree counts as missing, since the analysis does not read it. |
 | `wordpress.hookDocReferenceHookMissing` | The referenced file exists, but documents no hook of that name. Either the reference is stale, or the canonical docblock has moved. |
 | `wordpress.hookParamCountMismatch` | The call passes a different number of arguments than the docblock documents `@param` tags for. Passing fewer risks an `ArgumentCountError` in a callback registered for the documented count; passing more silently drops the extra argument and leaves the documentation misleading. |
+
+The rules loaded from szepeviktor/phpstan-wordpress report under their own `phpstanWP.*` identifiers, so their errors get dedicated baselines separate from PHPStan's built-in checks.
+
+| Identifier | Message | What it means |
+| --- | --- | --- |
+| `phpstanWP.hookCallback.acceptedArgs` | `Callback expects N parameters, $accepted_args is set to M.` | The `$accepted_args` of an `add_action()` or `add_filter()` call does not fit the callback's signature. Fewer than the callback requires is an `ArgumentCountError` when the hook fires; more than it declares is misleading, and usually a leftover from an earlier signature. |
+| `phpstanWP.hookCallback.filterReturnMissing` | `Filter callback return statement is missing.` | A filter callback returns nothing, so the value being filtered becomes `null`. |
+| `phpstanWP.hookDocs.paramType` | `@param X $name does not accept actual type of parameter: Y.` | The type a hook docblock documents for a parameter does not accept the value the hook passes. Fix the docblock, or the value; the documented type is what callbacks and the `apply_filters()` return type rely on. |
+| `phpstanWP.hookDocs.paramCount` | `Expected N @param tags, found M.` | The same mismatch `wordpress.hookParamCountMismatch` reports. |
+| `phpstanWP.hookDocs.invalidParamTag` | `One or more @param tags has an invalid name or invalid syntax.` | A `@param` tag in a hook docblock could not be parsed, or is named `$this`. |
 
 ### Testing the extensions
 
