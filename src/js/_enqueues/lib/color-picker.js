@@ -152,7 +152,7 @@
 			} else {
 				self.button
 					.addClass( 'wp-picker-clear' )
-					.val( _x( 'Clear', 'reset color' ) )
+					.val( _x( 'Clear', 'verb' ) )
 					.attr( 'aria-label', __( 'Clear color' ) );
 			}
 
