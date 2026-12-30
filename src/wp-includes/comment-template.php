@@ -1403,6 +1403,87 @@ function wp_comment_form_unfiltered_html_nonce() {
 }
 
 /**
+ * Gets the script that saves the comment text in the browser when the visitor follows the login link.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @see wp_comment_form_restore_draft()
+ *
+ * @param int    $post_id The post ID.
+ * @param string $content Unslashed comment text, as submitted.
+ * @return string HTML script tag.
+ */
+function wp_get_comment_draft_script( int $post_id, string $content ): string {
+	$script = <<<'JS'
+( function( key, content ) {
+	var link = document.querySelector( '.comment-login-link' );
+	if ( ! link ) {
+		return;
+	}
+	link.addEventListener( 'click', function() {
+		try {
+			localStorage.setItem( key, JSON.stringify( { content: content, time: Date.now() } ) );
+		} catch ( e ) {}
+	} );
+} )( %1$s, %2$s );
+//# sourceURL=%3$s
+JS;
+
+	return wp_get_inline_script_tag(
+		sprintf(
+			$script,
+			wp_json_encode( 'wp-comment-draft-' . get_current_blog_id() . '-' . $post_id, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ),
+			wp_json_encode( $content, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ),
+			rawurlencode( __FUNCTION__ )
+		)
+	);
+}
+
+/**
+ * Prints the script that restores a comment saved before logging in.
+ *
+ * Drafts older than a day are discarded.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @see wp_get_comment_draft_script()
+ *
+ * @param int $post_id The post ID.
+ */
+function wp_comment_form_restore_draft( $post_id ): void {
+	if ( ! is_user_logged_in() ) {
+		return;
+	}
+
+	$script = <<<'JS'
+( function( key ) {
+	var field = document.currentScript.closest( 'form' ).elements.comment, draft;
+	if ( ! field ) {
+		return;
+	}
+	try {
+		draft = JSON.parse( localStorage.getItem( key ) );
+		localStorage.removeItem( key );
+	} catch ( e ) {}
+	if ( draft && ! field.value && Date.now() - draft.time < 86400000 ) {
+		field.value = draft.content;
+	}
+} )( %1$s );
+//# sourceURL=%2$s
+JS;
+
+	wp_print_inline_script_tag(
+		sprintf(
+			$script,
+			wp_json_encode( 'wp-comment-draft-' . get_current_blog_id() . '-' . (int) $post_id, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ),
+			rawurlencode( __FUNCTION__ )
+		)
+	);
+}
+
+/**
  * Loads the comment template specified in $file.
  *
  * Will not display the comments template if not on single post or page, or if

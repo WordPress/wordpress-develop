@@ -7,8 +7,8 @@
  */
 class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 
-	protected static $post;
-	protected static $author_id;
+	protected static WP_Post $post;
+	protected static int $author_id;
 	protected static $author_id2;
 	protected static $editor_id;
 
@@ -594,6 +594,223 @@ class Comment_SubmissionAndInsertion_Test extends WP_UnitTestCase {
 
 		$this->assertWPError( $comment );
 		$this->assertSame( $error, $comment->get_error_code() );
+	}
+
+	/**
+	 * A logged-out visitor must not be able to comment using the email address
+	 * of a registered user, to prevent impersonation.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_submitting_comment_anonymously_with_registered_email_returns_error(): void {
+
+		$registered_email = 'registered@example.org';
+		self::factory()->user->create( array( 'user_email' => $registered_email ) );
+
+		$data    = array(
+			'comment_post_ID' => self::$post->ID,
+			'comment'         => 'Comment',
+			'author'          => 'Impersonator',
+			'email'           => $registered_email,
+		);
+		$comment = wp_handle_comment_submission( $data );
+
+		$this->assertWPError( $comment );
+		$this->assertSame( 'comment_author_must_login', $comment->get_error_code() );
+		$this->assertSame( 403, $comment->get_error_data() );
+	}
+
+	/**
+	 * A logged-out visitor may still comment with an email that is not tied to
+	 * a registered user.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_submitting_comment_anonymously_with_unregistered_email_succeeds(): void {
+
+		$data    = array(
+			'comment_post_ID' => self::$post->ID,
+			'comment'         => 'Comment',
+			'author'          => 'Comment Author',
+			'email'           => 'not-a-registered-user@example.org',
+		);
+		$comment = wp_handle_comment_submission( $data );
+
+		$this->assertNotWPError( $comment );
+		$this->assertInstanceOf( 'WP_Comment', $comment );
+		$this->assertSame( 'not-a-registered-user@example.org', $comment->comment_author_email );
+	}
+
+	/**
+	 * The registered-email check only targets logged-out visitors; a logged-in
+	 * user commenting under their own (registered) email must still succeed.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_submitting_comment_as_logged_in_user_with_registered_email_succeeds(): void {
+
+		wp_set_current_user( self::$author_id );
+
+		$data    = array(
+			'comment_post_ID' => self::$post->ID,
+			'comment'         => 'Comment',
+		);
+		$comment = wp_handle_comment_submission( $data );
+
+		$this->assertNotWPError( $comment );
+		$this->assertInstanceOf( 'WP_Comment', $comment );
+		$this->assertSame( self::$author_id, (int) $comment->user_id );
+	}
+
+	/**
+	 * The login link must lead back to the comment form.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_registered_email_error_links_back_to_comment_form(): void {
+		$registered_email = 'registered@example.org';
+		self::factory()->user->create( array( 'user_email' => $registered_email ) );
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post->ID,
+				'comment'         => 'Comment',
+				'author'          => 'Impersonator',
+				'email'           => $registered_email,
+			)
+		);
+
+		$this->assertWPError( $comment );
+		$this->assertStringContainsString(
+			esc_url( wp_login_url( get_permalink( self::$post ) . '#respond' ) ),
+			$comment->get_error_message()
+		);
+	}
+
+	/**
+	 * The login link for a reply must lead back to replying to the same comment.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_registered_email_error_links_back_to_reply(): void {
+		$registered_email = 'registered@example.org';
+		self::factory()->user->create( array( 'user_email' => $registered_email ) );
+		$parent_id = self::factory()->comment->create( array( 'comment_post_ID' => self::$post->ID ) );
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post->ID,
+				'comment'         => 'Reply',
+				'author'          => 'Impersonator',
+				'email'           => $registered_email,
+				'comment_parent'  => $parent_id,
+			)
+		);
+
+		$this->assertWPError( $comment );
+		$this->assertStringContainsString(
+			esc_url( wp_login_url( add_query_arg( 'replytocom', $parent_id, get_permalink( self::$post ) ) . '#respond' ) ),
+			$comment->get_error_message()
+		);
+	}
+
+	/**
+	 * An address that is sanitized into a registered user's email must not bypass the check.
+	 *
+	 * @ticket 10931
+	 *
+	 * @dataProvider data_malformed_registered_emails
+	 *
+	 * @param string $registered_email Email address of the registered user.
+	 * @param string $submitted_email  Email address submitted with the comment.
+	 */
+	public function test_submitting_comment_anonymously_with_malformed_registered_email_returns_error( string $registered_email, string $submitted_email ): void {
+		update_option( 'require_name_email', 0 );
+		self::factory()->user->create( array( 'user_email' => $registered_email ) );
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post->ID,
+				'comment'         => 'Comment',
+				'author'          => 'Impersonator',
+				'email'           => $submitted_email,
+			)
+		);
+
+		$this->assertWPError( $comment );
+		$this->assertSame( 'comment_author_must_login', $comment->get_error_code() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string, 1: string }>
+	 */
+	public static function data_malformed_registered_emails(): array {
+		return array(
+			'space in the local part'  => array( 'registered@example.org', 'regis tered@example.org' ),
+			'trailing period'          => array( 'registered@example.org', 'registered@example.org.' ),
+			'backslash in local part'  => array( 'registered0@example.org', 'registered\\0@example.org' ),
+			'apostrophe in local part' => array( "o'brien@example.org", "o'brien@example.org" ),
+			'ampersand in local part'  => array( 'this&that@example.org', 'this&that@example.org' ),
+		);
+	}
+
+	/**
+	 * An empty comment must not reveal whether an email address is registered.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_submitting_empty_comment_does_not_reveal_registered_email(): void {
+		$registered_email = 'registered@example.org';
+		self::factory()->user->create( array( 'user_email' => $registered_email ) );
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post->ID,
+				'comment'         => '',
+				'author'          => 'Comment Author',
+				'email'           => $registered_email,
+			)
+		);
+
+		$this->assertWPError( $comment );
+		$this->assertSame( 'require_valid_comment', $comment->get_error_code() );
+	}
+
+	/**
+	 * Sites can allow logged-out comments that use a registered user's email.
+	 *
+	 * @ticket 10931
+	 */
+	public function test_comment_author_must_login_filter_allows_registered_email(): void {
+		$registered_email = 'registered@example.org';
+		$user_id          = self::factory()->user->create( array( 'user_email' => $registered_email ) );
+		$filter_args      = array();
+		add_filter(
+			'comment_author_must_login',
+			static function ( bool $must_login, int $user_id, array $commentdata ) use ( &$filter_args ): bool {
+				$filter_args = array( $must_login, $user_id, $commentdata['comment_content'] );
+				return false;
+			},
+			10,
+			3
+		);
+
+		$comment = wp_handle_comment_submission(
+			array(
+				'comment_post_ID' => self::$post->ID,
+				'comment'         => 'Comment',
+				'author'          => 'Comment Author',
+				'email'           => $registered_email,
+			)
+		);
+
+		$this->assertInstanceOf( 'WP_Comment', $comment );
+		$this->assertSame( $registered_email, $comment->comment_author_email );
+		$this->assertSame( '0', $comment->user_id );
+
+		$this->assertSame( array( true, $user_id, 'Comment' ), $filter_args );
 	}
 
 	public function test_submitting_comment_with_no_comment_content_returns_error() {
