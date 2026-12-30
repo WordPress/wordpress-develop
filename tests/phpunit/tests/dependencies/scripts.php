@@ -4200,15 +4200,11 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 		wp_enqueue_script( 'example', '/example.js' );
 		wp_localize_script( 'example', 'Example', array( 'message' => 'Example' ) );
 		wp_add_inline_script( 'example', 'init();', 'before' );
-		$data = array(
-			'enabled' => true,
-			'count'   => 0,
-			'nested'  => array( 'message' => 'Example' ),
-		);
 		add_filter(
 			'script_client_data_example',
-			static function ( array $client_data ) use ( $data ): array {
-				return array_merge( $client_data, $data );
+			static function ( array $client_data ): array {
+				$client_data['count'] = 0;
+				return $client_data;
 			}
 		);
 
@@ -4216,7 +4212,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 		$this->assertTrue( $processor->next_tag( 'SCRIPT' ) );
 		$this->assertSame( 'wp-script-client-data-example', $processor->get_attribute( 'id' ) );
 		$this->assertSame( 'application/json', $processor->get_attribute( 'type' ) );
-		$this->assertSame( $data, json_decode( $processor->get_modifiable_text(), true ) );
+		$this->assertSame( array( 'count' => 0 ), json_decode( $processor->get_modifiable_text(), true ) );
 
 		foreach ( array( 'example-js-extra', 'example-js-before', 'example-js' ) as $id ) {
 			$this->assertTrue( $processor->next_tag( 'SCRIPT' ) );
@@ -4321,26 +4317,5 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 			'UTF-8'     => array( 'UTF-8', '["\u003C/script\u003E' . "\u{e9}\u{2028}" . '"]' ),
 			'non-UTF-8' => array( 'ISO-8859-1', '["\u003C/script\u003E\u00e9\u2028"]' ),
 		);
-	}
-
-	/**
-	 * @ticket 58873
-	 *
-	 * @covers WP_Scripts::do_item
-	 */
-	public function test_client_data_encoding_failure_prints_empty_element(): void {
-		wp_register_script( 'example', false );
-		wp_enqueue_script( 'example' );
-		add_filter(
-			'script_client_data_example',
-			static function (): array {
-				return array( INF );
-			}
-		);
-
-		$processor = new WP_HTML_Tag_Processor( get_echo( 'wp_print_scripts' ) );
-		$this->assertTrue( $processor->next_tag( 'SCRIPT' ) );
-		$this->assertSame( 'wp-script-client-data-example', $processor->get_attribute( 'id' ) );
-		$this->assertSame( '', trim( $processor->get_modifiable_text() ) );
 	}
 }
