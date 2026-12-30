@@ -7183,6 +7183,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	public function test_editing_an_image_makes_the_new_edit_current(): void {
 		wp_set_current_user( self::$superadmin_id );
 		$attachment = self::factory()->attachment->create_upload_object( self::$test_file );
+		$this->assertIsInt( $attachment );
 		$this->edit_image_and_get_new_id( $attachment );
 		wp_set_current_attachment_version( $attachment );
 
@@ -7197,7 +7198,8 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	public function test_editing_a_copy_keeps_the_chosen_version_of_an_image_the_user_cannot_edit(): void {
 		wp_set_current_user( self::$superadmin_id );
 		$attachment = self::factory()->attachment->create_upload_object( self::$test_file );
-		$copy       = $this->edit_image_and_get_new_id( $attachment );
+		$this->assertIsInt( $attachment );
+		$copy = $this->edit_image_and_get_new_id( $attachment );
 		wp_update_post(
 			array(
 				'ID'          => $copy,
