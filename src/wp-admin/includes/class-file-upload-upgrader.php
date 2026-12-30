@@ -130,7 +130,17 @@ class File_Upload_Upgrader {
 			$this->filename = sanitize_file_name( $_GET[ $urlholder ] );
 			$this->package  = $uploads['basedir'] . '/' . $this->filename;
 
-			if ( ! str_starts_with( realpath( $this->package ), realpath( $uploads['basedir'] ) ) ) {
+			$real_package = '' !== $this->filename ? realpath( $this->package ) : false;
+			$real_basedir = realpath( $uploads['basedir'] );
+
+			if (
+				false === $real_package
+				|| false === $real_basedir
+				|| ! str_starts_with(
+					wp_normalize_path( $real_package ),
+					trailingslashit( wp_normalize_path( $real_basedir ) )
+				)
+			) {
 				wp_die( __( 'Please select a file' ) );
 			}
 		}
