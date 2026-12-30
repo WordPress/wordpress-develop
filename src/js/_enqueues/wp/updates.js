@@ -1,33 +1,34 @@
 /**
- * Functions for ajaxified updates, deletions and installs inside the WordPress admin.
- *
- * @version 4.2.0
  * @output wp-admin/js/updates.js
  */
 
 /* global pagenow, _wpThemeSettings */
 
 /**
- * @param {jQuery}  $                                        jQuery object.
- * @param {object}  wp                                       WP object.
- * @param {object}  settings                                 WP Updates settings.
- * @param {string}  settings.ajax_nonce                      Ajax nonce.
- * @param {object=} settings.plugins                         Base names of plugins in their different states.
- * @param {Array}   settings.plugins.all                     Base names of all plugins.
- * @param {Array}   settings.plugins.active                  Base names of active plugins.
- * @param {Array}   settings.plugins.inactive                Base names of inactive plugins.
- * @param {Array}   settings.plugins.upgrade                 Base names of plugins with updates available.
- * @param {Array}   settings.plugins.recently_activated      Base names of recently activated plugins.
- * @param {Array}   settings.plugins['auto-update-enabled']  Base names of plugins set to auto-update.
- * @param {Array}   settings.plugins['auto-update-disabled'] Base names of plugins set to not auto-update.
- * @param {object=} settings.themes                          Slugs of themes in their different states.
- * @param {Array}   settings.themes.all                      Slugs of all themes.
- * @param {Array}   settings.themes.upgrade                  Slugs of themes with updates available.
- * @param {Arrat}   settings.themes.disabled                 Slugs of disabled themes.
- * @param {Array}   settings.themes['auto-update-enabled']   Slugs of themes set to auto-update.
- * @param {Array}   settings.themes['auto-update-disabled']  Slugs of themes set to not auto-update.
- * @param {object=} settings.totals                          Combined information for available update counts.
- * @param {number}  settings.totals.count                    Holds the amount of available updates.
+ * Provides functions for ajaxified updates, deletions and installs inside the WordPress admin.
+ *
+ * @version 4.2.0
+ *
+ * @param {JQueryStatic} $                                        The jQuery object.
+ * @param {Object}       wp                                       The WordPress global object.
+ * @param {Object}       settings                                 WP Updates settings.
+ * @param {string}       settings.ajax_nonce                      Ajax nonce.
+ * @param {Object}       settings.plugins                         Base names of plugins in their different states.
+ * @param {Array}        settings.plugins.all                     Base names of all plugins.
+ * @param {Array}        settings.plugins.active                  Base names of active plugins.
+ * @param {Array}        settings.plugins.inactive                Base names of inactive plugins.
+ * @param {Array}        settings.plugins.upgrade                 Base names of plugins with updates available.
+ * @param {Array}        settings.plugins.recently_activated      Base names of recently activated plugins.
+ * @param {Array}        settings.plugins['auto-update-enabled']  Base names of plugins set to auto-update.
+ * @param {Array}        settings.plugins['auto-update-disabled'] Base names of plugins set to not auto-update.
+ * @param {Object}       settings.themes                          Slugs of themes in their different states.
+ * @param {Array}        settings.themes.all                      Slugs of all themes.
+ * @param {Array}        settings.themes.upgrade                  Slugs of themes with updates available.
+ * @param {Array}        settings.themes.disabled                 Slugs of disabled themes.
+ * @param {Array}        settings.themes['auto-update-enabled']   Slugs of themes set to auto-update.
+ * @param {Array}        settings.themes['auto-update-disabled']  Slugs of themes set to not auto-update.
+ * @param {Object}       settings.totals                          Combined information for available update counts.
+ * @param {number}       settings.totals.count                    Holds the amount of available updates.
  */
 (function( $, wp, settings ) {
 	var $document = $( document ),
@@ -54,7 +55,7 @@
 	 * @since 4.2.0
 	 * @deprecated 5.5.0
 	 *
-	 * @type {object}
+	 * @type {Object}
 	 */
 	wp.updates.l10n = {
 		searchResults: '',
@@ -151,11 +152,25 @@
 	wp.updates.searchMinCharacters = 2;
 
 	/**
+	 * Maximum number of queued plugin or theme updates to send in one batched Ajax request.
+	 *
+	 * Matches the default concurrency of WP_Http::request_multiple() while keeping each
+	 * request bounded for execution time and maintenance mode duration. Set to 1 to
+	 * disable automatic batching in wp.updates.queueChecker() and send each queued
+	 * update through the single-item endpoint (for example, via wp_add_inline_script()).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @type {number}
+	 */
+	wp.updates.batchSize = 6;
+
+	/**
 	 * Whether filesystem credentials need to be requested from the user.
 	 *
 	 * @since 4.2.0
 	 *
-	 * @type {bool}
+	 * @type {boolean}
 	 */
 	wp.updates.shouldRequestFilesystemCredentials = false;
 
@@ -166,18 +181,19 @@
 	 * @since 4.6.0 Added `available` property to indicate whether credentials have been provided.
 	 *
 	 * @type {Object}
-	 * @property {Object} filesystemCredentials.ftp                Holds FTP credentials.
-	 * @property {string} filesystemCredentials.ftp.host           FTP host. Default empty string.
-	 * @property {string} filesystemCredentials.ftp.username       FTP user name. Default empty string.
-	 * @property {string} filesystemCredentials.ftp.password       FTP password. Default empty string.
-	 * @property {string} filesystemCredentials.ftp.connectionType Type of FTP connection. 'ssh', 'ftp', or 'ftps'.
-	 *                                                             Default empty string.
-	 * @property {Object} filesystemCredentials.ssh                Holds SSH credentials.
-	 * @property {string} filesystemCredentials.ssh.publicKey      The public key. Default empty string.
-	 * @property {string} filesystemCredentials.ssh.privateKey     The private key. Default empty string.
-	 * @property {string} filesystemCredentials.fsNonce            Filesystem credentials form nonce.
-	 * @property {bool}   filesystemCredentials.available          Whether filesystem credentials have been provided.
-	 *                                                             Default 'false'.
+	 * @property {Object}  filesystemCredentials                    Holds all filesystem credentials.
+	 * @property {Object}  filesystemCredentials.ftp                Holds FTP credentials.
+	 * @property {string}  filesystemCredentials.ftp.host           FTP host. Default empty string.
+	 * @property {string}  filesystemCredentials.ftp.username       FTP user name. Default empty string.
+	 * @property {string}  filesystemCredentials.ftp.password       FTP password. Default empty string.
+	 * @property {string}  filesystemCredentials.ftp.connectionType Type of FTP connection. 'ssh', 'ftp', or 'ftps'.
+	 *                                                              Default empty string.
+	 * @property {Object}  filesystemCredentials.ssh                Holds SSH credentials.
+	 * @property {string}  filesystemCredentials.ssh.publicKey      The public key. Default empty string.
+	 * @property {string}  filesystemCredentials.ssh.privateKey     The private key. Default empty string.
+	 * @property {string}  filesystemCredentials.fsNonce            Filesystem credentials form nonce.
+	 * @property {boolean} filesystemCredentials.available          Whether filesystem credentials have been provided.
+	 *                                                              Default 'false'.
 	 */
 	wp.updates.filesystemCredentials = {
 		ftp:       {
@@ -200,7 +216,7 @@
 	 * @since 4.2.0
 	 * @since 4.6.0 More accurately named `ajaxLocked`.
 	 *
-	 * @type {bool}
+	 * @type {boolean}
 	 */
 	wp.updates.ajaxLocked = false;
 
@@ -209,7 +225,7 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @type {function}
+	 * @type {Function}
 	 */
 	wp.updates.adminNotice = wp.template( 'wp-updates-admin-notice' );
 
@@ -240,18 +256,18 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param {Object}  data
-	 * @param {*=}      data.selector      Optional. Selector of an element to be replaced with the admin notice.
-	 * @param {string=} data.id            Optional. Unique id that will be used as the notice's id attribute.
-	 * @param {string=} data.className     Optional. Class names that will be used in the admin notice.
-	 * @param {string=} data.message       Optional. The message displayed in the notice.
-	 * @param {number=} data.successes     Optional. The amount of successful operations.
-	 * @param {number=} data.errors        Optional. The amount of failed operations.
-	 * @param {Array=}  data.errorMessages Optional. Error messages of failed operations.
+	 * @param {Object} data                 The data for the admin notice.
+	 * @param {*}      [data.selector]      Optional. Selector of an element to be replaced with the admin notice.
+	 * @param {string} [data.id]            Optional. Unique id that will be used as the notice's id attribute.
+	 * @param {string} [data.className]     Optional. Class names that will be used in the admin notice.
+	 * @param {string} [data.message]       Optional. The message displayed in the notice.
+	 * @param {number} [data.successes]     Optional. The amount of successful operations.
+	 * @param {number} [data.errors]        Optional. The amount of failed operations.
+	 * @param {Array}  [data.errorMessages] Optional. Error messages of failed operations.
 	 *
 	 */
 	wp.updates.addAdminNotice = function( data ) {
-		var $notice = $( data.selector ),
+		var $notice = $( document ).find( data.selector ),
 			$headerEnd = $( '.wp-header-end' ),
 			$adminNotice;
 
@@ -333,9 +349,9 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param {Object}  response
-	 * @param {Array=}  response.debug     Optional. Debug information.
-	 * @param {string=} response.errorCode Optional. Error code for an error that occurred.
+	 * @param {Object} response             The response object from the Ajax request.
+	 * @param {Array}  [response.debug]     Optional. Debug information.
+	 * @param {string} [response.errorCode] Optional. Error code for an error that occurred.
 	 */
 	wp.updates.ajaxAlways = function( response ) {
 		if ( ! response.errorCode || 'unable_to_connect_to_filesystem' !== response.errorCode ) {
@@ -427,16 +443,16 @@
 	 *
 	 * @since 6.5.0
 	 *
-	 * @param {Object}  data               An object of data to use for the button.
-	 * @param {string}  data.slug          The plugin's slug.
-	 * @param {string}  data.text          The text to use for the button.
-	 * @param {string}  data.ariaLabel     The value for the button's aria-label attribute. An empty string removes the attribute.
-	 * @param {string=} data.status        Optional. An identifier for the status.
-	 * @param {string=} data.removeClasses Optional. A space-separated list of classes to remove from the button.
-	 * @param {string=} data.addClasses    Optional. A space-separated list of classes to add to the button.
-	 * @param {string=} data.href          Optional. The button's URL.
-	 * @param {string=} data.pluginName    Optional. The plugin's name.
-	 * @param {string=} data.plugin        Optional. The plugin file, relative to the plugins directory.
+	 * @param {Object} data                 An object of data to use for the button.
+	 * @param {string} data.slug            The plugin's slug.
+	 * @param {string} data.text            The text to use for the button.
+	 * @param {string} data.ariaLabel       The value for the button's aria-label attribute. An empty string removes the attribute.
+	 * @param {string} [data.status]        Optional. An identifier for the status.
+	 * @param {string} [data.removeClasses] Optional. A space-separated list of classes to remove from the button.
+	 * @param {string} [data.addClasses]    Optional. A space-separated list of classes to add to the button.
+	 * @param {string} [data.href]          Optional. The button's URL.
+	 * @param {string} [data.pluginName]    Optional. The plugin's name.
+	 * @param {string} [data.plugin]        Optional. The plugin file, relative to the plugins directory.
 	 */
 	wp.updates.setCardButtonStatus = function( data ) {
 		var target = window.parent === window ? null : window.parent;
@@ -471,20 +487,18 @@
 	};
 
 	/**
-	 * Sends an Ajax request to the server to update a plugin.
+	 * Updates the UI to reflect an in-progress plugin update and normalizes its arguments.
 	 *
-	 * @since 4.2.0
-	 * @since 4.6.0 More accurately named `updatePlugin`.
+	 * @since 7.3.0
 	 *
-	 * @param {Object}               args         Arguments.
-	 * @param {string}               args.plugin  Plugin basename.
-	 * @param {string}               args.slug    Plugin slug.
-	 * @param {updatePluginSuccess=} args.success Optional. Success callback. Default: wp.updates.updatePluginSuccess
-	 * @param {updatePluginError=}   args.error   Optional. Error callback. Default: wp.updates.updatePluginError
-	 * @return {$.promise} A jQuery promise that represents the request,
-	 *                     decorated with an abort() method.
+	 * @param {Object}              args           Arguments.
+	 * @param {string}              args.plugin    Plugin basename.
+	 * @param {string}              args.slug      Plugin slug.
+	 * @param {updatePluginSuccess} [args.success] Optional. Success callback. Default: wp.updates.updatePluginSuccess.
+	 * @param {updatePluginError}   [args.error]   Optional. Error callback. Default: wp.updates.updatePluginError.
+	 * @return {Object} Normalized arguments.
 	 */
-	wp.updates.updatePlugin = function( args ) {
+	function preparePluginUpdate( args ) {
 		var $updateRow, $card, $message, message,
 			$adminBarUpdates = $( '#wp-admin-bar-updates' ),
 			buttonText = __( 'Updating...' ),
@@ -500,15 +514,15 @@
 			$message   = $updateRow.find( '.update-message' ).removeClass( 'notice-error' ).addClass( 'updating-message notice-warning' ).find( 'p' );
 			message    = sprintf(
 				/* translators: %s: Plugin name and version. */
- 				_x( 'Updating %s...', 'plugin' ),
+				_x( 'Updating %s...', 'plugin' ),
 				$updateRow.find( '.plugin-title strong' ).text()
 			);
 		} else if ( isPluginInstall ) {
 			$card    = $( '.plugin-card-' + args.slug + ', #plugin-information-footer' );
 			$message = $card.find( '.update-now' ).addClass( 'updating-message' );
-			message    = sprintf(
+			message  = sprintf(
 				/* translators: %s: Plugin name and version. */
- 				_x( 'Updating %s...', 'plugin' ),
+				_x( 'Updating %s...', 'plugin' ),
 				$message.data( 'name' )
 			);
 
@@ -540,7 +554,377 @@
 			);
 		}
 
+		return args;
+	}
+
+	/**
+	 * Finds the index of the first unmatched batch item corresponding to a result payload.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Array}  items    Requested batch items.
+	 * @param {Object} handled  Map of already-matched item indexes.
+	 * @param {Object} data     Per-item response data from the server.
+	 * @param {string} keyField Primary identity field ('plugin' or 'slug').
+	 * @return {number} Matching item index, or -1 if none matched.
+	 */
+	function findBatchItemIndex( items, handled, data, keyField ) {
+		var i;
+
+		if ( ! data ) {
+			return -1;
+		}
+
+		if ( data[ keyField ] ) {
+			for ( i = 0; i < items.length; i++ ) {
+				if ( ! handled[ i ] && items[ i ][ keyField ] === data[ keyField ] ) {
+					return i;
+				}
+			}
+		}
+
+		if ( 'plugin' === keyField && ! data.plugin && data.slug ) {
+			for ( i = 0; i < items.length; i++ ) {
+				if ( ! handled[ i ] && items[ i ].slug === data.slug ) {
+					return i;
+				}
+			}
+		}
+
+		return -1;
+	}
+
+	/**
+	 * Builds a fallback per-item error payload for a batched update item.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Object} item         Requested batch item.
+	 * @param {string} type         Update type ('plugin' or 'theme').
+	 * @param {string} errorMessage Error message to display.
+	 * @param {string} [errorCode]  Optional error code.
+	 * @return {Object} Error payload matching the single-item handler shape.
+	 */
+	function buildBatchFallbackError( item, type, errorMessage, errorCode ) {
+		var payload = {
+			update:       type,
+			slug:         item.slug,
+			errorMessage: errorMessage
+		};
+
+		if ( 'plugin' === type ) {
+			payload.plugin = item.plugin;
+		}
+
+		if ( errorCode ) {
+			payload.errorCode = errorCode;
+		}
+
+		return payload;
+	}
+
+	/**
+	 * Handles a failed batched update response, re-queuing pending items on credential errors.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Array}  items           Requested batch items with callbacks.
+	 * @param {Object} response        Response from the server.
+	 * @param {string} singleAction    Single-item Ajax action ('update-plugin' or 'update-theme').
+	 * @param {string} keyField        Primary identity field ('plugin' or 'slug').
+	 * @param {string} type            Update type ('plugin' or 'theme').
+	 * @param {string} fallbackMessage Fallback error message when none is returned.
+	 */
+	function handleBatchUpdateError( items, response, singleAction, keyField, type, fallbackMessage ) {
+		var handled = {},
+			pending = [],
+			isCredentialError, i, entry, index, item, callback, firstError;
+
+		if ( ! wp.updates.isValidResponse( response, 'update' ) ) {
+			return;
+		}
+
+		isCredentialError = 'unable_to_connect_to_filesystem' === response.errorCode;
+
+		if ( Array.isArray( response.results ) ) {
+			for ( i = 0; i < response.results.length; i++ ) {
+				entry = response.results[ i ];
+				if ( ! entry || ! entry.data ) {
+					continue;
+				}
+
+				if ( isCredentialError && ! entry.success && 'unable_to_connect_to_filesystem' === entry.data.errorCode ) {
+					continue;
+				}
+
+				index = findBatchItemIndex( items, handled, entry.data, keyField );
+				if ( -1 === index ) {
+					continue;
+				}
+
+				handled[ index ] = true;
+				callback = entry.success ? items[ index ].success : items[ index ].error;
+				if ( 'function' === typeof callback ) {
+					callback( entry.data );
+				}
+			}
+
+			for ( i = 0; i < items.length; i++ ) {
+				if ( ! handled[ i ] ) {
+					pending.push( items[ i ] );
+				}
+			}
+		} else {
+			pending = items.slice();
+		}
+
+		if ( pending.length && wp.updates.shouldRequestFilesystemCredentials && isCredentialError ) {
+			/*
+			 * Re-queue as individual jobs in original order so canceling the credentials
+			 * modal restores every row and submitting re-batches the remaining items.
+			 */
+			for ( i = pending.length - 1; i >= 1; i-- ) {
+				wp.updates.queue.unshift( {
+					action: singleAction,
+					data:   pending[ i ]
+				} );
+			}
+
+			firstError = _.extend( {}, pending[ 0 ], {
+				errorCode:    response.errorCode,
+				errorMessage: response.errorMessage
+			} );
+
+			if ( wp.updates.maybeHandleCredentialError( firstError, singleAction ) ) {
+				if ( wp.updates.queue.length && wp.updates.queue[ 0 ].action === singleAction ) {
+					wp.updates.queue[ 0 ].data = pending[ 0 ];
+				}
+				return;
+			}
+		}
+
+		for ( i = 0; i < pending.length; i++ ) {
+			item = pending[ i ];
+			if ( 'function' === typeof item.error ) {
+				item.error( buildBatchFallbackError( item, type, response.errorMessage || fallbackMessage, response.errorCode ) );
+			}
+		}
+	}
+
+	/**
+	 * Dispatches per-item results from a completed batched update response.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Array}  items           Requested batch items with callbacks.
+	 * @param {Object} response        Response from the server.
+	 * @param {string} singleAction    Single-item Ajax action ('update-plugin' or 'update-theme').
+	 * @param {string} keyField        Primary identity field ('plugin' or 'slug').
+	 * @param {string} type            Update type ('plugin' or 'theme').
+	 * @param {string} fallbackMessage Fallback error message for missing items.
+	 */
+	function handleBatchUpdateSuccess( items, response, singleAction, keyField, type, fallbackMessage ) {
+		var handled = {},
+			i, entry, index, callback;
+
+		if ( ! response || ! Array.isArray( response.results ) ) {
+			handleBatchUpdateError( items, response, singleAction, keyField, type, fallbackMessage );
+			return;
+		}
+
+		for ( i = 0; i < response.results.length; i++ ) {
+			entry = response.results[ i ];
+			if ( ! entry || ! entry.data ) {
+				continue;
+			}
+
+			index = findBatchItemIndex( items, handled, entry.data, keyField );
+			if ( -1 === index ) {
+				continue;
+			}
+
+			handled[ index ] = true;
+			callback = entry.success ? items[ index ].success : items[ index ].error;
+			if ( 'function' === typeof callback ) {
+				callback( entry.data );
+			}
+		}
+
+		for ( i = 0; i < items.length; i++ ) {
+			if ( ! handled[ i ] && 'function' === typeof items[ i ].error ) {
+				items[ i ].error( buildBatchFallbackError( items[ i ], type, fallbackMessage ) );
+			}
+		}
+	}
+
+	/**
+	 * Determines whether a queued update job can be merged into a batched request.
+	 *
+	 * Jobs carrying extra custom payload properties stay on the single-item endpoint
+	 * so third-party parameters are not dropped.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Object} job    Queued job object.
+	 * @param {string} action Expected action ('update-plugin' or 'update-theme').
+	 * @return {boolean} True if the job can be batched.
+	 */
+	function canBatchUpdateJob( job, action ) {
+		var allowedKeys, keys, i;
+
+		if ( ! job || job.prepared || job.action !== action || ! job.data || 'object' !== typeof job.data ) {
+			return false;
+		}
+
+		if ( 'update-plugin' === action ) {
+			if ( 'string' !== typeof job.data.plugin || ! job.data.plugin || 'string' !== typeof job.data.slug || ! job.data.slug ) {
+				return false;
+			}
+			allowedKeys = [ 'plugin', 'slug', 'success', 'error' ];
+		} else {
+			if ( 'string' !== typeof job.data.slug || ! job.data.slug || 'undefined' !== typeof job.data.plugin ) {
+				return false;
+			}
+			allowedKeys = [ 'slug', 'plugin', 'success', 'error' ];
+		}
+
+		keys = Object.keys( job.data );
+		for ( i = 0; i < keys.length; i++ ) {
+			if ( -1 === allowedKeys.indexOf( keys[ i ] ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Prepares batch update items in order, stopping at the first item that cannot be batched.
+	 *
+	 * Re-checks compatibility after preparation so extra payload fields added by
+	 * `wp-plugin-updating` or `wp-theme-updating` listeners are preserved on the
+	 * single-item endpoint without changing queue order or firing the event twice.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Array}    items   Update argument objects to prepare.
+	 * @param {string}   action  Single-item Ajax action ('update-plugin' or 'update-theme').
+	 * @param {Function} prepare Callback receiving ( item, index ) and returning normalized args.
+	 * @return {Array} Prepared items to send now (length 1 for a single-item request).
+	 */
+	function prepareBatchUpdateItems( items, action, prepare ) {
+		var prepared = [],
+			i, j, normalized;
+
+		for ( i = 0; i < items.length; i++ ) {
+			normalized = prepare( items[ i ], i );
+
+			if ( ! canBatchUpdateJob( { action: action, data: normalized }, action ) ) {
+				for ( j = items.length - 1; j > i; j-- ) {
+					wp.updates.queue.unshift( {
+						action: action,
+						data:   items[ j ]
+					} );
+				}
+
+				if ( 0 === prepared.length ) {
+					return [ normalized ];
+				}
+
+				wp.updates.queue.unshift( {
+					action:   action,
+					data:     normalized,
+					prepared: true
+				} );
+				break;
+			}
+
+			prepared.push( normalized );
+		}
+
+		return prepared;
+	}
+
+	/**
+	 * Sends an Ajax request to the server to update a plugin.
+	 *
+	 * @since 4.2.0
+	 * @since 4.6.0 More accurately named `updatePlugin`.
+	 *
+	 * @param {Object}              args           Arguments.
+	 * @param {string}              args.plugin    Plugin basename.
+	 * @param {string}              args.slug      Plugin slug.
+	 * @param {updatePluginSuccess} [args.success] Optional. Success callback. Default: wp.updates.updatePluginSuccess
+	 * @param {updatePluginError}   [args.error]   Optional. Error callback. Default: wp.updates.updatePluginError
+	 * @return {$.promise} A jQuery promise that represents the request,
+	 *                     decorated with an abort() method.
+	 */
+	wp.updates.updatePlugin = function( args ) {
+		args = preparePluginUpdate( args );
+
 		return wp.updates.ajax( 'update-plugin', args );
+	};
+
+	var defaultUpdatePlugin = wp.updates.updatePlugin;
+
+	/**
+	 * Sends a single batched Ajax request to the server to update multiple plugins.
+	 *
+	 * If an item carries or gains extra payload properties during `wp-plugin-updating`,
+	 * it and any subsequent items are split off in order so incompatible items are sent
+	 * through the single-item `update-plugin` endpoint.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Array} items List of plugin update argument objects accepted by wp.updates.updatePlugin().
+	 * @return {$.promise} A jQuery promise that represents the dispatched request.
+	 */
+	wp.updates.updatePlugins = function( items ) {
+		var prepared, payload;
+
+		if ( ! items || ! items.length ) {
+			return $.Deferred().resolve().promise();
+		}
+
+		if ( 1 === items.length ) {
+			return wp.updates.updatePlugin( items[ 0 ] );
+		}
+
+		if ( wp.updates.ajaxLocked ) {
+			_.each( items, function( item ) {
+				wp.updates.queue.push( {
+					action: 'update-plugin',
+					data:   preparePluginUpdate( item )
+				} );
+			} );
+
+			return $.Deferred();
+		}
+
+		prepared = prepareBatchUpdateItems( items, 'update-plugin', function( item ) {
+			return preparePluginUpdate( item );
+		} );
+
+		if ( 1 === prepared.length ) {
+			return wp.updates.ajax( 'update-plugin', prepared[ 0 ] );
+		}
+
+		payload = _.map( prepared, function( item ) {
+			return {
+				plugin: item.plugin,
+				slug:   item.slug
+			};
+		} );
+
+		return wp.updates.ajax( 'update-plugins', {
+			plugins: payload,
+			success: function( response ) {
+				handleBatchUpdateSuccess( prepared, response, 'update-plugin', 'plugin', 'plugin', __( 'Plugin update failed.' ) );
+			},
+			error: function( response ) {
+				handleBatchUpdateError( prepared, response, 'update-plugin', 'plugin', 'plugin', __( 'Plugin update failed.' ) );
+			}
+		} );
 	};
 
 	/**
@@ -619,12 +1003,12 @@
 	 * @since 4.2.0
 	 * @since 4.6.0 More accurately named `updatePluginError`.
 	 *
-	 * @param {Object}  response              Response from the server.
-	 * @param {string}  response.slug         Slug of the plugin to be updated.
-	 * @param {string}  response.plugin       Basename of the plugin to be updated.
-	 * @param {string=} response.pluginName   Optional. Name of the plugin to be updated.
-	 * @param {string}  response.errorCode    Error code for the error that occurred.
-	 * @param {string}  response.errorMessage The error that occurred.
+	 * @param {Object} response              Response from the server.
+	 * @param {string} response.slug         Slug of the plugin to be updated.
+	 * @param {string} response.plugin       Basename of the plugin to be updated.
+	 * @param {string} response.pluginName   Optional. Name of the plugin to be updated.
+	 * @param {string} response.errorCode    Error code for the error that occurred.
+	 * @param {string} response.errorMessage The error that occurred.
 	 */
 	wp.updates.updatePluginError = function( response ) {
 		var $pluginRow, $card, $message, errorMessage, buttonText, ariaLabel,
@@ -716,7 +1100,7 @@
 
 		wp.a11y.speak( errorMessage, 'assertive' );
 
-		if ( 'plugin-information-footer' === $card.attr('id' ) ) {
+		if ( $card && 'plugin-information-footer' === $card.attr( 'id' ) ) {
 			wp.updates.setCardButtonStatus(
 				{
 					status: 'plugin-update-failed',
@@ -736,10 +1120,10 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param {Object}                args         Arguments.
-	 * @param {string}                args.slug    Plugin identifier in the WordPress.org Plugin repository.
-	 * @param {installPluginSuccess=} args.success Optional. Success callback. Default: wp.updates.installPluginSuccess
-	 * @param {installPluginError=}   args.error   Optional. Error callback. Default: wp.updates.installPluginError
+	 * @param {Object}               args         Arguments.
+	 * @param {string}               args.slug    Plugin identifier in the WordPress.org Plugin repository.
+	 * @param {installPluginSuccess} args.success Optional. Success callback. Default: wp.updates.installPluginSuccess
+	 * @param {installPluginError}   args.error   Optional. Error callback. Default: wp.updates.installPluginError
 	 * @return {$.promise} A jQuery promise that represents the request,
 	 *                     decorated with an abort() method.
 	 */
@@ -851,11 +1235,11 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param {Object}  response              Response from the server.
-	 * @param {string}  response.slug         Slug of the plugin to be installed.
-	 * @param {string=} response.pluginName   Optional. Name of the plugin to be installed.
-	 * @param {string}  response.errorCode    Error code for the error that occurred.
-	 * @param {string}  response.errorMessage The error that occurred.
+	 * @param {Object} response              Response from the server.
+	 * @param {string} response.slug         Slug of the plugin to be installed.
+	 * @param {string} response.pluginName   Optional. Name of the plugin to be installed.
+	 * @param {string} response.errorCode    Error code for the error that occurred.
+	 * @param {string} response.errorMessage The error that occurred.
 	 */
 	wp.updates.installPluginError = function( response ) {
 		var $card   = $( '.plugin-card-' + response.slug + ', #plugin-information-footer' ),
@@ -922,10 +1306,10 @@
 	 *
 	 * @since 6.5.0
 	 *
-	 * @param {Object}                          args         Arguments.
-	 * @param {string}                          args.slug    Plugin identifier in the WordPress.org Plugin repository.
-	 * @param {checkPluginDependenciesSuccess=} args.success Optional. Success callback. Default: wp.updates.checkPluginDependenciesSuccess
-	 * @param {checkPluginDependenciesError=}   args.error   Optional. Error callback. Default: wp.updates.checkPluginDependenciesError
+	 * @param {Object}                         args         Arguments.
+	 * @param {string}                         args.slug    Plugin identifier in the WordPress.org Plugin repository.
+	 * @param {checkPluginDependenciesSuccess} args.success Optional. Success callback. Default: wp.updates.checkPluginDependenciesSuccess
+	 * @param {checkPluginDependenciesError}   args.error   Optional. Error callback. Default: wp.updates.checkPluginDependenciesError
 	 * @return {$.promise} A jQuery promise that represents the request,
 	 *                     decorated with an abort() method.
 	 */
@@ -1014,11 +1398,11 @@
 	 *
 	 * @since 6.5.0
 	 *
-	 * @param {Object}  response              Response from the server.
-	 * @param {string}  response.slug         Slug of the plugin to be checked.
-	 * @param {string=} response.pluginName   Optional. Name of the plugin to be checked.
-	 * @param {string}  response.errorCode    Error code for the error that occurred.
-	 * @param {string}  response.errorMessage The error that occurred.
+	 * @param {Object} response              Response from the server.
+	 * @param {string} response.slug         Slug of the plugin to be checked.
+	 * @param {string} response.pluginName   Optional. Name of the plugin to be checked.
+	 * @param {string} response.errorCode    Error code for the error that occurred.
+	 * @param {string} response.errorMessage The error that occurred.
 	 */
 	wp.updates.checkPluginDependenciesError = function( response ) {
 		var $message = $( '.plugin-card-' + response.slug + ', #plugin-information-footer' ).find( '.install-now' ),
@@ -1069,12 +1453,12 @@
 	 *
 	 * @since 6.5.0
 	 *
-	 * @param {Object}                 args         Arguments.
-	 * @param {string}                 args.name    The name of the plugin.
-	 * @param {string}                 args.slug    Plugin identifier in the WordPress.org Plugin repository.
-	 * @param {string}                 args.plugin  The plugin file, relative to the plugins directory.
-	 * @param {activatePluginSuccess=} args.success Optional. Success callback. Default: wp.updates.activatePluginSuccess
-	 * @param {activatePluginError=}   args.error   Optional. Error callback. Default: wp.updates.activatePluginError
+	 * @param {Object}                args         Arguments.
+	 * @param {string}                args.name    The name of the plugin.
+	 * @param {string}                args.slug    Plugin identifier in the WordPress.org Plugin repository.
+	 * @param {string}                args.plugin  The plugin file, relative to the plugins directory.
+	 * @param {activatePluginSuccess} args.success Optional. Success callback. Default: wp.updates.activatePluginSuccess
+	 * @param {activatePluginError}   args.error   Optional. Error callback. Default: wp.updates.activatePluginError
 	 * @return {$.promise} A jQuery promise that represents the request,
 	 *                     decorated with an abort() method.
 	 */
@@ -1114,17 +1498,17 @@
 	 *
 	 * @since 6.5.0
 	 *
-	 * @param {Object} response             Response from the server.
-	 * @param {string} response.slug        Slug of the activated plugin.
-	 * @param {string} response.pluginName  Name of the activated plugin.
-	 * @param {string} response.plugin      The plugin file, relative to the plugins directory.
+	 * @param {Object} response            Response from the server.
+	 * @param {string} response.slug       Slug of the activated plugin.
+	 * @param {string} response.pluginName Name of the activated plugin.
+	 * @param {string} response.plugin     The plugin file, relative to the plugins directory.
 	 */
 	wp.updates.activatePluginSuccess = function( response ) {
 		var $message = $( '.plugin-card-' + response.slug + ', #plugin-information-footer' ).find( '.activating-message' ),
 			buttonText = _x( 'Activated!', 'plugin' ),
 			ariaLabel = sprintf(
 				/* translators: %s: The plugin name. */
-				'%s activated successfully.',
+				__( '%s activated successfully.' ),
 				response.pluginName
 			);
 
@@ -1163,7 +1547,7 @@
 						text: _x( 'Active', 'plugin' ),
 						ariaLabel: sprintf(
 							/* translators: %s: The plugin name. */
-							'%s is active.',
+							__( '%s is active.' ),
 							response.pluginName
 						)
 					}
@@ -1177,11 +1561,11 @@
 	 *
 	 * @since 6.5.0
 	 *
-	 * @param {Object}  response              Response from the server.
-	 * @param {string}  response.slug         Slug of the plugin to be activated.
-	 * @param {string=} response.pluginName   Optional. Name of the plugin to be activated.
-	 * @param {string}  response.errorCode    Error code for the error that occurred.
-	 * @param {string}  response.errorMessage The error that occurred.
+	 * @param {Object} response              Response from the server.
+	 * @param {string} response.slug         Slug of the plugin to be activated.
+	 * @param {string} response.pluginName   Optional. Name of the plugin to be activated.
+	 * @param {string} response.errorCode    Error code for the error that occurred.
+	 * @param {string} response.errorMessage The error that occurred.
 	 */
 	wp.updates.activatePluginError = function( response ) {
 		var $message = $( '.plugin-card-' + response.slug + ', #plugin-information-footer' ).find( '.activating-message' ),
@@ -1270,11 +1654,11 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param {Object}  response              Response from the server.
-	 * @param {string}  response.slug         Slug of the plugin to be installed.
-	 * @param {string=} response.pluginName   Optional. Name of the plugin to be installed.
-	 * @param {string}  response.errorCode    Error code for the error that occurred.
-	 * @param {string}  response.errorMessage The error that occurred.
+	 * @param {Object} response              Response from the server.
+	 * @param {string} response.slug         Slug of the plugin to be installed.
+	 * @param {string} response.pluginName   Optional. Name of the plugin to be installed.
+	 * @param {string} response.errorCode    Error code for the error that occurred.
+	 * @param {string} response.errorMessage The error that occurred.
 	 */
 	wp.updates.installImporterError = function( response ) {
 		var errorMessage = sprintf(
@@ -1321,11 +1705,11 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param {Object}               args         Arguments.
-	 * @param {string}               args.plugin  Basename of the plugin to be deleted.
-	 * @param {string}               args.slug    Slug of the plugin to be deleted.
-	 * @param {deletePluginSuccess=} args.success Optional. Success callback. Default: wp.updates.deletePluginSuccess
-	 * @param {deletePluginError=}   args.error   Optional. Error callback. Default: wp.updates.deletePluginError
+	 * @param {Object}              args         Arguments.
+	 * @param {string}              args.plugin  Basename of the plugin to be deleted.
+	 * @param {string}              args.slug    Slug of the plugin to be deleted.
+	 * @param {deletePluginSuccess} args.success Optional. Success callback. Default: wp.updates.deletePluginSuccess
+	 * @param {deletePluginError}   args.error   Optional. Error callback. Default: wp.updates.deletePluginError
 	 * @return {$.promise} A jQuery promise that represents the request,
 	 *                     decorated with an abort() method.
 	 */
@@ -1445,6 +1829,24 @@
 				}
 			}
 
+			// Remove from the other groups, such as those added through the `plugins_list` filter.
+			_.each( _.keys( plugins ), function( group ) {
+				var $view;
+
+				if ( 'all' === group || ! _.isArray( plugins[ group ] ) || -1 === _.indexOf( plugins[ group ], response.plugin ) ) {
+					return;
+				}
+
+				plugins[ group ] = _.without( plugins[ group ], response.plugin );
+				$view = $views.children( 'li.' + $.escapeSelector( group ) );
+
+				if ( plugins[ group ].length ) {
+					$view.find( '.count' ).text( '(' + plugins[ group ].length + ')' );
+				} else {
+					$view.remove();
+				}
+			} );
+
 			plugins.all = _.without( plugins.all, response.plugin );
 
 			if ( plugins.all.length ) {
@@ -1457,6 +1859,9 @@
 					$form.find( '#the-list' ).append( '<tr class="no-items"><td class="colspanchange" colspan="' + columnCount + '">' + __( 'No plugins are currently available.' ) + '</td></tr>' );
 				}
 			}
+
+			// Remove the trailing separator left on the last view when the view after it was removed.
+			$views.find( 'li:last' ).html( function() { return $( this ).children(); } );
 
 			if ( $itemsCount.length && $currentView.length ) {
 				remainingCount = plugins[ $currentView.parent( 'li' ).attr('class') ].length;
@@ -1480,12 +1885,12 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param {Object}  response              Response from the server.
-	 * @param {string}  response.slug         Slug of the plugin to be deleted.
-	 * @param {string}  response.plugin       Base name of the plugin to be deleted
-	 * @param {string=} response.pluginName   Optional. Name of the plugin to be deleted.
-	 * @param {string}  response.errorCode    Error code for the error that occurred.
-	 * @param {string}  response.errorMessage The error that occurred.
+	 * @param {Object} response              Response from the server.
+	 * @param {string} response.slug         Slug of the plugin to be deleted.
+	 * @param {string} response.plugin       Base name of the plugin to be deleted
+	 * @param {string} response.pluginName   Optional. Name of the plugin to be deleted.
+	 * @param {string} response.errorCode    Error code for the error that occurred.
+	 * @param {string} response.errorMessage The error that occurred.
 	 */
 	wp.updates.deletePluginError = function( response ) {
 		var $plugin, $pluginUpdateRow,
@@ -1533,18 +1938,18 @@
 	};
 
 	/**
-	 * Sends an Ajax request to the server to update a theme.
+	 * Updates the UI to reflect an in-progress theme update and normalizes its arguments.
 	 *
-	 * @since 4.6.0
+	 * @since 7.3.0
 	 *
-	 * @param {Object}              args         Arguments.
-	 * @param {string}              args.slug    Theme stylesheet.
-	 * @param {updateThemeSuccess=} args.success Optional. Success callback. Default: wp.updates.updateThemeSuccess
-	 * @param {updateThemeError=}   args.error   Optional. Error callback. Default: wp.updates.updateThemeError
-	 * @return {$.promise} A jQuery promise that represents the request,
-	 *                     decorated with an abort() method.
+	 * @param {Object}             args           Arguments.
+	 * @param {string}             args.slug      Theme stylesheet.
+	 * @param {updateThemeSuccess} [args.success] Optional. Success callback. Default: wp.updates.updateThemeSuccess.
+	 * @param {updateThemeError}   [args.error]   Optional. Error callback. Default: wp.updates.updateThemeError.
+	 * @param {boolean}            speak          Whether to announce the update via wp.a11y.speak().
+	 * @return {Object} Normalized arguments.
 	 */
-	wp.updates.updateTheme = function( args ) {
+	function prepareThemeUpdate( args, speak ) {
 		var $notice;
 
 		args = _.extend( {
@@ -1579,12 +1984,91 @@
 			$notice.data( 'originaltext', $notice.html() );
 		}
 
-		wp.a11y.speak( __( 'Updating... please wait.' ) );
+		if ( speak ) {
+			wp.a11y.speak( __( 'Updating... please wait.' ) );
+		}
 		$notice.text( __( 'Updating...' ) );
 
 		$document.trigger( 'wp-theme-updating', args );
 
+		return args;
+	}
+
+	/**
+	 * Sends an Ajax request to the server to update a theme.
+	 *
+	 * @since 4.6.0
+	 *
+	 * @param {Object}             args         Arguments.
+	 * @param {string}             args.slug    Theme stylesheet.
+	 * @param {updateThemeSuccess} args.success Optional. Success callback. Default: wp.updates.updateThemeSuccess
+	 * @param {updateThemeError}   args.error   Optional. Error callback. Default: wp.updates.updateThemeError
+	 * @return {$.promise} A jQuery promise that represents the request,
+	 *                     decorated with an abort() method.
+	 */
+	wp.updates.updateTheme = function( args ) {
+		args = prepareThemeUpdate( args, true );
+
 		return wp.updates.ajax( 'update-theme', args );
+	};
+
+	var defaultUpdateTheme = wp.updates.updateTheme;
+
+	/**
+	 * Sends a single batched Ajax request to the server to update multiple themes.
+	 *
+	 * If an item carries or gains extra payload properties during `wp-theme-updating`,
+	 * it and any subsequent items are split off in order so incompatible items are sent
+	 * through the single-item `update-theme` endpoint.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {Array} items List of theme update argument objects accepted by wp.updates.updateTheme().
+	 * @return {$.promise} A jQuery promise that represents the dispatched request.
+	 */
+	wp.updates.updateThemes = function( items ) {
+		var prepared, slugs;
+
+		if ( ! items || ! items.length ) {
+			return $.Deferred().resolve().promise();
+		}
+
+		if ( 1 === items.length ) {
+			return wp.updates.updateTheme( items[ 0 ] );
+		}
+
+		if ( wp.updates.ajaxLocked ) {
+			_.each( items, function( item, index ) {
+				wp.updates.queue.push( {
+					action: 'update-theme',
+					data:   prepareThemeUpdate( item, 0 === index )
+				} );
+			} );
+
+			return $.Deferred();
+		}
+
+		prepared = prepareBatchUpdateItems( items, 'update-theme', function( item, index ) {
+			return prepareThemeUpdate( item, 0 === index );
+		} );
+
+		if ( 1 === prepared.length ) {
+			return wp.updates.ajax( 'update-theme', prepared[ 0 ] );
+		}
+
+		slugs = _.map( prepared, function( item ) {
+			return item.slug;
+		} );
+
+		return wp.updates.ajax( 'update-themes', {
+			slugs:   slugs,
+			success: function( response ) {
+				handleBatchUpdateSuccess( prepared, response, 'update-theme', 'slug', 'theme', __( 'Theme update failed.' ) );
+			},
+			error: function( response ) {
+				handleBatchUpdateError( prepared, response, 'update-theme', 'slug', 'theme', __( 'Theme update failed.' ) );
+			}
+		} );
 	};
 
 	/**
@@ -1593,7 +2077,7 @@
 	 * @since 4.6.0
 	 * @since 5.5.0 Auto-update "time to next update" text cleared.
 	 *
-	 * @param {Object} response
+	 * @param {Object} response            The response object from the Ajax request.
 	 * @param {string} response.slug       Slug of the theme to be updated.
 	 * @param {Object} response.theme      Updated theme.
 	 * @param {string} response.oldVersion Old version of the theme.
@@ -1708,10 +2192,10 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param {Object}               args
-	 * @param {string}               args.slug    Theme stylesheet.
-	 * @param {installThemeSuccess=} args.success Optional. Success callback. Default: wp.updates.installThemeSuccess
-	 * @param {installThemeError=}   args.error   Optional. Error callback. Default: wp.updates.installThemeError
+	 * @param {Object}              args         The arguments for the theme installation request.
+	 * @param {string}              args.slug    Theme stylesheet.
+	 * @param {installThemeSuccess} args.success Optional. Success callback. Default: wp.updates.installThemeSuccess
+	 * @param {installThemeError}   args.error   Optional. Error callback. Default: wp.updates.installThemeError
 	 * @return {$.promise} A jQuery promise that represents the request,
 	 *                     decorated with an abort() method.
 	 */
@@ -1900,10 +2384,10 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param {Object}              args
-	 * @param {string}              args.slug    Theme stylesheet.
-	 * @param {deleteThemeSuccess=} args.success Optional. Success callback. Default: wp.updates.deleteThemeSuccess
-	 * @param {deleteThemeError=}   args.error   Optional. Error callback. Default: wp.updates.deleteThemeError
+	 * @param {Object}             args         The arguments for the theme deletion request.
+	 * @param {string}             args.slug    Theme stylesheet.
+	 * @param {deleteThemeSuccess} args.success Optional. Success callback. Default: wp.updates.deleteThemeSuccess
+	 * @param {deleteThemeError}   args.error   Optional. Error callback. Default: wp.updates.deleteThemeError
 	 * @return {$.promise} A jQuery promise that represents the request,
 	 *                     decorated with an abort() method.
 	 */
@@ -2101,15 +2585,17 @@
 	 *
 	 * @since 4.2.0
 	 * @since 4.6.0 Can handle multiple job types.
+	 * @since 7.3.0 Batches consecutive plugin and theme update jobs up to wp.updates.batchSize.
 	 */
 	wp.updates.queueChecker = function() {
-		var job;
+		var job, batch, batchSize;
 
 		if ( wp.updates.ajaxLocked || ! wp.updates.queue.length ) {
 			return;
 		}
 
-		job = wp.updates.queue.shift();
+		job       = wp.updates.queue.shift();
+		batchSize = Math.max( 1, parseInt( wp.updates.batchSize, 10 ) || 1 );
 
 		// Handle a queue job.
 		switch ( job.action ) {
@@ -2118,7 +2604,22 @@
 				break;
 
 			case 'update-plugin':
-				wp.updates.updatePlugin( job.data );
+				if ( job.prepared ) {
+					$( '#wp-admin-bar-updates' ).addClass( 'spin' );
+					wp.updates.ajax( 'update-plugin', job.data );
+					break;
+				}
+				batch = [ job.data ];
+				if ( wp.updates.updatePlugin === defaultUpdatePlugin && canBatchUpdateJob( job, 'update-plugin' ) ) {
+					while ( batch.length < batchSize && canBatchUpdateJob( wp.updates.queue[ 0 ], 'update-plugin' ) ) {
+						batch.push( wp.updates.queue.shift().data );
+					}
+				}
+				if ( batch.length > 1 ) {
+					wp.updates.updatePlugins( batch );
+				} else {
+					wp.updates.updatePlugin( job.data );
+				}
 				break;
 
 			case 'delete-plugin':
@@ -2130,7 +2631,21 @@
 				break;
 
 			case 'update-theme':
-				wp.updates.updateTheme( job.data );
+				if ( job.prepared ) {
+					wp.updates.ajax( 'update-theme', job.data );
+					break;
+				}
+				batch = [ job.data ];
+				if ( 'customize' !== pagenow && wp.updates.updateTheme === defaultUpdateTheme && canBatchUpdateJob( job, 'update-theme' ) ) {
+					while ( batch.length < batchSize && canBatchUpdateJob( wp.updates.queue[ 0 ], 'update-theme' ) ) {
+						batch.push( wp.updates.queue.shift().data );
+					}
+				}
+				if ( batch.length > 1 ) {
+					wp.updates.updateThemes( batch );
+				} else {
+					wp.updates.updateTheme( job.data );
+				}
 				break;
 
 			case 'delete-theme':
@@ -2147,7 +2662,7 @@
 	 *
 	 * @since 4.2.0
 	 *
-	 * @param {Event=} event Optional. Event interface.
+	 * @param {Event} event Optional. Event interface.
 	 */
 	wp.updates.requestFilesystemCredentials = function( event ) {
 		if ( false === wp.updates.filesystemCredentials.available ) {
@@ -2169,7 +2684,7 @@
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param {Event=} event Optional. Event interface.
+	 * @param {Event} event Optional. Event interface.
 	 */
 	wp.updates.maybeRequestFilesystemCredentials = function( event ) {
 		if ( wp.updates.shouldRequestFilesystemCredentials && ! wp.updates.ajaxLocked ) {
@@ -2325,12 +2840,13 @@
 	 *
 	 * If the response deems to be invalid, an admin notice is being displayed.
 	 *
-	 * @param {(Object|string)} response              Response from the server.
-	 * @param {function=}       response.always       Optional. Callback for when the Deferred is resolved or rejected.
-	 * @param {string=}         response.statusText   Optional. Status message corresponding to the status code.
-	 * @param {string=}         response.responseText Optional. Request response as text.
-	 * @param {string}          action                Type of action the response is referring to. Can be 'delete',
-	 *                                                'update' or 'install'.
+	 * @param {(Object|string)} response                Response from the server.
+	 * @param {Function}        [response.always]       Optional. Callback for when the Deferred is resolved or rejected.
+	 * @param {string}          [response.statusText]   Optional. Status message corresponding to the status code.
+	 * @param {string}          [response.responseText] Optional. Request response as text.
+	 * @param {string}          action                  Type of action the response is referring to. Can be 'delete',
+	 *                                                  'update' or 'install'.
+	 * @return {boolean} Whether the response is valid or not.
 	 */
 	wp.updates.isValidResponse = function( response, action ) {
 		var error = __( 'An error occurred during the update process. Please try again.' ),
@@ -2421,6 +2937,7 @@
 	 * opens an "Are you sure?" alert.
 	 *
 	 * @since 4.2.0
+	 * @return {string|void} Message to display in the "Are you sure?" alert, or nothing.
 	 */
 	wp.updates.beforeunload = function() {
 		if ( wp.updates.ajaxLocked ) {
@@ -3301,7 +3818,10 @@
 
 				// Called from `wp-admin/includes/class-wp-upgrader-skins.php`.
 				case 'decrementUpdateCount':
-					/** @property {string} message.upgradeType */
+					/**
+					 * @property {string} message             The message associated with the update.
+					 * @property {string} message.upgradeType The type of upgrade being performed.
+					 */
 					wp.updates.decrementCount( message.upgradeType );
 					break;
 

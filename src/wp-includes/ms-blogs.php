@@ -10,7 +10,7 @@
 
 // Don't load directly.
 if ( ! defined( 'ABSPATH' ) ) {
-	die( '-1' );
+	exit;
 }
 
 require_once ABSPATH . WPINC . '/ms-site.php';
@@ -129,6 +129,8 @@ function get_id_from_blogname( $slug ) {
  * @param bool             $get_all Whether to retrieve all details or only the details in the blogs table.
  *                                  Default is true.
  * @return WP_Site|false Blog details on success. False on failure.
+ *
+ * @phpstan-import-type Data_Object from WP_Site as Site_Data_Object
  */
 function get_blog_details( $fields = null, $get_all = true ) {
 	global $wpdb;
@@ -265,7 +267,10 @@ function get_blog_details( $fields = null, $get_all = true ) {
 	 * @since MU (3.0.0)
 	 * @deprecated 4.7.0 Use {@see 'site_details'} instead.
 	 *
-	 * @param WP_Site $details The blog details.
+	 * @param WP_Site|stdClass $details The blog details: a WP_Site from get_blog_details(), or a plain
+	 *                                  object copy of one from WP_Site::get_details().
+	 *
+	 * @phpstan-param WP_Site|Site_Data_Object $details
 	 */
 	$details = apply_filters_deprecated( 'blog_details', array( $details ), '4.7.0', 'site_details' );
 
@@ -456,6 +461,8 @@ function delete_blog_option( $id, $option ) {
  * @param mixed  $value      The option value.
  * @param mixed  $deprecated Not used.
  * @return bool True if the value was updated, false otherwise.
+ *
+ * @phpstan-param null $deprecated
  */
 function update_blog_option( $id, $option, $value, $deprecated = null ) {
 	$id = (int) $id;
@@ -496,6 +503,8 @@ function update_blog_option( $id, $option, $value, $deprecated = null ) {
  * @param int  $new_blog_id The ID of the blog to switch to. Default: current blog.
  * @param bool $deprecated  Not used.
  * @return true Always returns true.
+ *
+ * @phpstan-param null $deprecated
  */
 function switch_to_blog( $new_blog_id, $deprecated = null ) {
 	global $wpdb;
@@ -737,7 +746,7 @@ function is_archived( $id ) {
  *
  * @param int    $id       Blog ID.
  * @param string $archived The new status.
- * @return string $archived
+ * @return string The new archived status.
  */
 function update_archived( $id, $archived ) {
 	update_blog_status( $id, 'archived', $archived );
@@ -756,7 +765,7 @@ function update_archived( $id, $archived ) {
  * @param string $pref       Field name.
  * @param string $value      Field value.
  * @param mixed  $deprecated Not used.
- * @return string|false $value
+ * @return string|false The passed field value, or false if the update failed.
  */
 function update_blog_status( $blog_id, $pref, $value, $deprecated = null ) {
 	global $wpdb;
@@ -794,7 +803,7 @@ function update_blog_status( $blog_id, $pref, $value, $deprecated = null ) {
  *
  * @param int    $id   Blog ID.
  * @param string $pref Field name.
- * @return bool|string|null $value
+ * @return bool|string|null The field value, or null if not found.
  */
 function get_blog_status( $id, $pref ) {
 	global $wpdb;
@@ -819,6 +828,8 @@ function get_blog_status( $id, $pref ) {
  *                          Can be used for pagination. Default 0.
  * @param int   $quantity   Optional. The maximum number of blogs to retrieve. Default 40.
  * @return array The list of blogs.
+ *
+ * @phpstan-param '' $deprecated
  */
 function get_last_updated( $deprecated = '', $start = 0, $quantity = 40 ) {
 	global $wpdb;
@@ -883,12 +894,13 @@ function _update_blog_date_on_post_delete( $post_id ) {
  *
  * @since 4.0.0
  * @since 6.2.0 Added the `$post` parameter.
+ * @since 7.2.0 The `$post` parameter isn't always guaranteed to be provided.
  *
- * @param int     $post_id Post ID.
- * @param WP_Post $post    Post object.
+ * @param int          $post_id Post ID.
+ * @param WP_Post|null $post    Optional. Post object. Default null.
  */
-function _update_posts_count_on_delete( $post_id, $post ) {
-	if ( ! $post || 'publish' !== $post->post_status || 'post' !== $post->post_type ) {
+function _update_posts_count_on_delete( $post_id, $post = null ) {
+	if ( ! $post instanceof WP_Post || 'publish' !== $post->post_status || 'post' !== $post->post_type ) {
 		return;
 	}
 

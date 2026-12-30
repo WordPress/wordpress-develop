@@ -252,6 +252,8 @@ function _register_core_block_patterns_and_categories() {
  *
  * @param array $pattern Pattern as returned from the Pattern Directory API.
  * @return array Normalized pattern.
+ *
+ * @phpstan-pure
  */
 function wp_normalize_remote_block_pattern( $pattern ) {
 	if ( isset( $pattern['block_types'] ) ) {
@@ -277,6 +279,8 @@ function wp_normalize_remote_block_pattern( $pattern ) {
  * @since 6.3.0 Add 'pattern-directory/core' to the pattern's 'source'.
  *
  * @param WP_Screen $deprecated Unused. Formerly the screen that the current request was triggered from.
+ *
+ * @phpstan-param null $deprecated
  */
 function _load_remote_block_patterns( $deprecated = null ) {
 	if ( ! empty( $deprecated ) ) {

@@ -83,11 +83,8 @@ class Tests_Privacy_wpPrivacyDeleteOldExportFiles extends WP_UnitTestCase {
 		wp_privacy_delete_old_export_files();
 		remove_filter( 'wp_privacy_exports_dir', array( $this, 'filter_bad_exports_dir' ) );
 
-		/*
-		 * The test will automatically fail if the function triggers a notice,
-		 * so this dummy assertion is just for accurate stats.
-		 */
-		$this->assertTrue( true );
+		// Any notice fails the test on its own. The function should also leave the missing folder alone.
+		$this->assertDirectoryDoesNotExist( $this->filter_bad_exports_dir( '' ), 'The missing exports folder should not be created.' );
 	}
 
 	/**
@@ -96,7 +93,6 @@ class Tests_Privacy_wpPrivacyDeleteOldExportFiles extends WP_UnitTestCase {
 	 * @since 4.9.6
 	 *
 	 * @param string $exports_dir The default personal data export directory.
-	 *
 	 * @return string The path to a folder that doesn't exist.
 	 */
 	public function filter_bad_exports_dir( $exports_dir ) {

@@ -52,10 +52,10 @@ class Tests_Fonts_WpFontDir extends WP_UnitTestCase {
 		$actual   = wp_get_font_dir();
 		$expected = array(
 			'path'    => untrailingslashit( $main_site_upload_dir['basedir'] ) . "/sites/{$blog_id}/fonts",
-			'url'     => untrailingslashit( $main_site_upload_dir['baseurl'] ) . "/sites/{$blog_id}/fonts",
+			'url'     => get_option( 'siteurl' ) . '/' . UPLOADS . "/sites/{$blog_id}/fonts",
 			'subdir'  => '',
 			'basedir' => untrailingslashit( $main_site_upload_dir['basedir'] ) . "/sites/{$blog_id}/fonts",
-			'baseurl' => untrailingslashit( $main_site_upload_dir['baseurl'] ) . "/sites/{$blog_id}/fonts",
+			'baseurl' => get_option( 'siteurl' ) . '/' . UPLOADS . "/sites/{$blog_id}/fonts",
 			'error'   => false,
 		);
 
@@ -141,9 +141,10 @@ class Tests_Fonts_WpFontDir extends WP_UnitTestCase {
 		 */
 		add_filter( 'font_dir', 'wp_get_upload_dir' );
 
-		wp_get_upload_dir();
+		$upload_dir = wp_get_upload_dir();
 
-		// This will never be hit if an infinite loop is triggered.
-		$this->assertTrue( true );
+		// An infinite loop fails the test in the `upload_dir` filter above, before this is reached.
+		$this->assertArrayHasKey( 'basedir', $upload_dir, 'The uploads directory should still be resolved.' );
+		$this->assertFalse( $upload_dir['error'], 'Resolving the uploads directory should not report an error.' );
 	}
 }
