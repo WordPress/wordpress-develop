@@ -2538,8 +2538,9 @@ function get_media_states( $post ) {
  *                                       include 'primary', 'small', 'compact' and 'large'. Default 'primary'.
  * @param string|false $name             Optional. The HTML name of the submit button. If no `id` attribute
  *                                       is given in the `$other_attributes` parameter, `$name` will be used
- *                                       as the button's `id`. Pass false to omit the `name` and `id`
- *                                       attributes. Default 'submit'.
+ *                                       as the button's `id`. Pass false or an empty string to omit the `name`
+ *                                       attribute, and the `id` attribute unless one is given in `$other_attributes`.
+ *                                       Default 'submit'.
  * @param bool         $wrap             Optional. True if the output button should be wrapped in a paragraph tag,
  *                                       false otherwise. Default true.
  * @param array|string $other_attributes Optional. Other attributes that should be output with the button,
@@ -2563,8 +2564,9 @@ function submit_button( $text = '', $type = 'primary', $name = 'submit', $wrap =
  *                                       include 'primary', 'small', 'compact' and 'large'. Default 'primary large'.
  * @param string|false $name             Optional. The HTML name of the submit button. If no `id` attribute
  *                                       is given in the `$other_attributes` parameter, `$name` will be used
- *                                       as the button's `id`. Pass false to omit the `name` and `id`
- *                                       attributes. Default 'submit'.
+ *                                       as the button's `id`. Pass false or an empty string to omit the `name`
+ *                                       attribute, and the `id` attribute unless one is given in `$other_attributes`.
+ *                                       Default 'submit'.
  * @param bool         $wrap             Optional. True if the output button should be wrapped in a paragraph tag,
  *                                       false otherwise. Default true.
  * @param array|string $other_attributes Optional. Other attributes that should be output with the button,
