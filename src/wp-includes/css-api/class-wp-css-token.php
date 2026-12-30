@@ -224,7 +224,12 @@ final class WP_CSS_Token {
 	 *   method keeps the text.
 	 * - Every other type, including bad-string and bad-url: null.
 	 *
-	 * The value is decoded on the first call and kept for later calls.
+	 * The first call decodes the value and keeps it for later calls.
+	 * Decoding preserves case. For example, the function token in
+	 * `URL("a.png")` has the value `'URL'`.
+	 *
+	 * Test for a missing value with `null === $token->get_value()`.
+	 * An empty string token has the value `''` and `0px` has the value `'0'`.
 	 *
 	 * Example:
 	 *
@@ -252,6 +257,8 @@ final class WP_CSS_Token {
 	/**
 	 * Gets the decoded unit of a dimension token.
 	 *
+	 * Decoding preserves case. The unit of `10PX` is `'PX'`.
+	 *
 	 * @since 7.3.0
 	 *
 	 * @return string|null The unit, or null for other token types.
@@ -261,7 +268,11 @@ final class WP_CSS_Token {
 	}
 
 	/**
-	 * Gets the byte offset at which the token starts in the CSS source.
+	 * Gets the zero-based byte offset of the token in the CSS passed to
+	 * WP_CSS_Token_Processor::create().
+	 *
+	 * The offset counts bytes from the start of that string before CSS
+	 * input preprocessing, even when a range processor read the token.
 	 *
 	 * @since 7.3.0
 	 *
@@ -272,7 +283,10 @@ final class WP_CSS_Token {
 	}
 
 	/**
-	 * Gets the byte length of the token in the CSS source.
+	 * Gets the byte length of the token in the original CSS, including delimiters.
+	 *
+	 * Use `substr( $css, $token->get_start(), $token->get_length() )` to
+	 * read the token as written, before preprocessing or escape decoding.
 	 *
 	 * @since 7.3.0
 	 *
@@ -293,7 +307,8 @@ final class WP_CSS_Token {
 	 * A complete token can still be a parse error, such as a bad URL
 	 * ending in `)`. The function token `calc(` is complete even if the
 	 * function has no closing parenthesis. Adjacent tokens may still
-	 * need a separator.
+	 * need a separator. For example, appending `px` to the complete
+	 * number token `10` produces the single dimension token `10px`.
 	 *
 	 * Example:
 	 *

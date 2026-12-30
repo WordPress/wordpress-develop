@@ -10,34 +10,35 @@
 /**
  * Writes PHP values as CSS text.
  *
- * Each method returns CSS text that reads back as the given value: a string
- * token, a `url()` function holding a string token, or an identifier. Combine
- * the results with literal CSS to write a value with parts that come from
- * input.
+ * To set a style attribute, pass the CSS directly to
+ * WP_HTML_Tag_Processor::set_attribute(). The Tag Processor escapes
+ * the attribute value.
  *
  * Example:
  *
  * ```php interactive
- * $image_url = 'https://example.com/a (1) "b".jpg';
- * echo 'background-image: ' . WP_CSS_Builder::url( $image_url );
- * // Outputs: background-image: url("https://example.com/a (1) \22 b\22 .jpg")
+ * $style = 'font-family: ' . WP_CSS_Builder::string( 'Exo 2' ) . ', serif';
+ * $tags  = new WP_HTML_Tag_Processor( '<p>Hello</p>' );
+ * $tags->next_tag();
+ * $tags->set_attribute( 'style', $style );
+ * echo $tags->get_updated_html();
+ * // Outputs: <p style="font-family: &quot;Exo 2&quot;, serif">Hello</p>
  * ```
  *
- * The characters escaped beyond those CSS requires may change; the value
- * the text reads back as does not.
+ * The spelling of CSS escapes may change. For valid UTF-8, the CSS
+ * reads back as the input value, except that U+0000 becomes U+FFFD.
+ * An empty string passed to ident() produces no token.
  *
  * @since 7.3.0
- *
- * @see WP_CSS_Token_Serializer
  */
 class WP_CSS_Builder {
 	/**
 	 * Writes a value as a quoted CSS string.
 	 *
-	 * Quotes, `\` and control characters are hex-escaped, as are `< > & , ;
-	 * { }`, which may be problematic in HTML or for rudimentary CSS
-	 * processors. CSS cannot represent NULL, so it reads back as U+FFFD.
-	 * Invalid UTF-8 reads back as U+FFFD.
+	 * The builder hex-escapes quotes, `\`, `< > & , ; { }`, U+0001 through
+	 * U+001F and U+007F.
+	 * U+0000 NULL and invalid UTF-8 read back as U+FFFD. The CSS text
+	 * includes the opening and closing double quotes.
 	 *
 	 * Example:
 	 *
@@ -83,15 +84,19 @@ class WP_CSS_Builder {
 	/**
 	 * Writes a URL as a CSS `url()` function holding a quoted string.
 	 *
-	 * The URL is written as string() writes it. It is not validated or
-	 * sanitized; pass it through esc_url() or sanitize_url() first when it
-	 * comes from input.
+	 * Pass the URL as it should read back in CSS. This method escapes it
+	 * with string() without validating or rewriting the URL. esc_url()
+	 * can encode `&` as an HTML character reference and sanitize_url() can
+	 * prepend `http://` to a relative URL such as `images/a.png`.
 	 *
 	 * Example:
 	 *
 	 * ```php interactive
-	 * echo WP_CSS_Builder::url( 'https://example.com/a(1).png' );
-	 * // Outputs: url("https://example.com/a(1).png")
+	 * $url = 'images/a.png?w=1&h=2';
+	 * if ( $url === wp_kses_bad_protocol( $url, wp_allowed_protocols() ) ) {
+	 *     echo WP_CSS_Builder::url( $url );
+	 * }
+	 * // Outputs: url("images/a.png?w=1\26 h=2")
 	 * ```
 	 *
 	 * @since 7.3.0
@@ -108,18 +113,19 @@ class WP_CSS_Builder {
 	/**
 	 * Writes a value as a CSS identifier.
 	 *
-	 * Code points that cannot appear in an identifier at their position are
-	 * hex-escaped, as are the characters string() escapes. Use it for a
-	 * property name, a custom property name in `var()`, or a keyword or
-	 * family name written without quotes.
+	 * Use this for a property name or a keyword. For a literal font family
+	 * name, use string() to quote the name. In `font-family`, unquoted
+	 * `serif` selects a generic family and `inherit` is a CSS-wide keyword.
 	 *
-	 * An empty value returns an empty string, which is not an identifier.
+	 * Code points that cannot appear at their position in an identifier
+	 * are hex-escaped. An empty value returns an empty string, which is
+	 * not an identifier.
 	 *
 	 * Example:
 	 *
 	 * ```php interactive
-	 * echo 'font-family: ' . WP_CSS_Builder::ident( '1st Font' );
-	 * // Outputs: font-family: \31 st\20 Font
+	 * echo 'color: var(' . WP_CSS_Builder::ident( '--brand color' ) . ')';
+	 * // Outputs: color: var(--brand\20 color)
 	 * ```
 	 *
 	 * @since 7.3.0

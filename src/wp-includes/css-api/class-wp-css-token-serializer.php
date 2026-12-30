@@ -12,8 +12,13 @@
  *
  * This class is internal to WordPress Core. Only serialize() is public.
  *
- * The output parses to the same CSS as the tokens. Which characters are
- * escaped may change.
+ * The output parses to the same CSS as the tokens. The spelling of
+ * escapes may change.
+ *
+ * Before printing an HTML style element, join all the CSS, including
+ * any added whitespace. Check the complete text for `</style` followed
+ * by ASCII whitespace, `/` or `>`. Match the tag name ASCII
+ * case-insensitively.
  *
  * @since 7.3.0
  * @access private
@@ -159,6 +164,12 @@ final class WP_CSS_Token_Serializer {
 	/**
 	 * Serializes tokens as CSS text that parses to the same CSS.
 	 *
+	 * After filtering, the sequence must still be one the tokenizer can
+	 * produce. For example, if a function token's decoded name matches
+	 * `url` ASCII case-insensitively, keep the following string or bad
+	 * string token with it. Keep the whitespace after a bad string or
+	 * a backslash delimiter.
+	 *
 	 * This follows CSS Syntax Level 3 §9 Serialization:
 	 *
 	 * > The only requirement for serialization is that it must "round-trip" with parsing,
@@ -247,16 +258,17 @@ final class WP_CSS_Token_Serializer {
 	 * Blocks still open at the end are closed in reverse order, so `a(b[c` is
 	 * written `a(b[c])`.
 	 *
-	 * Example:
+	 * Pass a generator to avoid retaining every token in an array:
 	 *
 	 * ```php interactive
 	 * $processor = WP_CSS_Token_Processor::create( 'url( a&b ) calc(1px  +  2px' );
-	 * $tokens    = array();
-	 * while ( $processor->next_token() ) {
-	 *     $tokens[] = $processor->get_token();
-	 * }
-	 * echo WP_CSS_Token_Serializer::serialize( $tokens );
-	 * // Outputs: "url(a\26 b) calc(1px + 2px)"
+	 * $tokens    = static function () use ( $processor ) {
+	 *     while ( $processor->next_token() ) {
+	 *         yield $processor->get_token();
+	 *     }
+	 * };
+	 * echo WP_CSS_Token_Serializer::serialize( $tokens() );
+	 * // Outputs: url(a\26 b) calc(1px + 2px)
 	 * ```
 	 *
 	 * @link https://www.w3.org/TR/css-syntax-3/#serialization

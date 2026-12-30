@@ -10,11 +10,13 @@
 /**
  * Tokenizes CSS according to the CSS Syntax Level 3 specification.
  *
- * This class follows the algorithm in https://www.w3.org/TR/css-syntax-3/ and
- * exposes a pull-based API so callers can stream over large stylesheets without
- * allocating every token up front. Each call to next_token() advances the cursor
- * and fills in metadata (type, value, raw slice, byte offsets) that the getter
- * methods read.
+ * Each call to next_token() advances to the next token. Read its type,
+ * byte offset and byte length with get_token_type(), get_token_start()
+ * and get_token_length(). None of these calls creates a WP_CSS_Token.
+ *
+ * Call get_token() for the token object. Use WP_CSS_Token::get_value()
+ * to read its decoded value and WP_CSS_Token::is_complete_token() to
+ * check whether the input ended before the token was complete.
  *
  * ## Design choices
  *
@@ -73,8 +75,31 @@
  *         echo "Bad string at byte {$processor->get_token_start()}, {$processor->get_token_length()} bytes long.\n";
  *     }
  * }
- * // Outputs: "Bad string at byte 19, 3 bytes long."
+ * // Outputs: Bad string at byte 19, 3 bytes long.
  * ```
+ *
+ * Replacing a token in the original CSS:
+ *
+ * ```php interactive
+ * $css       = 'border: 1px solid#fff';
+ * $processor = WP_CSS_Token_Processor::create( $css );
+ * while ( $processor->next_token() ) {
+ *     if ( WP_CSS_Token_Processor::TOKEN_HASH === $processor->get_token_type() ) {
+ *         $start  = $processor->get_token_start();
+ *         $length = $processor->get_token_length();
+ *         echo substr( $css, $start, $length ) . "\n";
+ *         echo substr_replace( $css, ' red', $start, $length );
+ *         break;
+ *     }
+ * }
+ * // Outputs:
+ * // #fff
+ * // border: 1px solid red
+ * ```
+ *
+ * Without the space before `red`, the tokenizer would read `solidred`
+ * as one identifier. Where whitespace would change the meaning, use
+ * an empty CSS comment to separate tokens.
  *
  * @since 7.3.0
  *
@@ -479,7 +504,12 @@ final class WP_CSS_Token_Processor {
 	/**
 	 * Creates a processor over a string of CSS.
 	 *
-	 * The CSS is read as UTF-8. Convert CSS in another encoding to UTF-8 first.
+	 * Pass decoded CSS text in UTF-8. When WP_HTML_Tag_Processor::get_attribute( 'style' )
+	 * returns a string, pass it directly. The Tag Processor has already
+	 * decoded HTML character references. Leave CSS escapes intact.
+	 *
+	 * When decoding a stylesheet, remove any leading byte order mark.
+	 * In the CSS text, U+FEFF can be part of an identifier.
 	 *
 	 * Example:
 	 *
@@ -871,9 +901,10 @@ final class WP_CSS_Token_Processor {
 	/**
 	 * Gets the current token.
 	 *
-	 * The token keeps its values after the processor moves on, so callers can
-	 * collect tokens and read them later. Calls for the same token return the
-	 * same object.
+	 * The first call for the current token creates a WP_CSS_Token. Further
+	 * calls return the same object until next_token() advances. The token
+	 * retains the original CSS so it can decode its value even after the
+	 * processor moves on.
 	 *
 	 * Example:
 	 *
@@ -884,7 +915,7 @@ final class WP_CSS_Token_Processor {
 	 *     $tokens[] = $processor->get_token();
 	 * }
 	 * echo $tokens[2]->get_value();
-	 * // Outputs: "b"
+	 * // Outputs: b
 	 * ```
 	 *
 	 * @since 7.3.0
@@ -919,7 +950,7 @@ final class WP_CSS_Token_Processor {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @return string|null
+	 * @return string|null One of the TOKEN_* constants, or null before the first token and after the last.
 	 * @phpstan-return self::TOKEN_*|null
 	 */
 	public function get_token_type(): ?string {
@@ -927,22 +958,28 @@ final class WP_CSS_Token_Processor {
 	}
 
 	/**
-	 * Gets the byte offset at which the current token starts.
+	 * Gets the zero-based byte offset of the current token in the original CSS.
+	 *
+	 * Offsets count bytes before CSS input preprocessing. A range processor
+	 * counts from the start of the full string.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @return int|null
+	 * @return int|null Byte offset, or null before the first token and after the last.
 	 */
 	public function get_token_start(): ?int {
 		return $this->token_starts_at;
 	}
 
 	/**
-	 * Gets the byte length of the current token.
+	 * Gets the byte length of the current token in the original CSS.
+	 *
+	 * The length counts bytes before CSS input preprocessing, including
+	 * delimiters and escapes as written.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @return int|null
+	 * @return int|null Byte length, or null before the first token and after the last.
 	 */
 	public function get_token_length(): ?int {
 		return $this->token_length;
