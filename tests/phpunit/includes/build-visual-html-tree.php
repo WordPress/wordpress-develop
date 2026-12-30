@@ -6,8 +6,8 @@
  * This is inspired by the representation used by the HTML5lib tests. It's been extended here for
  * blocks to render the semantic structure of blocks and their attributes.
  * The order of attributes and class names is normalized both for HTML tags and blocks.
- * The declarations in HTML tags' style attribute are written as build_style_attribute_declarations()
- * writes them.
+ * The declarations in HTML tags' style attribute are written one per line, in their original order, as
+ * build_style_attribute_declarations() writes them.
  *
  * For example, consider the following block markup:
  *
@@ -32,7 +32,10 @@
  *       }
  *       <hr>
  *         class="has-custom-classname is-style-default wp-block-separator"
- *         style="margin-top:50px;margin-bottom:50px;"
+ *         style=[
+ *           margin-top: 50px;
+ *           margin-bottom: 50px;
+ *         ]
  *
  *
  * @link https://github.com/web-platform-tests/wpt/blob/master/html/syntax/parsing/resources/README.md
@@ -169,8 +172,17 @@ function build_visual_html_tree( string $html, ?string $fragment_context ): stri
 						} elseif ( 'style' === $attribute_name ) {
 							// A value with text that is not a declaration is shown as it is.
 							$declarations = build_style_attribute_declarations( $val );
-							if ( null !== $declarations ) {
-								$val = implode( '', $declarations );
+							if ( array() === $declarations ) {
+								$val = '';
+							} elseif ( null !== $declarations ) {
+								$attribute_indent = str_repeat( $tree_indent, $tag_indent + 1 );
+
+								$output .= "{$attribute_indent}{$display_name}=[\n";
+								foreach ( $declarations as $declaration ) {
+									$output .= "{$attribute_indent}{$tree_indent}{$declaration}\n";
+								}
+								$output .= "{$attribute_indent}]\n";
+								continue;
 							}
 						}
 						$output .= str_repeat( $tree_indent, $tag_indent + 1 ) . "{$display_name}=\"{$val}\"\n";

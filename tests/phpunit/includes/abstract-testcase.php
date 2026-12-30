@@ -1617,9 +1617,10 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 	 * Check style attribute values for the same declarations.
 	 *
 	 * Given two decoded style attribute values, assert that they have the same declarations
-	 * in the same order: the same property names, priorities and value tokens, as listed by
-	 * build_style_attribute_declarations(). Whitespace and comments are ignored. The assertion
-	 * fails when either value has text that is not a declaration, a `;`, whitespace or a comment.
+	 * in the same order, in the normalized form of build_style_attribute_declarations(). The
+	 * presence of whitespace or a comment inside a value is part of the comparison, so
+	 * `rgb(1, 2, 3)` and `rgb(1,2,3)` are different. The assertion fails when either value has
+	 * text that is not a declaration, a `;`, whitespace or a comment.
 	 *
 	 * @since 7.3.0
 	 *
