@@ -250,13 +250,13 @@ function wp_get_icon( $name, $args = array() ) {
 		$processor->set_attribute( 'height', (string) $size );
 	}
 
-	if ( ! empty( $args['class'] ) ) {
+	if ( is_string( $args['class'] ) && '' !== $args['class'] ) {
 		foreach ( preg_split( '/\s+/', $args['class'], -1, PREG_SPLIT_NO_EMPTY ) as $class_name ) {
 			$processor->add_class( $class_name );
 		}
 	}
 
-	if ( ! empty( $args['label'] ) ) {
+	if ( is_string( $args['label'] ) && '' !== $args['label'] ) {
 		$processor->set_attribute( 'role', 'img' );
 		$processor->set_attribute( 'aria-label', $args['label'] );
 		$processor->remove_attribute( 'aria-hidden' );

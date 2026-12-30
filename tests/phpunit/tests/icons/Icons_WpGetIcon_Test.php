@@ -140,4 +140,17 @@ class Icons_WpGetIcon_Test extends WP_UnitTestCase {
 		$output = wp_get_icon( 'core/plus', array( 'class' => '"><script>alert(1)</script>' ) );
 		$this->assertStringNotContainsString( '<script>', $output );
 	}
+
+	public function test_zero_is_a_class_name(): void {
+		$output = wp_get_icon( 'core/plus', array( 'class' => '0' ) );
+		$this->assertStringContainsString( 'class="0"', $output );
+	}
+
+	public function test_zero_is_an_accessible_label(): void {
+		$output = wp_get_icon( 'core/plus', array( 'label' => '0' ) );
+		$this->assertStringContainsString( 'aria-label="0"', $output );
+		$this->assertStringContainsString( 'role="img"', $output );
+		$this->assertStringNotContainsString( 'aria-hidden', $output );
+		$this->assertStringNotContainsString( 'focusable', $output );
+	}
 }
