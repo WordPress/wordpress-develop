@@ -119,6 +119,23 @@ class Tests_Formatting_RemoveAccents extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Capital Eszett is converted to S outside German locales, matching ß => s.
+	 *
+	 * @ticket 67235
+	 */
+	public function test_remove_accents_capital_eszett_non_german_locale() {
+		$this->assertSame( 'S', remove_accents( 'ẞ', 'en_US' ) );
+		$this->assertSame( 'GROSE grose', remove_accents( 'GROẞE große', 'en_US' ) );
+	}
+
+	/**
+	 * @ticket 67235
+	 */
+	public function test_sanitize_title_converts_capital_eszett() {
+		$this->assertSame( 'grose-strase', sanitize_title( 'GROẞE STRAẞE' ) );
+	}
+
+	/**
 	 * @ticket 23907
 	 */
 	public function test_remove_danish_accents() {
