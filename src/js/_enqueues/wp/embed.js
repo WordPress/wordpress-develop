@@ -46,7 +46,7 @@
 		var iframes = /** @type {NodeListOf<HTMLIFrameElement>} */ ( document.querySelectorAll( 'iframe[data-secret="' + data.secret + '"]' ) ),
 			blockquotes = /** @type {NodeListOf<HTMLElement>} */ ( document.querySelectorAll( 'blockquote[data-secret="' + data.secret + '"]' ) ),
 			allowedProtocols = new RegExp( '^https?:$', 'i' ),
-			i, source, height, sourceURL, targetURL;
+			i, source, height, targetURL;
 
 		for ( i = 0; i < blockquotes.length; i++ ) {
 			blockquotes[ i ].style.display = 'none';
@@ -73,12 +73,10 @@
 				source.height = String( height );
 			} else if ( 'link' === data.message ) {
 				/* Link to a specific URL on request. */
-				sourceURL = new URL( /** @type {string} */ ( source.getAttribute( 'src' ) ) );
 				targetURL = new URL( data.value );
 
 				if (
 					allowedProtocols.test( targetURL.protocol ) &&
-					targetURL.host === sourceURL.host &&
 					document.activeElement === source
 				) {
 					/** @type {Window} */ ( window.top ).location.href = data.value;
