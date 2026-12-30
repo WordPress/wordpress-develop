@@ -1530,9 +1530,9 @@ module.exports = function(grunt) {
 				expand: true,
 				cwd: SOURCE_DIR,
 				src: [
-					'wp-{admin,includes}/images/**/*.{png,jpg,gif,jpeg}',
-					'wp-content/themes/**/*.{png,jpg,gif,jpeg}',
-					'wp-includes/js/tinymce/skins/wordpress/images/*.{png,jpg,gif,jpeg}'
+					'wp-{admin,includes}/images/**/*.{png,jpg,gif,jpeg,webp}',
+					'wp-content/themes/**/*.{png,jpg,gif,jpeg,webp}',
+					'wp-includes/js/tinymce/skins/wordpress/images/*.{png,jpg,gif,jpeg,webp}'
 				],
 				dest: SOURCE_DIR
 			}
@@ -1876,7 +1876,7 @@ module.exports = function(grunt) {
 		grunt.task.run( '_' + this.nameArgs );
 	} );
 
-	grunt.registerMultiTask( 'imagemin', 'Losslessly optimizes PNG, JPEG and GIF images.', require( './tools/imagemin/task.js' )( grunt ) );
+	grunt.registerMultiTask( 'imagemin', 'Losslessly optimizes PNG, JPEG, GIF and WebP images.', require( './tools/imagemin/task.js' )( grunt ) );
 
 	grunt.registerTask( 'precommit:image', 'Optimizes core images in preparation for a commit.', [
 		'imagemin:core'
@@ -1997,7 +1997,7 @@ module.exports = function(grunt) {
 						grunt.log.writeln( 'Configuration files modified. Running `prerelease`.' );
 						taskList.push( 'prerelease' );
 					} else {
-						if ( [ 'png', 'jpg', 'gif', 'jpeg' ].some( testExtension ) ) {
+						if ( [ 'png', 'jpg', 'gif', 'jpeg', 'webp' ].some( testExtension ) ) {
 							grunt.log.writeln( 'Image files modified. Minifying.' );
 							taskList.push( 'precommit:image' );
 						}
