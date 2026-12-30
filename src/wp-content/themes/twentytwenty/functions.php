@@ -590,7 +590,7 @@ function twentytwenty_block_editor_settings() {
 		'color' => '#' . $background_color,
 	);
 
-	// Add the accent colors to the block editor palette.
+	// Add the colors to the block editor palette.
 	add_theme_support( 'editor-color-palette', $editor_color_palette );
 
 	// Block Editor Font Sizes.
