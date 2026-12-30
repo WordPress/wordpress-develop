@@ -142,8 +142,6 @@ window.wp = window.wp || {};
 		return wp.mediaUtils.transformAttachment( response );
 	}
 
-	const deletedAttachmentIds = new Set();
-
 	/**
 	 * Deletes an attachment whose client-side processing failed outright.
 	 *
@@ -156,13 +154,6 @@ window.wp = window.wp || {};
 	 * @return {Promise<unknown>} Resolves once the attachment is deleted.
 	 */
 	function mediaDelete( id ) {
-		// Both the upload-media store (when every sub-size fails) and
-		// entry.fail() may request deletion for the same attachment.
-		if ( deletedAttachmentIds.has( id ) ) {
-			return Promise.resolve();
-		}
-		deletedAttachmentIds.add( id );
-
 		return wp.apiFetch( {
 			path: '/wp/v2/media/' + id + '?force=true',
 			method: 'DELETE',
@@ -284,6 +275,10 @@ window.wp = window.wp || {};
 
 			present.add( item.onSuccess );
 			entry.seen = true;
+			entry.lastOperation = item.currentOperation || '';
+			entry.hasSubSizes = Boolean(
+				item.subSizes && item.subSizes.length > 0
+			);
 			if ( item.attachment && item.attachment.id ) {
 				entry.attachmentId = item.attachment.id;
 			}
@@ -658,6 +653,8 @@ window.wp = window.wp || {};
 			totals: null,
 			seen: false,
 			attachmentId: 0,
+			lastOperation: '',
+			hasSubSizes: false,
 			fail: function ( error ) {
 				if ( ! entries.delete( onSuccess ) ) {
 					return;
@@ -665,8 +662,17 @@ window.wp = window.wp || {};
 				// The original already reached the server (finalize failed,
 				// say), so delete it: otherwise a retry leaves a duplicate
 				// next to an attachment whose metadata was never finalized.
-				// The store only deletes it itself when every sub-size failed.
-				if ( entry.attachmentId ) {
+				// The store deletes it itself when every sub-size fails
+				// (during THUMBNAIL_GENERATION with no sub-sizes created),
+				// whether configured by this pipeline or the block editor.
+				const storeSettings = wp.data
+					.select( uploadStore )
+					.getSettings();
+				const storeDeleted =
+					Boolean( storeSettings && storeSettings.mediaDelete ) &&
+					'THUMBNAIL_GENERATION' === entry.lastOperation &&
+					! entry.hasSubSizes;
+				if ( entry.attachmentId && ! storeDeleted ) {
 					mediaDelete( entry.attachmentId ).catch( function () {} );
 				}
 				if ( callbacks.onError ) {
