@@ -2165,16 +2165,22 @@ p.auto-update-status {
 .contextual-help-tabs-wrap {
 	padding: 0 20px;
 	overflow: auto;
+	display: grid;
 }
 
+/* Stack all panels in one grid cell so the tallest one sets a fixed height (#65744). */
 .help-tab-content {
-	display: none;
+	grid-column: 1;
+	grid-row: 1;
+	visibility: hidden;
+	pointer-events: none;
 	margin: 0 22px 12px 0;
 	line-height: 1.6;
 }
 
 .help-tab-content.active {
-	display: block;
+	visibility: visible;
+	pointer-events: auto;
 }
 
 .help-tab-content ul li {
