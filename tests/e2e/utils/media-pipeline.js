@@ -256,8 +256,11 @@ export function tile( scope, name ) {
 }
 
 /**
- * Whether the browser honors Document-Isolation-Policy, by the same rule as
- * wp_is_document_isolation_policy_supported(): Chromium 137 or newer.
+ * Whether the browser honors Document-Isolation-Policy: Chromium 137 or newer.
+ *
+ * wp_is_document_isolation_policy_supported() also sends the header to
+ * WebKit, but WebKit only honors it with site isolation on, which
+ * Playwright's WebKit cannot be assumed to have.
  *
  * @param {string}                             browserName
  * @param {import('@playwright/test').Browser} browser
