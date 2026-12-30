@@ -998,13 +998,19 @@ switch ( $action ) {
 		break;
 }
 ?>
-<script>
-	if (window.location.hash == '#password') {
-		document.getElementById('pass1').focus();
+<?php
+wp_print_inline_script_tag(
+	<<<'JS'
+	if ( window.location.hash == '#password' ) {
+		document.getElementById( 'pass1' ).focus();
 	}
-</script>
+	JS
+);
+?>
 
-<script>
+<?php
+wp_print_inline_script_tag(
+	<<<'JS'
 	jQuery( function( $ ) {
 		var languageSelect = $( '#locale' );
 		$( 'form' ).on( 'submit', function() {
@@ -1017,7 +1023,9 @@ switch ( $action ) {
 			}
 		});
 	} );
-</script>
+	JS
+);
+?>
 
 <?php if ( isset( $application_passwords_list_table ) ) : ?>
 	<script type="text/html" id="tmpl-new-application-password">
