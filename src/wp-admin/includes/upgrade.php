@@ -892,10 +892,6 @@ function upgrade_all() {
 		upgrade_700();
 	}
 
-	if ( $wp_current_db_version < 64337 ) {
-		upgrade_720();
-	}
-
 	maybe_disable_link_manager();
 
 	maybe_disable_automattic_widgets();
@@ -2507,23 +2503,6 @@ function upgrade_700() {
 }
 
 /**
- * Executes changes made in WordPress 7.2.
- *
- * @ignore
- * @since 7.2.0
- *
- * @global int $wp_current_db_version The old (current) database version.
- */
-function upgrade_720(): void {
-	global $wp_current_db_version;
-
-	// Grant the Secrets API's site-level capability to administrators.
-	if ( $wp_current_db_version < 64337 ) {
-		populate_roles_720();
-	}
-}
-
-/**
  * Executes network-level upgrade routines.
  *
  * @since 3.0.0
@@ -3716,6 +3695,8 @@ function make_site_theme() {
  *
  * @param int $level User level.
  * @return string User role name.
+ *
+ * @phpstan-pure
  */
 function translate_level_to_role( $level ) {
 	switch ( $level ) {

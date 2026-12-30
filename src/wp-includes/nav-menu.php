@@ -85,7 +85,7 @@ function is_nav_menu( $menu ) {
  *
  * @global array $_wp_registered_nav_menus
  *
- * @param string[] $locations Associative array of menu location identifiers (like a slug) and descriptive text.
+ * @param array<string, string> $locations Associative array of menu location identifiers (like a slug) and descriptive text.
  */
 function register_nav_menus( $locations = array() ) {
 	global $_wp_registered_nav_menus;
@@ -734,12 +734,8 @@ function wp_get_nav_menu_items( $menu, $args = array() ) {
 		),
 	);
 	$args     = wp_parse_args( $args, $defaults );
-	if ( $menu->count > 0 ) {
-		$items = get_posts( $args );
-	} else {
-		$items = array();
-	}
 
+	$items = get_posts( $args );
 	$items = array_map( 'wp_setup_nav_menu_item', $items );
 
 	if ( ! is_admin() ) { // Remove invalid items only on front end.
@@ -1326,6 +1322,8 @@ function wp_map_nav_menu_locations( $new_nav_menu_locations, $old_nav_menu_locat
  *
  * @param array $menu_item_data The menu item data array.
  * @return array The menu item data with reset menu_item_parent.
+ *
+ * @phpstan-pure
  */
 function _wp_reset_invalid_menu_item_parent( $menu_item_data ) {
 	if ( ! is_array( $menu_item_data ) ) {

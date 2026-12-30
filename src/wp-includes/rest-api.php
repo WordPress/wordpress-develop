@@ -9,8 +9,6 @@
 
 /**
  * Version number for our API.
- *
- * @var string
  */
 define( 'REST_API_VERSION', '2.0' );
 
@@ -454,7 +452,11 @@ function create_initial_rest_routes() {
  * @global WP $wp Current WordPress environment instance.
  */
 function rest_api_loaded() {
-	if ( empty( $GLOBALS['wp']->query_vars['rest_route'] ) ) {
+	/*
+	 * Admin screens call wp() for list queries; they are never REST entry points.
+	 * Check WP_ADMIN rather than is_admin(), which follows the current screen.
+	 */
+	if ( empty( $GLOBALS['wp']->query_vars['rest_route'] ) || defined( 'WP_ADMIN' ) ) {
 		return;
 	}
 
@@ -481,7 +483,6 @@ function rest_api_loaded() {
 	 * Whether this is a REST Request.
 	 *
 	 * @since 4.4.0
-	 * @var bool
 	 */
 	define( 'REST_REQUEST', true );
 
@@ -531,6 +532,8 @@ function rest_get_url_prefix() {
  * @param string   $path    Optional. REST route. Default '/'.
  * @param string   $scheme  Optional. Sanitization scheme. Default 'rest'.
  * @return string Full URL to the endpoint.
+ *
+ * @phpstan-return non-falsy-string
  */
 function get_rest_url( $blog_id = null, $path = '/', $scheme = 'rest' ) {
 	if ( empty( $path ) ) {
@@ -589,6 +592,8 @@ function get_rest_url( $blog_id = null, $path = '/', $scheme = 'rest' ) {
 	 * @param string   $path    REST route.
 	 * @param int|null $blog_id Blog ID.
 	 * @param string   $scheme  Sanitization scheme.
+	 *
+	 * @phpstan-param non-falsy-string $url
 	 */
 	return apply_filters( 'rest_url', $url, $path, $blog_id, $scheme );
 }
@@ -603,6 +608,8 @@ function get_rest_url( $blog_id = null, $path = '/', $scheme = 'rest' ) {
  * @param string $path   Optional. REST route. Default empty.
  * @param string $scheme Optional. Sanitization scheme. Default 'rest'.
  * @return string Full URL to the endpoint.
+ *
+ * @phpstan-return non-falsy-string
  */
 function rest_url( $path = '', $scheme = 'rest' ) {
 	return get_rest_url( null, $path, $scheme );
@@ -1022,6 +1029,8 @@ function rest_send_allow_header( $response, $server, $request ) {
  * @param array $array2 An array to compare keys against.
  * @return array An associative array containing all the entries of array1 which have keys
  *               that are present in all arguments.
+ *
+ * @phpstan-pure
  */
 function _rest_array_intersect_key_recursive( $array1, $array2 ) {
 	$array1 = array_intersect_key( $array1, $array2 );
@@ -1544,6 +1553,8 @@ function rest_get_date_with_gmt( $date, $is_utc = false ) {
  * @since 4.7.0
  *
  * @return int 401 if the user is not logged in, 403 if the user is logged in.
+ *
+ * @phpstan-return 401|403
  */
 function rest_authorization_required_code() {
 	return is_user_logged_in() ? 403 : 401;
@@ -1642,6 +1653,7 @@ function rest_is_ip_address( $ip ) {
  * @param bool|string|int $value The value being evaluated.
  * @return bool Returns the proper associated boolean value.
  *
+ * @phpstan-pure
  * @phpstan-return (
  *     $value is false|''|'0'|0|'false'|'False'|'FALSE'
  *         ? false
@@ -1666,8 +1678,11 @@ function rest_sanitize_boolean( $value ) {
  *
  * @since 4.7.0
  *
- * @param bool|string $maybe_bool The value being evaluated.
+ * @param mixed $maybe_bool The value being evaluated.
  * @return bool True if a boolean, otherwise false.
+ *
+ * @phpstan-pure
+ * @phpstan-assert-if-true bool|int|string $maybe_bool
  */
 function rest_is_boolean( $maybe_bool ) {
 	if ( is_bool( $maybe_bool ) ) {
@@ -1710,6 +1725,8 @@ function rest_is_boolean( $maybe_bool ) {
  *
  * @param mixed $maybe_integer The value being evaluated.
  * @return bool True if an integer, otherwise false.
+ *
+ * @phpstan-assert-if-true int|float|string $maybe_integer
  */
 function rest_is_integer( $maybe_integer ): bool {
 	if ( is_int( $maybe_integer ) ) {
@@ -2281,6 +2298,8 @@ function rest_validate_enum( $value, $args, $param ) {
  * @since 5.6.0
  *
  * @return string[] All valid JSON schema properties.
+ *
+ * @phpstan-pure
  */
 function rest_get_allowed_schema_keywords() {
 	return array(
@@ -2703,6 +2722,7 @@ function rest_validate_array_value_from_schema( $value, $args, $param ) {
  * Validates a number value based on a schema.
  *
  * @since 5.7.0
+ * @since 7.3.0 Values that are not finite numbers are no longer valid.
  *
  * @param mixed  $value The value to validate.
  * @param array  $args  Schema array to use for validation.
@@ -2711,6 +2731,16 @@ function rest_validate_array_value_from_schema( $value, $args, $param ) {
  */
 function rest_validate_number_value_from_schema( $value, $args, $param ) {
 	if ( ! is_numeric( $value ) ) {
+		return new WP_Error(
+			'rest_invalid_type',
+			/* translators: 1: Parameter, 2: Type name. */
+			sprintf( __( '%1$s is not of type %2$s.' ), $param, $args['type'] ),
+			array( 'param' => $param )
+		);
+	}
+
+	// A value beyond the range of a float, such as `1e400`, is infinite and cannot be used as a number.
+	if ( ! is_finite( (float) $value ) ) {
 		return new WP_Error(
 			'rest_invalid_type',
 			/* translators: 1: Parameter, 2: Type name. */
@@ -3302,8 +3332,10 @@ function rest_filter_response_by_context( $response_data, $schema, $context ) {
  * @since 5.5.0
  * @since 5.6.0 Support the "patternProperties" keyword.
  *
- * @param array $schema The schema to modify.
- * @return array The modified schema.
+ * @param array<string, mixed> $schema The schema to modify.
+ * @return array<string, mixed> The modified schema.
+ *
+ * @phpstan-pure
  */
 function rest_default_additional_properties_to_false( $schema ) {
 	$type = (array) $schema['type'];

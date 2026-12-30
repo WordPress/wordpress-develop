@@ -258,6 +258,11 @@ function wp_date( $format, $timestamp = null, $timezone = null ) {
 	}
 
 	$datetime = date_create( '@' . $timestamp );
+
+	if ( false === $datetime ) {
+		return false;
+	}
+
 	$datetime->setTimezone( $timezone );
 
 	if ( empty( $wp_locale->month ) || empty( $wp_locale->weekday ) ) {
@@ -269,7 +274,7 @@ function wp_date( $format, $timestamp = null, $timezone = null ) {
 		$new_format    = '';
 		$format_length = strlen( $format );
 		$month         = $wp_locale->get_month( $datetime->format( 'm' ) );
-		$weekday       = $wp_locale->get_weekday( $datetime->format( 'w' ) );
+		$weekday       = $wp_locale->get_weekday( (int) $datetime->format( 'w' ) );
 
 		for ( $i = 0; $i < $format_length; $i++ ) {
 			switch ( $format[ $i ] ) {
@@ -1036,6 +1041,8 @@ function wp_get_http_headers( $url, $deprecated = false ) {
  * @global string $previousday The day of the previous post in the loop.
  *
  * @return int 1 when new day, 0 if not a new day.
+ *
+ * @phpstan-return 0|1
  */
 function is_new_day() {
 	global $currentday, $previousday;
@@ -1289,6 +1296,7 @@ function wp_removable_query_args() {
 		'skipped',
 		'spammed',
 		'trashed',
+		'translation_updates',
 		'unspammed',
 		'untrashed',
 		'update',
@@ -1315,6 +1323,7 @@ function wp_removable_query_args() {
  * @param array $input_array Array to walk while sanitizing contents.
  * @return array Sanitized $input_array.
  *
+ * @phpstan-pure
  * @phpstan-template T of array
  * @phpstan-param T $input_array
  * @phpstan-return array<key-of<T>, ( value-of<T> is string ? string : value-of<T> )>
@@ -1582,6 +1591,115 @@ function nocache_headers() {
 }
 
 /**
+ * Defines a cookie to be sent along with the rest of the HTTP headers.
+ *
+ * Wrapper for PHP's native setcookie() that provides a filter to adjust the
+ * options for all cookies in one place, and a short-circuit filter to prevent
+ * a cookie from being sent.
+ *
+ * The 'samesite' option defaults to 'Lax'. All other options are passed to
+ * setcookie() unchanged, so its native defaults apply to any that are omitted.
+ *
+ * @since 7.3.0
+ *
+ * @param string $name    The name of the cookie.
+ * @param string $value   The value of the cookie.
+ * @param array  $options {
+ *     Optional. Options to pass to setcookie(). Default empty array.
+ *
+ *     @type int                   $expires  The time the cookie expires, as a Unix timestamp.
+ *     @type string                $path     The path on the server in which the cookie will be available on.
+ *     @type string                $domain   The (sub)domain that the cookie is available to.
+ *     @type bool                  $secure   Indicates that the cookie should only be transmitted over a secure HTTPS connection from the client.
+ *     @type bool                  $httponly When true the cookie will be made accessible only through the HTTP protocol.
+ *     @type 'Lax'|'Strict'|'None' $samesite Whether the cookie should be available for cross-site requests. Default 'Lax'.
+ * }
+ * @return bool Whether the cookie was sent successfully.
+ */
+function wp_set_cookie( string $name, string $value, array $options = array() ): bool {
+	$options = array_merge(
+		array(
+			'samesite' => 'Lax',
+		),
+		$options
+	);
+
+	/**
+	 * Filters the options used when a cookie is sent to the browser.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $options {
+	 *     The options to pass to setcookie().
+	 *
+	 *     @type int                   $expires  The time the cookie expires, as a Unix timestamp.
+	 *     @type string                $path     The path on the server in which the cookie will be available on.
+	 *     @type string                $domain   The (sub)domain that the cookie is available to.
+	 *     @type bool                  $secure   Indicates that the cookie should only be transmitted over a secure HTTPS connection from the client.
+	 *     @type bool                  $httponly When true the cookie will be made accessible only through the HTTP protocol.
+	 *     @type 'Lax'|'Strict'|'None' $samesite Whether the cookie should be available for cross-site requests. Default 'Lax'.
+	 * }
+	 * @param string $name    The name of the cookie.
+	 * @param string $value   The value of the cookie.
+	 */
+	$options = apply_filters( 'wp_set_cookie_options', $options, $name, $value );
+
+	/**
+	 * Filters whether a cookie should be sent to the browser.
+	 *
+	 * Returning false prevents the cookie from being sent.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool   $send    Whether to send the cookie. Default true.
+	 * @param string $name    The name of the cookie.
+	 * @param string $value   The value of the cookie.
+	 * @param array  $options {
+	 *     The options to pass to setcookie().
+	 *
+	 *     @type int                   $expires  The time the cookie expires, as a Unix timestamp.
+	 *     @type string                $path     The path on the server in which the cookie will be available on.
+	 *     @type string                $domain   The (sub)domain that the cookie is available to.
+	 *     @type bool                  $secure   Indicates that the cookie should only be transmitted over a secure HTTPS connection from the client.
+	 *     @type bool                  $httponly When true the cookie will be made accessible only through the HTTP protocol.
+	 *     @type 'Lax'|'Strict'|'None' $samesite Whether the cookie should be available for cross-site requests. Default 'Lax'.
+	 * }
+	 */
+	if ( ! apply_filters( 'send_cookie', true, $name, $value, $options ) ) {
+		return false;
+	}
+
+	return setcookie( $name, $value, $options );
+}
+
+/**
+ * Removes a cookie from the browser.
+ *
+ * Sends a cookie with an empty value and an expiry time in the past, which
+ * instructs the browser to delete it. The path and domain must match those
+ * used when the cookie was originally set for the removal to take effect.
+ *
+ * @since 7.3.0
+ *
+ * @param string $name    The name of the cookie.
+ * @param array  $options {
+ *     The options to pass to setcookie(). Default empty array.
+ *
+ *     @type string                $path     The path on the server in which the cookie will be available on.
+ *     @type string                $domain   The (sub)domain that the cookie is available to.
+ *     @type bool                  $secure   Indicates that the cookie should only be transmitted over a secure HTTPS connection from the client.
+ *     @type bool                  $httponly When true the cookie will be made accessible only through the HTTP protocol.
+ *     @type 'Lax'|'Strict'|'None' $samesite Whether the cookie should be available for cross-site requests. Default 'Lax'.
+ * }
+ * @return bool Whether the cookie was removed successfully.
+ */
+function wp_remove_cookie( string $name, array $options = array() ): bool {
+	$options['expires'] = time() - YEAR_IN_SECONDS;
+
+	return wp_set_cookie( $name, ' ', $options );
+}
+
+/**
  * Sets the HTTP headers for caching for 10 days with JavaScript content type.
  *
  * @since 2.1.0
@@ -1618,6 +1736,7 @@ function get_num_queries() {
  * @param string $yn Character string containing either 'y' (yes) or 'n' (no).
  * @return bool True if 'y', false on anything else.
  *
+ * @phpstan-pure
  * @phpstan-return ( $yn is 'y'|'Y' ? true : false )
  */
 function bool_from_yn( $yn ) {
@@ -2572,7 +2691,7 @@ function _wp_upload_dir( $time = null ) {
 			 *
 			 * Rather than UPLOADS, we actually use BLOGUPLOADDIR if it is set, as it is absolute.
 			 * (And it will be set, see ms_upload_constants().) Otherwise, UPLOADS can be used, as
-			 * as it is relative to ABSPATH. For the final piece: when UPLOADS is used with ms-files
+			 * it is relative to ABSPATH. For the final piece: when UPLOADS is used with ms-files
 			 * rewriting in multisite, the resulting URL is /files. (#WP22702 for background.)
 			 */
 
@@ -3306,8 +3425,24 @@ function wp_check_filetype_and_ext( $file, $filename, $mimes = null ) {
 			 * and some media files are commonly named with the wrong extension (.mov instead of .mp4)
 			 */
 			if ( substr( $real_mime, 0, strcspn( $real_mime, '/' ) ) !== substr( $type, 0, strcspn( $type, '/' ) ) ) {
-				$type = false;
-				$ext  = false;
+				/*
+				 * Audio stored in an MP4/ISO-BMFF container (such as .m4a and .m4b, and
+				 * some .mp3 files produced by mobile recorders) is frequently detected as
+				 * video/mp4. Allow these known audio-in-video-container confusions rather
+				 * than rejecting a legitimate audio file whose major types don't match.
+				 * Also allow `video/3gpp`, as a RFC 3839 specification-compliant container
+				 * for audio-only content.
+				 */
+				$cross_container_types = array(
+					'audio/mpeg' => array( 'video/mp4', 'video/3gpp' ),
+				);
+
+				if ( empty( $cross_container_types[ $type ] )
+					|| ! in_array( $real_mime, $cross_container_types[ $type ], true )
+				) {
+					$type = false;
+					$ext  = false;
+				}
 			}
 		} elseif ( 'text/plain' === $real_mime ) {
 			// A few common file types are occasionally detected as text/plain; allow those.
@@ -3354,6 +3489,19 @@ function wp_check_filetype_and_ext( $file, $filename, $mimes = null ) {
 				true
 			)
 			) {
+				$type = false;
+				$ext  = false;
+			}
+		} elseif ( in_array( $real_mime, array( 'font/ttf', 'font/sfnt' ), true ) ) {
+			/*
+			 * libmagic 5.47 changed the type reported for TrueType fonts from font/sfnt to the
+			 * canonical font/ttf. PHP 8.6 bundles a libmagic version with this change, but PHP
+			 * builds that use the system libmagic can report either type, so both are accepted
+			 * for TrueType fonts.
+			 *
+			 * @link https://github.com/file/file/commit/6481672a8eb64c2758bf6429d9a76ee5a22174e9
+			 */
+			if ( ! in_array( $type, array( 'font/ttf', 'font/sfnt' ), true ) ) {
 				$type = false;
 				$ext  = false;
 			}
@@ -4491,6 +4639,7 @@ function _wp_die_process_input( $message, $title = '', $args = array() ) {
  *                     greater than 0. Default 512.
  * @return string|false The JSON encoded string, or false if it cannot be encoded.
  *
+ * @phpstan-param positive-int $depth
  * @phpstan-return non-empty-string|false
  */
 function wp_json_encode( $value, $flags = 0, $depth = 512 ) {
@@ -4773,13 +4922,13 @@ function wp_check_jsonp_callback( $callback ) {
  * }
  *
  * @return mixed Returns the value encoded in JSON in appropriate PHP type.
- *               `null` is returned if the file is not found, or its content can't be decoded.
+ *               `null` is returned if the file is not found, is not a readable file,
+ *               or its content can't be decoded.
  */
 function wp_json_file_decode( $filename, $options = array() ) {
-	$result   = null;
-	$filename = wp_normalize_path( realpath( $filename ) );
+	$normalized_filename = wp_normalize_path( realpath( $filename ) );
 
-	if ( ! $filename ) {
+	if ( ! $normalized_filename ) {
 		wp_trigger_error(
 			__FUNCTION__,
 			sprintf(
@@ -4788,11 +4937,22 @@ function wp_json_file_decode( $filename, $options = array() ) {
 				$filename
 			)
 		);
-		return $result;
+		return null;
+	}
+	if ( ! is_file( $normalized_filename ) || ! is_readable( $normalized_filename ) ) {
+		wp_trigger_error(
+			__FUNCTION__,
+			sprintf(
+				/* translators: %s: Path to the JSON file. */
+				__( '%s is not a readable file.' ),
+				$filename
+			)
+		);
+		return null;
 	}
 
 	$options      = wp_parse_args( $options, array( 'associative' => false ) );
-	$decoded_file = json_decode( file_get_contents( $filename ), $options['associative'] );
+	$decoded_file = json_decode( file_get_contents( $normalized_filename ), $options['associative'] );
 
 	if ( JSON_ERROR_NONE !== json_last_error() ) {
 		wp_trigger_error(
@@ -4804,7 +4964,7 @@ function wp_json_file_decode( $filename, $options = array() ) {
 				json_last_error_msg()
 			)
 		);
-		return $result;
+		return null;
 	}
 
 	return $decoded_file;
@@ -5093,6 +5253,7 @@ function wp_parse_args( $args, $defaults = array() ): array {
  * @param mixed[]|string|int $input_list List of values.
  * @return array Array of scalar values. A string is split into a list, while an array
  *               keeps its keys, so the result is not necessarily a list.
+ * @phpstan-pure
  * @phpstan-return (
  *     $input_list is string|int ? list<string> : (
  *         $input_list is array<string> ? array<string> : array<scalar>
@@ -5124,6 +5285,7 @@ function wp_parse_list( $input_list ): array {
  * @return int[] Sanitized array of IDs. May include zero. Keys are preserved
  *               from the input and `array_unique()` may leave gaps, so the
  *               result is not necessarily a list.
+ * @phpstan-pure
  * @phpstan-return array<non-negative-int>
  */
 function wp_parse_id_list( $input_list ): array {
@@ -5167,13 +5329,14 @@ function wp_parse_slug_list( $input_list ): array {
  *
  * @since 3.1.0
  *
- * @param array<string, mixed> $input_array The original array.
- * @param string[]             $keys        The list of keys.
- * @return array<string, mixed> The array slice.
+ * @param array<int|string, mixed> $input_array The original array.
+ * @param array<int|string>        $keys        The list of keys.
+ * @return array<int|string, mixed> The array slice.
  *
- * @phpstan-template TKey of string
+ * @phpstan-pure
+ * @phpstan-template TKey of array-key
  * @phpstan-template TValue
- * @phpstan-param array<string, TValue> $input_array
+ * @phpstan-param array<TValue> $input_array
  * @phpstan-param array<TKey> $keys
  * @phpstan-return array<TKey, TValue>
  */
@@ -5236,6 +5399,8 @@ function wp_recursive_ksort( &$input_array ) {
  * @param mixed $default_value Optional. The return value if the path does not exist within the array,
  *                             or if `$input_array` or `$path` are not arrays. Default null.
  * @return mixed The value from the path specified.
+ *
+ * @phpstan-pure
  */
 function _wp_array_get( $input_array, $path, $default_value = null ) {
 	// Confirm $path is valid.
@@ -5450,6 +5615,7 @@ function _wp_to_kebab_case( $input_string ) {
  *
  * @phpstan-assert-if-true array<int, mixed> $data
  *
+ * @phpstan-pure
  * @phpstan-return ( $data is array<int, mixed> ? true : false )
  */
 function wp_is_numeric_array( $data ): bool {
@@ -6269,6 +6435,8 @@ function _doing_it_wrong( $function_name, $message, $version ) {
  *                              before passing to this function to avoid being stripped {@see wp_kses()}.
  * @param int    $error_level   Optional. The designated error type for this error.
  *                              Only works with E_USER family of constants. Default E_USER_NOTICE.
+ *
+ * @phpstan-param E_USER_ERROR|E_USER_WARNING|E_USER_NOTICE|E_USER_DEPRECATED $error_level
  */
 function wp_trigger_error( $function_name, $message, $error_level = E_USER_NOTICE ) {
 	/**
@@ -6705,6 +6873,8 @@ function is_main_network( $network_id = null ) {
  * @since 4.3.0
  *
  * @return int The ID of the main network.
+ *
+ * @phpstan-return non-negative-int
  */
 function get_main_network_id() {
 	if ( ! is_multisite() ) {
@@ -6734,6 +6904,8 @@ function get_main_network_id() {
 	 * @since 4.3.0
 	 *
 	 * @param int $main_network_id The ID of the main network.
+	 *
+	 * @phpstan-param non-negative-int $main_network_id
 	 */
 	return (int) apply_filters( 'get_main_network_id', $main_network_id );
 }
@@ -6890,7 +7062,7 @@ function wp_timezone_choice( $selected_zone, $locale = null ) {
 			1 => ! empty( $zone[1] ),
 			2 => ! empty( $zone[2] ),
 		);
-		$exists[3] = ( $exists[0] && 'Etc' !== $zone[0] );
+		$exists[3] = $exists[0];
 		$exists[4] = ( $exists[1] && $exists[3] );
 		$exists[5] = ( $exists[2] && $exists[3] );
 
@@ -6971,8 +7143,34 @@ function wp_timezone_choice( $selected_zone, $locale = null ) {
 	$structure[] = '</optgroup>';
 
 	// Do manual UTC offsets.
-	$structure[]  = '<optgroup label="' . esc_attr__( 'Manual Offsets' ) . '" dir="auto">';
-	$offset_range = array(
+	$structure[] = '<optgroup label="' . esc_attr__( 'Manual Offsets' ) . '" dir="auto">';
+	foreach ( _wp_get_timezone_offset_choices() as $offset_value ) {
+		$offset_name = str_replace( array( '.25', '.5', '.75' ), array( ':15', ':30', ':45' ), $offset_value );
+		$selected    = '';
+		if ( $offset_value === $selected_zone ) {
+			$selected = 'selected="selected" ';
+		}
+		$structure[] = '<option ' . $selected . 'value="' . esc_attr( $offset_value ) . '" dir="auto">' . esc_html( $offset_name ) . '</option>';
+	}
+	$structure[] = '</optgroup>';
+
+	return implode( "\n", $structure );
+}
+
+/**
+ * Retrieves the manual UTC offsets that the timezone list offers.
+ *
+ * Each offset is returned as the value of its option in wp_timezone_choice(), such as `UTC+2`
+ * or `UTC-5.5`. Choosing one of them in Settings > General stores the offset in the
+ * `gmt_offset` option and empties the `timezone_string` option.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return string[] The manual UTC offsets, from `UTC-12` to `UTC+14`.
+ */
+function _wp_get_timezone_offset_choices() {
+	$offsets = array(
 		-12,
 		-11.5,
 		-11,
@@ -7029,26 +7227,58 @@ function wp_timezone_choice( $selected_zone, $locale = null ) {
 		13.75,
 		14,
 	);
-	foreach ( $offset_range as $offset ) {
-		if ( 0 <= $offset ) {
-			$offset_name = '+' . $offset;
-		} else {
-			$offset_name = (string) $offset;
-		}
 
-		$offset_value = $offset_name;
-		$offset_name  = str_replace( array( '.25', '.5', '.75' ), array( ':15', ':30', ':45' ), $offset_name );
-		$offset_name  = 'UTC' . $offset_name;
-		$offset_value = 'UTC' . $offset_value;
-		$selected     = '';
-		if ( $offset_value === $selected_zone ) {
-			$selected = 'selected="selected" ';
-		}
-		$structure[] = '<option ' . $selected . 'value="' . esc_attr( $offset_value ) . '" dir="auto">' . esc_html( $offset_name ) . '</option>';
+	return array_map( '_wp_get_timezone_offset_choice', $offsets );
+}
+
+/**
+ * Retrieves the timezone list value of a UTC offset.
+ *
+ * Returns the value the timezone list in wp_timezone_choice() uses for a manual UTC offset,
+ * such as `UTC+2` for an offset of 2 hours, `UTC-5.5` for -5.5 hours, and `UTC+0` for no offset.
+ * Settings > General selects this value for a site without a timezone string.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $offset The UTC offset in hours, as stored in the `gmt_offset` option. A value that
+ *                      is not numeric, such as an empty string, is read as no offset.
+ * @return string The timezone list value of the offset.
+ */
+function _wp_get_timezone_offset_choice( $offset ) {
+	$offset = is_numeric( $offset ) ? (float) $offset : 0.0;
+
+	// Also matches -0.0, which would read as `UTC+-0`.
+	if ( 0.0 === $offset ) {
+		return 'UTC+0';
 	}
-	$structure[] = '</optgroup>';
 
-	return implode( "\n", $structure );
+	return $offset < 0 ? 'UTC' . $offset : 'UTC+' . $offset;
+}
+
+/**
+ * Parses the UTC offset of a manual offset timezone value.
+ *
+ * Returns the offset that Settings > General stores in the `gmt_offset` option for a timezone
+ * value that starts with `UTC+` or `UTC-`, such as `2` for `UTC+2` and `-5.5` for `UTC-5.5`.
+ * Other values, such as `UTC` and timezone identifiers, are stored in the `timezone_string`
+ * option instead.
+ *
+ * The value is not checked against the offsets that the timezone list offers,
+ * see _wp_get_timezone_offset_choices().
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $choice The timezone value, such as `UTC+2` or `Europe/Lisbon`.
+ * @return string|null The UTC offset, or null when the value is not a manual offset.
+ */
+function _wp_parse_timezone_offset_choice( $choice ) {
+	if ( ! is_string( $choice ) || ! preg_match( '/^UTC[+-]/', $choice ) ) {
+		return null;
+	}
+
+	return preg_replace( '/UTC\+?/', '', $choice );
 }
 
 /**
@@ -7094,6 +7324,7 @@ function wp_scheduled_delete() {
 		if ( ! $del_post || 'trash' !== $del_post->post_status ) {
 			delete_post_meta( $post_id, '_wp_trash_meta_status' );
 			delete_post_meta( $post_id, '_wp_trash_meta_time' );
+			wp_untrash_post_comments( $post_id );
 		} else {
 			wp_delete_post( $post_id );
 		}
@@ -7216,6 +7447,8 @@ function __return_false() { // phpcs:ignore WordPress.NamingConventions.ValidFun
  * @since 3.0.0
  *
  * @return int 0.
+ *
+ * @phpstan-return 0
  */
 function __return_zero() { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.FunctionDoubleUnderscore,PHPCompatibility.FunctionNameRestrictions.ReservedFunctionNames.FunctionDoubleUnderscore
 	return 0;
@@ -7229,6 +7462,8 @@ function __return_zero() { // phpcs:ignore WordPress.NamingConventions.ValidFunc
  * @since 3.0.0
  *
  * @return array Empty array.
+ *
+ * @phpstan-return array{}
  */
 function __return_empty_array() { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.FunctionDoubleUnderscore,PHPCompatibility.FunctionNameRestrictions.ReservedFunctionNames.FunctionDoubleUnderscore
 	return array();
@@ -7257,6 +7492,8 @@ function __return_null() { // phpcs:ignore WordPress.NamingConventions.ValidFunc
  * @see __return_null()
  *
  * @return string Empty string.
+ *
+ * @phpstan-return ''
  */
 function __return_empty_string() { // phpcs:ignore WordPress.NamingConventions.ValidFunctionName.FunctionDoubleUnderscore,PHPCompatibility.FunctionNameRestrictions.ReservedFunctionNames.FunctionDoubleUnderscore
 	return '';
@@ -7945,6 +8182,8 @@ function reset_mbstring_encoding() {
  *
  * @param mixed $value Boolean value to validate.
  * @return bool Whether the value is validated.
+ *
+ * @phpstan-pure
  */
 function wp_validate_boolean( $value ) {
 	if ( is_bool( $value ) ) {
@@ -8345,6 +8584,7 @@ function wp_unique_prefixed_id( $prefix = '' ) {
  * @param string $prefix Optional. A prefix to prepend to the generated ID. Default empty string.
  * @return string The generated unique ID for the array.
  *
+ * @phpstan-param non-empty-array $data
  * @phpstan-return ( $prefix is lowercase-string ? lowercase-string&non-falsy-string : non-falsy-string )
  */
 function wp_unique_id_from_values( array $data, string $prefix = '' ): string {
@@ -9299,6 +9539,8 @@ function is_wp_version_compatible( $required ) {
  *
  * @param string $required Minimum required PHP version.
  * @return bool True if required version is compatible or empty, false if not.
+ *
+ * @phpstan-pure
  */
 function is_php_version_compatible( $required ) {
 	return empty( $required ) || version_compare( PHP_VERSION, $required, '>=' );
@@ -9315,6 +9557,8 @@ function is_php_version_compatible( $required ) {
  * @param int|float $actual    The actual number.
  * @param int|float $precision Optional. The allowed variation. Default 1.
  * @return bool Whether the numbers match within the specified precision.
+ *
+ * @phpstan-pure
  */
 function wp_fuzzy_number_match( $expected, $actual, $precision = 1 ) {
 	return abs( (float) $expected - (float) $actual ) <= $precision;
@@ -9479,6 +9723,8 @@ function wp_admin_notice( $message, $args = array() ) {
  *
  * @param string $mime_type The mime type to check.
  * @return bool Whether the mime type is for a HEIC/HEIF image.
+ *
+ * @phpstan-pure
  */
 function wp_is_heic_image_mime_type( $mime_type ) {
 	$heic_mime_types = array(
@@ -9556,6 +9802,8 @@ function wp_verify_fast_hash(
 /**
  * Sends an email to the user when a new application password is created.
  *
+ * Hooked to the {@see 'wp_create_application_password'} action.
+ *
  * @since 7.2.0
  *
  * @param int   $user_id  The user ID.
@@ -9585,15 +9833,27 @@ function wp_application_password_created_notification( $user_id, $new_item ) {
 	 *
 	 * @since 7.2.0
 	 *
-	 * @param bool    $send  Whether to send the email notification.
-	 * @param WP_User $user  The user object.
-	 * @param array   $new_item The application password details.
+	 * @param bool    $send     Whether to send the email notification.
+	 * @param WP_User $user     The user object.
+	 * @param array   $new_item {
+	 *     The details about the created password.
+	 *
+	 *     @type string $uuid      The unique identifier for the application password.
+	 *     @type string $app_id    A UUID provided by the application to uniquely identify it.
+	 *     @type string $name      The name of the application password.
+	 *     @type string $password  A one-way hash of the password.
+	 *     @type int    $created   Unix timestamp of when the password was created.
+	 *     @type null   $last_used Null.
+	 *     @type null   $last_ip   Null.
+	 * }
 	 */
 	$send = apply_filters( 'wp_send_application_password_created_email', $send, $user, $new_item );
 
 	if ( ! $send ) {
 		return;
 	}
+
+	$switched_locale = switch_to_user_locale( $user->ID );
 
 	/* translators: Do not translate USERNAME, APPLICATION_PASSWORD_NAME, ADMIN_EMAIL, SITENAME, SITEURL, EMAIL: those are placeholders. */
 	$application_password_create_text = __(
@@ -9648,7 +9908,17 @@ All at ###SITENAME###
 	 *     @type string $headers Headers.
 	 * }
 	 * @param WP_User $user     The user object.
-	 * @param array   $new_item The application password details.
+	 * @param array   $new_item {
+	 *     The details about the created password.
+	 *
+	 *     @type string $uuid      The unique identifier for the application password.
+	 *     @type string $app_id    A UUID provided by the application to uniquely identify it.
+	 *     @type string $name      The name of the application password.
+	 *     @type string $password  A one-way hash of the password.
+	 *     @type int    $created   Unix timestamp of when the password was created.
+	 *     @type null   $last_used Null.
+	 *     @type null   $last_ip   Null.
+	 * }
 	 */
 	$email = apply_filters( 'wp_application_password_created_email', $email, $user, $new_item );
 
@@ -9668,4 +9938,8 @@ All at ###SITENAME###
 		$email['message'],
 		$email['headers']
 	);
+
+	if ( $switched_locale ) {
+		restore_previous_locale();
+	}
 }

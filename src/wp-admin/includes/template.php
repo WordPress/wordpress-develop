@@ -1098,15 +1098,7 @@ function add_meta_box( $id, $title, $callback, $screen = null, $context = 'advan
 
 	$page = $screen->id;
 
-	if ( ! isset( $wp_meta_boxes ) ) {
-		$wp_meta_boxes = array();
-	}
-	if ( ! isset( $wp_meta_boxes[ $page ] ) ) {
-		$wp_meta_boxes[ $page ] = array();
-	}
-	if ( ! isset( $wp_meta_boxes[ $page ][ $context ] ) ) {
-		$wp_meta_boxes[ $page ][ $context ] = array();
-	}
+	$wp_meta_boxes[ $page ][ $context ] ??= array();
 
 	foreach ( array_keys( $wp_meta_boxes[ $page ] ) as $a_context ) {
 		foreach ( array( 'high', 'core', 'default', 'low' ) as $a_priority ) {
@@ -1156,10 +1148,6 @@ function add_meta_box( $id, $title, $callback, $screen = null, $context = 'advan
 
 	if ( empty( $priority ) ) {
 		$priority = 'low';
-	}
-
-	if ( ! isset( $wp_meta_boxes[ $page ][ $context ][ $priority ] ) ) {
-		$wp_meta_boxes[ $page ][ $context ][ $priority ] = array();
 	}
 
 	$wp_meta_boxes[ $page ][ $context ][ $priority ][ $id ] = array(
@@ -1302,6 +1290,8 @@ function _get_plugin_from_callback( $callback ) {
  *                                      Often this is the object that's the focus of the current screen,
  *                                      for example a `WP_Post` or `WP_Comment` object.
  * @return int Number of meta_boxes.
+ *
+ * @phpstan-return non-negative-int
  */
 function do_meta_boxes( $screen, $context, $data_object ) {
 	global $wp_meta_boxes;
@@ -1502,15 +1492,7 @@ function remove_meta_box( $id, $screen, $context ) {
 
 	$page = $screen->id;
 
-	if ( ! isset( $wp_meta_boxes ) ) {
-		$wp_meta_boxes = array();
-	}
-	if ( ! isset( $wp_meta_boxes[ $page ] ) ) {
-		$wp_meta_boxes[ $page ] = array();
-	}
-	if ( ! isset( $wp_meta_boxes[ $page ][ $context ] ) ) {
-		$wp_meta_boxes[ $page ][ $context ] = array();
-	}
+	$wp_meta_boxes[ $page ][ $context ] ??= array();
 
 	foreach ( array( 'high', 'core', 'default', 'low' ) as $priority ) {
 		$wp_meta_boxes[ $page ][ $context ][ $priority ][ $id ] = false;
@@ -2749,13 +2731,13 @@ function _local_storage_notice() {
  * @param array $args {
  *     Optional. Array of star ratings arguments.
  *
- *     @type int|float $rating The rating to display, expressed in either a 0.5 rating increment,
- *                             or percentage. Default 0.
- *     @type string    $type   Format that the $rating is in. Valid values are 'rating' (default),
- *                             or, 'percent'. Default 'rating'.
- *     @type int       $number The number of ratings that makes up this rating. Default 0.
- *     @type bool      $echo   Whether to echo the generated markup. False to return the markup instead
- *                             of echoing it. Default true.
+ *     @type int|float|string $rating The rating to display, expressed in either a 0.5 rating increment,
+ *                                    or percentage. Default 0.
+ *     @type string           $type   Format that the $rating is in. Valid values are 'rating' (default),
+ *                                    or, 'percent'. Default 'rating'.
+ *     @type int              $number The number of ratings that makes up this rating. Default 0.
+ *     @type bool             $echo   Whether to echo the generated markup. False to return the markup instead
+ *                                    of echoing it. Default true.
  * }
  * @return string Star rating HTML.
  */
@@ -2769,7 +2751,7 @@ function wp_star_rating( $args = array() ) {
 	$parsed_args = wp_parse_args( $args, $defaults );
 
 	// Non-English decimal places when the $rating is coming from a string.
-	$rating = (float) str_replace( ',', '.', $parsed_args['rating'] );
+	$rating = (float) str_replace( ',', '.', (string) $parsed_args['rating'] );
 
 	// Convert percentage to star rating, 0..5 in .5 increments.
 	if ( 'percent' === $parsed_args['type'] ) {
