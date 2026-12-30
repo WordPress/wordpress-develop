@@ -1310,7 +1310,7 @@ function _wp_handle_download_response( $response, $tmpfname, $url, $signature_ve
 
 		unlink( $tmpfname );
 
-		return new WP_Error( 'http_404', trim( wp_remote_retrieve_response_message( $response ) ), $data );
+		return new WP_Error( sprintf( 'http_%s', $response_code ), trim( wp_remote_retrieve_response_message( $response ) ), $data );
 	}
 
 	$content_disposition = wp_remote_retrieve_header( $response, 'Content-Disposition' );
