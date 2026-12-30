@@ -1384,6 +1384,10 @@ class WP_REST_Server {
 			$routes = $this->get_routes();
 		}
 
+		$best_match       = null;
+		$best_route       = null;
+		$best_specificity = null;
+
 		foreach ( $routes as $route => $handlers ) {
 			$match = preg_match( '@^' . $route . '$@i', $path, $matches );
 
@@ -1391,13 +1395,7 @@ class WP_REST_Server {
 				continue;
 			}
 
-			$args = array();
-
-			foreach ( $matches as $param => $value ) {
-				if ( ! is_int( $param ) ) {
-					$args[ $param ] = $value;
-				}
-			}
+			$matched_handler = null;
 
 			foreach ( $handlers as $handler ) {
 				// Fallback to GET method if no HEAD method is registered.
@@ -1409,14 +1407,157 @@ class WP_REST_Server {
 					continue;
 				}
 
-				// Resolve the data processing settings once, for the request attributes, the matched handler and the response.
-				$handler['data_processing'] = self::resolve_data_processing( $handler, $this->get_route_options( $route ) );
+				$matched_handler = $handler;
+				break;
+			}
 
-				return array( $route, $handler, $args );
+			if ( null === $matched_handler ) {
+				continue;
+			}
+
+			if ( null !== $best_match ) {
+				if ( null === $best_specificity ) {
+					$best_specificity = self::get_route_specificity( $best_route );
+				}
+
+				$specificity = self::get_route_specificity( $route );
+
+				if ( $specificity <= $best_specificity ) {
+					continue;
+				}
+
+				$best_specificity = $specificity;
+			}
+
+			$args = array();
+
+			foreach ( $matches as $param => $value ) {
+				if ( ! is_int( $param ) ) {
+					$args[ $param ] = $value;
+				}
+			}
+
+			// Resolve the data processing settings once, for the request attributes, the matched handler and the response.
+			$matched_handler['data_processing'] = self::resolve_data_processing( $matched_handler, $this->get_route_options( $route ) );
+
+			$best_route = $route;
+			$best_match = array( $route, $matched_handler, $args );
+		}
+
+		return $best_match;
+	}
+
+	/**
+	 * Computes a specificity score for a REST route regex pattern.
+	 *
+	 * Higher scores indicate more specific routes. Scores are compared as tuples of:
+	 * `[ static_segments, -dynamic_segments, literal_chars ]`.
+	 *
+	 * @access private
+	 * @since 7.2.0
+	 *
+	 * @param string $route The route regex pattern.
+	 * @return array{int, int, int} Specificity tuple `[ static_segments, -dynamic_segments, literal_chars ]`.
+	 */
+	protected static function get_route_specificity( $route ) {
+		$length           = strlen( $route );
+		$paren_depth      = 0;
+		$in_char_class    = false;
+		$static_segments  = 0;
+		$dynamic_segments = 0;
+		$literal_chars    = 0;
+
+		$segment_has_content = false;
+		$segment_is_dynamic  = false;
+
+		$finalize_segment = static function () use ( &$segment_has_content, &$segment_is_dynamic, &$static_segments, &$dynamic_segments ) {
+			if ( $segment_has_content ) {
+				if ( $segment_is_dynamic ) {
+					++$dynamic_segments;
+				} else {
+					++$static_segments;
+				}
+			}
+			$segment_has_content = false;
+			$segment_is_dynamic  = false;
+		};
+
+		for ( $i = 0; $i < $length; $i++ ) {
+			$char = $route[ $i ];
+
+			if ( '\\' === $char && $i + 1 < $length ) {
+				$next = $route[ $i + 1 ];
+				++$i;
+
+				if ( 0 === $paren_depth && ! $in_char_class ) {
+					$segment_has_content = true;
+					if ( in_array( $next, array( 'd', 'D', 'w', 'W', 's', 'S', 'b', 'B', 'p', 'P', 'A', 'Z', 'z', 'G', 'R', 'X', 'N', 'K', 'h', 'H', 'v', 'V' ), true ) ) {
+						$segment_is_dynamic = true;
+					} else {
+						++$literal_chars;
+					}
+				}
+				continue;
+			}
+
+			if ( $in_char_class ) {
+				if ( ']' === $char ) {
+					$in_char_class = false;
+				}
+				continue;
+			}
+
+			if ( '[' === $char ) {
+				$in_char_class = true;
+				if ( 0 === $paren_depth ) {
+					$segment_has_content = true;
+					$segment_is_dynamic  = true;
+				}
+				continue;
+			}
+
+			if ( '(' === $char ) {
+				if ( 0 === $paren_depth ) {
+					$segment_has_content = true;
+					$segment_is_dynamic  = true;
+				}
+				++$paren_depth;
+				continue;
+			}
+
+			if ( ')' === $char ) {
+				if ( $paren_depth > 0 ) {
+					--$paren_depth;
+				}
+				continue;
+			}
+
+			if ( $paren_depth > 0 ) {
+				continue;
+			}
+
+			if ( '/' === $char ) {
+				$finalize_segment();
+				continue;
+			}
+
+			// Ignore an optional quantifier directly on a trailing slash (e.g. `/?`).
+			if ( '?' === $char && ! $segment_has_content ) {
+				continue;
+			}
+
+			$segment_has_content = true;
+
+			if ( in_array( $char, array( '.', '*', '+', '?', '{', '}', '|', '^', '$' ), true ) ) {
+				$segment_is_dynamic = true;
+			} else {
+				++$literal_chars;
 			}
 		}
 
-		return null;
+		$finalize_segment();
+
+		return array( $static_segments, -$dynamic_segments, $literal_chars );
 	}
 
 	/**

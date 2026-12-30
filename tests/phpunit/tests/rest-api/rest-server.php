@@ -3666,4 +3666,203 @@ class Tests_REST_Server extends WP_Test_REST_TestCase {
 
 		$this->assertSame( $expected, rest_get_server()->sent_body, 'Data without fields, or items without fields, should be served as returned.' );
 	}
+
+	/**
+	 * Tests that a more specific static route is matched even when registered after a broader dynamic route.
+	 *
+	 * @ticket 67059
+	 */
+	public function test_route_matching_prefers_more_specific_static_route_over_registration_order(): void {
+		register_rest_route(
+			'demo/v1',
+			'/(?P<id>[a-zA-Z0-9-]+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static function ( WP_REST_Request $request ) {
+					return array(
+						'ran' => 'broad',
+						'id'  => $request['id'],
+					);
+				},
+			)
+		);
+
+		register_rest_route(
+			'demo/v1',
+			'/status',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static function () {
+					return array( 'ran' => 'specific' );
+				},
+			)
+		);
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/demo/v1/status' ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'ran' => 'specific' ), $response->get_data() );
+	}
+
+	/**
+	 * Tests that route specificity handles nested groups with escaped slashes in regex patterns.
+	 *
+	 * @ticket 67059
+	 */
+	public function test_route_matching_handles_nested_regex_groups_with_slashes(): void {
+		register_rest_route(
+			'demo/v1',
+			'/templates/(?P<id>([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)[\/\w%-]+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static function ( WP_REST_Request $request ) {
+					return array(
+						'ran' => 'id',
+						'id'  => $request['id'],
+					);
+				},
+			)
+		);
+
+		register_rest_route(
+			'demo/v1',
+			'/templates/lookup',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static function () {
+					return array( 'ran' => 'lookup' );
+				},
+			)
+		);
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/demo/v1/templates/lookup' ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'ran' => 'lookup' ), $response->get_data() );
+	}
+
+	/**
+	 * Tests that a more specific route with a non-matching HTTP method does not block a broader matching route.
+	 *
+	 * @ticket 67059
+	 */
+	public function test_route_matching_ignores_more_specific_route_when_method_does_not_match(): void {
+		register_rest_route(
+			'demo/v1',
+			'/(?P<id>[a-zA-Z0-9-]+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static function ( WP_REST_Request $request ) {
+					return array(
+						'ran' => 'broad',
+						'id'  => $request['id'],
+					);
+				},
+			)
+		);
+
+		register_rest_route(
+			'demo/v1',
+			'/status',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static function () {
+					return array( 'ran' => 'specific-post' );
+				},
+			)
+		);
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/demo/v1/status' ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame(
+			array(
+				'ran' => 'broad',
+				'id'  => 'status',
+			),
+			$response->get_data()
+		);
+	}
+
+	/**
+	 * Tests that a dynamic route with literal prefix characters is preferred over a pure wildcard route.
+	 *
+	 * @ticket 67059
+	 */
+	public function test_route_matching_prefers_literal_prefix_in_dynamic_segment(): void {
+		register_rest_route(
+			'demo/v1',
+			'/(?P<slug>[a-z0-9-]+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static function () {
+					return array( 'ran' => 'slug' );
+				},
+			)
+		);
+
+		register_rest_route(
+			'demo/v1',
+			'/item-(?P<id>\d+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static function ( WP_REST_Request $request ) {
+					return array(
+						'ran' => 'item',
+						'id'  => $request['id'],
+					);
+				},
+			)
+		);
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/demo/v1/item-42' ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame(
+			array(
+				'ran' => 'item',
+				'id'  => '42',
+			),
+			$response->get_data()
+		);
+	}
+
+	/**
+	 * Tests that routes with equal specificity preserve registration order.
+	 *
+	 * @ticket 67059
+	 */
+	public function test_route_matching_preserves_registration_order_on_tie(): void {
+		register_rest_route(
+			'demo/v1',
+			'/(?P<first>[a-z0-9-]+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static function () {
+					return array( 'ran' => 'first' );
+				},
+			)
+		);
+
+		register_rest_route(
+			'demo/v1',
+			'/(?P<second>[a-z]+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'permission_callback' => '__return_true',
+				'callback'            => static function () {
+					return array( 'ran' => 'second' );
+				},
+			)
+		);
+
+		$response = rest_do_request( new WP_REST_Request( 'GET', '/demo/v1/abc' ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'ran' => 'first' ), $response->get_data() );
+	}
 }
