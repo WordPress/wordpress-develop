@@ -26,6 +26,7 @@ class Style_Engine_WpStyleEngine_Test extends WP_UnitTestCase {
 	 * @ticket 64974
 	 * @ticket 65037
 	 * @ticket 66094
+	 * @ticket 67286
 	 *
 	 * @covers ::wp_style_engine_get_styles
 	 *
@@ -273,32 +274,40 @@ class Style_Engine_WpStyleEngine_Test extends WP_UnitTestCase {
 			'inline_valid_typography_style'                => array(
 				'block_styles'    => array(
 					'typography' => array(
-						'fontSize'       => 'clamp(2em, 2vw, 4em)',
-						'fontFamily'     => 'Roboto,Oxygen-Sans,Ubuntu,sans-serif',
-						'fontStyle'      => 'italic',
-						'fontWeight'     => '800',
-						'lineHeight'     => '1.3',
-						'textColumns'    => '2',
-						'textDecoration' => 'underline',
-						'textTransform'  => 'uppercase',
-						'letterSpacing'  => '2',
-						'writingMode'    => 'vertical-rl',
+						'fontSize'                => 'clamp(2em, 2vw, 4em)',
+						'fontFamily'              => 'Roboto,Oxygen-Sans,Ubuntu,sans-serif',
+						'fontStyle'               => 'italic',
+						'fontWeight'              => '800',
+						'lineHeight'              => '1.3',
+						'textColumns'             => '2',
+						'textDecoration'          => 'underline',
+						'textDecorationColor'     => 'var:preset|color|vivid-red',
+						'textDecorationStyle'     => 'wavy',
+						'textDecorationThickness' => '2px',
+						'textUnderlineOffset'     => '4px',
+						'textTransform'           => 'uppercase',
+						'letterSpacing'           => '2',
+						'writingMode'             => 'vertical-rl',
 					),
 				),
 				'options'         => null,
 				'expected_output' => array(
-					'css'          => 'font-size:clamp(2em, 2vw, 4em);font-family:Roboto,Oxygen-Sans,Ubuntu,sans-serif;font-style:italic;font-weight:800;line-height:1.3;column-count:2;text-decoration:underline;text-transform:uppercase;letter-spacing:2;writing-mode:vertical-rl;',
+					'css'          => 'font-size:clamp(2em, 2vw, 4em);font-family:Roboto,Oxygen-Sans,Ubuntu,sans-serif;font-style:italic;font-weight:800;line-height:1.3;column-count:2;text-decoration:underline;text-decoration-color:var(--wp--preset--color--vivid-red);text-decoration-style:wavy;text-decoration-thickness:2px;text-underline-offset:4px;text-transform:uppercase;letter-spacing:2;writing-mode:vertical-rl;',
 					'declarations' => array(
-						'font-size'       => 'clamp(2em, 2vw, 4em)',
-						'font-family'     => 'Roboto,Oxygen-Sans,Ubuntu,sans-serif',
-						'font-style'      => 'italic',
-						'font-weight'     => '800',
-						'line-height'     => '1.3',
-						'column-count'    => '2',
-						'text-decoration' => 'underline',
-						'text-transform'  => 'uppercase',
-						'letter-spacing'  => '2',
-						'writing-mode'    => 'vertical-rl',
+						'font-size'                 => 'clamp(2em, 2vw, 4em)',
+						'font-family'               => 'Roboto,Oxygen-Sans,Ubuntu,sans-serif',
+						'font-style'                => 'italic',
+						'font-weight'               => '800',
+						'line-height'               => '1.3',
+						'column-count'              => '2',
+						'text-decoration'           => 'underline',
+						'text-decoration-color'     => 'var(--wp--preset--color--vivid-red)',
+						'text-decoration-style'     => 'wavy',
+						'text-decoration-thickness' => '2px',
+						'text-underline-offset'     => '4px',
+						'text-transform'            => 'uppercase',
+						'letter-spacing'            => '2',
+						'writing-mode'              => 'vertical-rl',
 					),
 				),
 			),

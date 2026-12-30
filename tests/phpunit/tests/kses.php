@@ -1294,6 +1294,7 @@ EOF;
 	 * @ticket 64974
 	 * @ticket 65832
 	 * @ticket 64972
+	 * @ticket 67286
 	 *
 	 * @dataProvider data_safecss_filter_attr
 	 *
@@ -1540,6 +1541,27 @@ EOF;
 			array(
 				'css'      => 'text-shadow: var(--wp--preset--text-shadow--soft)',
 				'expected' => 'text-shadow: var(--wp--preset--text-shadow--soft)',
+			),
+			// Text decoration longhands and `text-underline-offset` introduced in 7.3.0.
+			array(
+				'css'      => 'text-decoration-color: #ff0000',
+				'expected' => 'text-decoration-color: #ff0000',
+			),
+			array(
+				'css'      => 'text-decoration-color: var(--wp--preset--color--vivid-red)',
+				'expected' => 'text-decoration-color: var(--wp--preset--color--vivid-red)',
+			),
+			array(
+				'css'      => 'text-decoration-style: wavy',
+				'expected' => 'text-decoration-style: wavy',
+			),
+			array(
+				'css'      => 'text-decoration-thickness: 2px',
+				'expected' => 'text-decoration-thickness: 2px',
+			),
+			array(
+				'css'      => 'text-underline-offset: 0.25em',
+				'expected' => 'text-underline-offset: 0.25em',
 			),
 			// Expressions are not allowed.
 			array(
