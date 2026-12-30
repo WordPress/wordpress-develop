@@ -282,7 +282,7 @@ window.wp = window.wp || {};
 			entryStates.set( entry, {
 				hadSubSizeItems:
 					Boolean( previous && previous.hadSubSizeItems ) ||
-					items.some( function ( child ) {
+					items.some( function ( /** @type {QueueItem} */ child ) {
 						return child.parentId === item.id;
 					} ),
 				hasSubSizes: Boolean(
