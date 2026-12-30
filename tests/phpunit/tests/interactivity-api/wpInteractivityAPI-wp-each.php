@@ -575,6 +575,58 @@ class Tests_WP_Interactivity_API_WP_Each extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that an item of a nested `data-wp-each` directive replaces an
+	 * inherited item with the same name instead of merging with it, as the
+	 * client does.
+	 *
+	 * @ticket 67155
+	 *
+	 * @covers ::process_directives
+	 */
+	public function test_wp_each_nested_items_with_the_same_name_replace_the_inherited_item() {
+		$this->interactivity->state(
+			'myPlugin',
+			array(
+				'outer' => array(
+					array(
+						'a' => 1,
+						'b' => 2,
+					),
+				),
+				'inner' => array( array( 'b' => 3 ) ),
+			)
+		);
+		$original = '' .
+			'<template data-wp-each="myPlugin::state.outer">' .
+				'<div>' .
+					'<template data-wp-each="myPlugin::state.inner">' .
+						'<span class="test" data-wp-bind--data-a="myPlugin::context.item.a" data-wp-bind--data-b="myPlugin::context.item.b"></span>' .
+					'</template>' .
+				'</div>' .
+			'</template>';
+		$new      = $this->interactivity->process_directives( $original );
+		$p        = new WP_HTML_Tag_Processor( $new );
+		$p->next_tag(
+			array(
+				'tag_name'   => 'SPAN',
+				'class_name' => 'test',
+			)
+		);
+		// Skips the span inside the nested template that is kept for the client.
+		while ( null === $p->get_attribute( 'data-wp-each-child' ) && $p->next_tag(
+			array(
+				'tag_name'   => 'SPAN',
+				'class_name' => 'test',
+			)
+		) ) {
+			continue;
+		}
+		$this->assertSame( 'myPlugin::state.inner', $p->get_attribute( 'data-wp-each-child' ) );
+		$this->assertNull( $p->get_attribute( 'data-a' ), 'The inner item should not keep the "a" property of the outer item.' );
+		$this->assertSame( '3', $p->get_attribute( 'data-b' ) );
+	}
+
+	/**
 	 * Tests that the `data-wp-each` directive doesn't process unbalanced tags.
 	 *
 	 * @ticket 60356

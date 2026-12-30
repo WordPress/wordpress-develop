@@ -228,6 +228,8 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 	 *
 	 * @since 4.7.0
 	 * @since 6.8.0 Respect default query arguments set for the taxonomy upon registration.
+	 * @since 7.3.0 Apply the default query arguments of the taxonomy to the total of the
+	 *              terms of a post, and keep the requested page.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
@@ -297,19 +299,16 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 		}
 
 		/*
-		 * When a taxonomy is registered with an 'args' array,
-		 * those params override the `$args` passed to this function.
-		 *
-		 * We only need to do this if no `post` argument is provided.
-		 * Otherwise, terms will be fetched using `wp_get_object_terms()`,
-		 * which respects the default query arguments set for the taxonomy.
+		 * When a taxonomy is registered with an 'args' array, those params override
+		 * the `$prepared_args` of the request, with or without the `post` argument,
+		 * so they apply to the total as well as to the list. The paging and the kind
+		 * of result stay the request's, so every page can be reached.
 		 */
-		if (
-			empty( $prepared_args['post'] ) &&
-			isset( $taxonomy_obj->args ) &&
-			is_array( $taxonomy_obj->args )
-		) {
-			$prepared_args = array_merge( $prepared_args, $taxonomy_obj->args );
+		if ( isset( $taxonomy_obj->args ) && is_array( $taxonomy_obj->args ) ) {
+			$prepared_args = array_merge(
+				$prepared_args,
+				array_diff_key( $taxonomy_obj->args, array_flip( array( 'number', 'offset', 'fields' ) ) )
+			);
 		}
 
 		$is_head_request = $request->is_method( 'HEAD' );
@@ -342,14 +341,15 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 		 */
 		$prepared_args = apply_filters( "rest_{$this->taxonomy}_query", $prepared_args, $request );
 
+		$per_page    = absint( $prepared_args['number'] ?? 0 );
 		$total_terms = null;
 
 		if ( ! empty( $prepared_args['post'] ) ) {
-			$query_result = wp_get_object_terms( $prepared_args['post'], $this->taxonomy, $prepared_args );
-
-			// Used when calling wp_count_terms() below.
+			// The list and the total are both limited to the terms of the post.
 			$prepared_args['object_ids'] = $prepared_args['post'];
-		} elseif ( $taxonomy_obj->hierarchical && ! empty( $prepared_args['hide_empty'] ) ) {
+		}
+
+		if ( empty( $prepared_args['post'] ) && $taxonomy_obj->hierarchical && ! empty( $prepared_args['hide_empty'] ) ) {
 			/*
 			 * With empty terms hidden, a hierarchical taxonomy still lists an empty term that has a
 			 * descendant in use, and wp_count_terms() leaves it out. get_terms() already reads every
@@ -368,7 +368,11 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 			);
 			$query_result = is_array( $query_result ) ? array_values( $query_result ) : array();
 			$total_terms  = count( $query_result );
-			$query_result = array_slice( $query_result, (int) $prepared_args['offset'], (int) $prepared_args['number'] );
+
+			// A limit of zero requests every matching term.
+			if ( 0 !== $per_page ) {
+				$query_result = array_slice( $query_result, (int) $prepared_args['offset'], $per_page );
+			}
 
 			// Queue the term meta of the requested page only, not of every term read above.
 			if ( $prepared_args['update_term_meta_cache'] ?? true ) {
@@ -381,7 +385,39 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 				wp_lazyload_term_meta( wp_list_pluck( $page_terms, 'term_id' ) );
 			}
 		} else {
+			/*
+			 * A hierarchical query reads every matching term and pages the result itself, any other uses a LIMIT.
+			 * It is only needed to hide empty terms without a used descendant, to page the terms under a `parent`
+			 * or `child_of` term, which never get a LIMIT, and to add up the counts of the terms that were read.
+			 * This is decided in a late filter, because other `get_terms_args` filters can change those arguments.
+			 */
+			$limit_when_possible = static function ( $args ) {
+				if ( empty( $args['hide_empty'] ) ) {
+					$args['hierarchical'] = '' !== $args['parent'] || ! empty( $args['child_of'] ) || ! empty( $args['pad_counts'] );
+				}
+				return $args;
+			};
+
+			/*
+			 * Between two queries with a LIMIT, the database can order terms with the same name or count
+			 * differently, so a term could be skipped or repeated. Ordering those by ID keeps pages stable.
+			 */
+			$order_ties_by_id = static function ( $clauses ) {
+				if ( ! empty( $clauses['limits'] ) && ! empty( $clauses['orderby'] ) ) {
+					$clauses['order'] = ( $clauses['order'] ?? '' ) . ', t.term_id ASC';
+				}
+				return $clauses;
+			};
+
+			add_filter( 'get_terms_args', $limit_when_possible, PHP_INT_MAX );
+			add_filter( 'terms_clauses', $order_ties_by_id, PHP_INT_MAX );
 			$query_result = get_terms( $prepared_args );
+			remove_filter( 'get_terms_args', $limit_when_possible, PHP_INT_MAX );
+			remove_filter( 'terms_clauses', $order_ties_by_id, PHP_INT_MAX );
+		}
+
+		if ( ! $is_head_request && is_array( $query_result ) ) {
+			$this->prime_parent_caches( $query_result, $request );
 		}
 
 		if ( null === $total_terms ) {
@@ -411,13 +447,12 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 
 		$response = $is_head_request ? new WP_REST_Response( array() ) : rest_ensure_response( $response );
 
-		// Store pagination values for headers.
-		$per_page = (int) $prepared_args['number'];
-		$page     = (int) ceil( ( ( (int) $prepared_args['offset'] ) / $per_page ) + 1 );
+		// Store pagination values for headers. Without a limit, all the terms are on the first page.
+		$page = $per_page ? (int) ceil( ( ( (int) $prepared_args['offset'] ) / $per_page ) + 1 ) : 1;
 
 		$response->header( 'X-WP-Total', (int) $total_terms );
 
-		$max_pages = (int) ceil( $total_terms / $per_page );
+		$max_pages = $per_page ? (int) ceil( $total_terms / $per_page ) : (int) ( $total_terms > 0 );
 
 		$response->header( 'X-WP-TotalPages', $max_pages );
 
@@ -443,6 +478,37 @@ class WP_REST_Terms_Controller extends WP_REST_Controller {
 		}
 
 		return $response;
+	}
+
+	/**
+	 * Loads the parents that the links of the listed terms need, instead of one query for each.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array           $terms   Terms listed in the response.
+	 * @param WP_REST_Request $request Full details about the request.
+	 */
+	private function prime_parent_caches( array $terms, WP_REST_Request $request ): void {
+		$fields = $this->get_fields_for_response( $request );
+
+		// The permalink of a term can hold the slug of every ancestor. The other links only need the parent.
+		$needs_ancestors = in_array( 'link', $fields, true )
+			&& get_option( 'permalink_structure' )
+			&& ! empty( get_taxonomy( $this->taxonomy )->rewrite['hierarchical'] );
+		$needs_parents   = rest_is_field_included( '_links', $fields ) || rest_is_field_included( '_embedded', $fields );
+
+		if ( ! $needs_ancestors && ! $needs_parents ) {
+			return;
+		}
+
+		$primed = array( 0 );
+		while ( $terms ) {
+			$parent_ids = array_diff( array_unique( wp_list_pluck( $terms, 'parent' ) ), $primed );
+			$primed     = array_merge( $primed, $parent_ids );
+
+			_prime_term_caches( $parent_ids, false );
+			$terms = $needs_ancestors ? array_filter( wp_cache_get_multiple( $parent_ids, 'terms' ) ) : array();
+		}
 	}
 
 	/**
