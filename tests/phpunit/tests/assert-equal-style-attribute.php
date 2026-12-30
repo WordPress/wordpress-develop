@@ -29,14 +29,14 @@ class Tests_Assert_Equal_Style_Attribute extends WP_UnitTestCase {
 	 */
 	public function data_equal_style_attributes() {
 		return array(
-			'empty'                     => array( '', ' ; ' ),
-			'same bytes'                => array( 'color: red;', 'color: red;' ),
-			'whitespace and comments'   => array( 'color:red;margin:1px 2px', "color : red ; margin: 1px/* a */\t2px;" ),
-			'whitespace inside a value' => array( 'color: rgb(1,2,3)', 'color: rgb(1, 2, 3)' ),
-			'property name case'        => array( 'color: red', 'COLOR: red' ),
-			'priority case'             => array( 'color: red !important', 'color: red ! IMPORTANT' ),
-			'blocks left open'          => array( 'color: var(--x, red)', 'color: var(--x, red' ),
-			'quotes and escapes'        => array( 'font-family: "abc"', "font-family: 'a\\62 c'" ),
+			'empty'                   => array( '', ' ; ' ),
+			'same bytes'              => array( 'color: red;', 'color: red;' ),
+			'whitespace and comments' => array( 'color:red;margin:1px 2px', "color : red/* a */ ; margin: 1px\t 2px;" ),
+			'comment inside a value'  => array( 'margin: 1px/* a */2px', 'margin: 1px/**/2px' ),
+			'property name case'      => array( 'color: red', 'COLOR: red' ),
+			'priority case'           => array( 'color: red !important', 'color: red ! IMPORTANT' ),
+			'blocks left open'        => array( 'color: var(--x, red)', 'color: var(--x, red' ),
+			'quotes and escapes'      => array( 'font-family: "abc"', "font-family: 'a\\62 c'" ),
 		);
 	}
 
@@ -67,6 +67,10 @@ class Tests_Assert_Equal_Style_Attribute extends WP_UnitTestCase {
 			'duplicate'                             => array( 'color: red', 'color: red; color: red' ),
 			'priority'                              => array( 'color: red', 'color: red !important' ),
 			'custom property name case'             => array( '--x: red', '--X: red' ),
+			'whitespace after a comma'              => array( 'color: rgb(1, 2, 3)', 'color: rgb(1,2,3)' ),
+			'whitespace around an operator'         => array( 'width: calc(100% - 1px)', 'width: calc(100%- 1px)' ),
+			'comment instead of whitespace'         => array( 'margin: 1px 2px', 'margin: 1px/**/2px' ),
+			'whitespace inside a string'            => array( 'font-family: "A B"', 'font-family: "A  B"' ),
 			'tokens that read as one when joined'   => array( 'margin: 1px 2px', 'margin: 1px2px' ),
 			'non-declaration text in expected'      => array( 'color: red; }', 'color: red' ),
 			'non-declaration text in actual'        => array( 'color: red', 'color: red; }' ),
