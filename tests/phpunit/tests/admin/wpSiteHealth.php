@@ -1460,19 +1460,14 @@ class Tests_Admin_wpSiteHealth extends WP_UnitTestCase {
 	 *
 	 * @covers ::enqueue_scripts
 	 */
-	public function test_enqueue_scripts_prints_client_data(): void {
+	public function test_enqueue_scripts_adds_dashboard_settings_to_existing_client_data(): void {
 		set_current_screen( 'dashboard' );
 		$this->instance->enqueue_scripts();
-		wp_enqueue_script( 'site-health' );
 
-		$processor = new WP_HTML_Tag_Processor( get_echo( 'wp_print_scripts' ) );
-		while ( $processor->next_tag( 'SCRIPT' ) ) {
-			if ( 'wp-script-client-data-site-health' === $processor->get_attribute( 'id' ) ) {
-				$data = json_decode( $processor->get_modifiable_text(), true );
-				$this->assertSame( 'dashboard', $data['screen'] ?? null );
-				return;
-			}
-		}
-		$this->fail( 'The site-health client data was not printed.' );
+		// phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores -- The hook name includes the site-health script handle.
+		$data = apply_filters( 'script_client_data_site-health', array( 'plugin' => true ) );
+
+		$this->assertSame( 'dashboard', $data['screen'] ?? null );
+		$this->assertTrue( $data['plugin'] ?? false );
 	}
 }
