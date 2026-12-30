@@ -6977,9 +6977,11 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 			)
 		);
 		$settings   = $theme_json->get_settings();
+		// A numeric slug is kept, as a string.
+		$string_slug = array_merge( $int_slug, array( 'slug' => '50' ) );
 
-		$this->assertSame( array( $valid_color, $int_slug ), $settings['color']['palette']['theme'], 'Top-level preset list' );
-		$this->assertSame( array( $valid_color, $int_slug ), $settings['blocks']['core/paragraph']['color']['palette']['custom'], 'Block-level presets keyed by origin' );
+		$this->assertSame( array( $valid_color, $string_slug ), $settings['color']['palette']['theme'], 'Top-level preset list' );
+		$this->assertSame( array( $valid_color, $string_slug ), $settings['blocks']['core/paragraph']['color']['palette']['custom'], 'Block-level presets keyed by origin' );
 	}
 
 	/**
