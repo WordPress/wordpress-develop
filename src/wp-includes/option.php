@@ -2484,16 +2484,17 @@ function update_network_option( $network_id, $option, $value ) {
 			)
 		);
 
-		if ( $result ) {
-			$cache_key = "$network_id:$option";
-			wp_cache_set( $cache_key, $value, 'site-options' );
-		} elseif ( 0 === $result ) {
+		$cache_key = "$network_id:$option";
+
+		if (
+			0 === $result
+			&& (string) maybe_serialize( $old_value ) !== (string) $serialized_value
+			&& false !== wp_cache_get( $cache_key, 'site-options' )
+		) {
 			/*
-			 * No row was changed. Either the row already holds this value, or there is no row:
-			 * the old value came from a cache that outlived it, for example after the database
-			 * was restored without flushing the object cache. In that case, add the option
-			 * instead. The stale cache entry has to go first, or add_network_option() finds it
-			 * and refuses to add the option.
+			 * No row changed although the value differs from the old value read. Either the row
+			 * changed since it was cached, a filter changed the value read, or the cache entry
+			 * outlived its row, for example after a database restore without a cache flush.
 			 */
 			$row_exists = $wpdb->get_var(
 				$wpdb->prepare(
@@ -2503,10 +2504,29 @@ function update_network_option( $network_id, $option, $value ) {
 				)
 			);
 
-			if ( ! $row_exists ) {
-				wp_cache_delete( "$network_id:$option", 'site-options' );
-				return add_network_option( $network_id, $option, $value );
+			if ( null === $row_exists && '' === $wpdb->last_error ) {
+				// Insert the row here: add_network_option() would find the stale cache entry and refuse.
+				$result = $wpdb->insert(
+					$wpdb->sitemeta,
+					array(
+						'site_id'    => $network_id,
+						'meta_key'   => $option,
+						'meta_value' => $serialized_value,
+					)
+				);
+
+				if ( ! $result ) {
+					// Do not keep the cached value of a row that does not exist.
+					wp_cache_delete( $cache_key, 'site-options' );
+				}
+			} elseif ( null !== $row_exists ) {
+				// The row may hold another value than the one read, so let the next read load it again.
+				wp_cache_delete( $cache_key, 'site-options' );
 			}
+		}
+
+		if ( $result ) {
+			wp_cache_set( $cache_key, $value, 'site-options' );
 		}
 	}
 
