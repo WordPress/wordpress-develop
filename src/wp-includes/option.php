@@ -822,6 +822,7 @@ function wp_load_core_site_options( $network_id = null ) {
  * @since 1.0.0
  * @since 4.2.0 The `$autoload` parameter was added.
  * @since 6.7.0 The autoload values 'yes' and 'no' are deprecated.
+ * @since 7.3.0 The `$args` parameter was added.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -841,9 +842,16 @@ function wp_load_core_site_options( $network_id = null ) {
  *                            to not autoload them, by using false.
  *                            For non-existent options, the default is null, which means WordPress will determine
  *                            the autoload value.
+ * @param array     $args     {
+ *     Optional. Additional arguments. Default empty array.
+ *
+ *     @type string $expected The value the option is expected to have in the database, as it is stored there.
+ *                            The option is only updated if it still has exactly this value, so that a change
+ *                            by another request is not overwritten. It is not added if it does not exist.
+ * }
  * @return bool True if the value was updated, false otherwise.
  */
-function update_option( $option, $value, $autoload = null ) {
+function update_option( $option, $value, $autoload = null, $args = array() ) {
 	global $wpdb;
 
 	if ( is_scalar( $option ) ) {
@@ -874,7 +882,7 @@ function update_option( $option, $value, $autoload = null ) {
 				$deprecated_keys[ $option ]
 			)
 		);
-		return update_option( $deprecated_keys[ $option ], $value, $autoload );
+		return update_option( $deprecated_keys[ $option ], $value, $autoload, $args );
 	}
 
 	wp_protect_special_option( $option );
@@ -924,8 +932,10 @@ function update_option( $option, $value, $autoload = null ) {
 		return false;
 	}
 
+	$expected = is_array( $args ) ? ( $args['expected'] ?? null ) : null;
+
 	/** This filter is documented in wp-includes/option.php */
-	if ( apply_filters( "default_option_{$option}", false, $option, false ) === $old_value ) {
+	if ( null === $expected && apply_filters( "default_option_{$option}", false, $option, false ) === $old_value ) {
 		return add_option( $option, $value, '', $autoload );
 	}
 
@@ -960,7 +970,21 @@ function update_option( $option, $value, $autoload = null ) {
 		}
 	}
 
-	$result = $wpdb->update( $wpdb->options, $update_args, array( 'option_name' => $option ) );
+	if ( null !== $expected ) {
+		// The stored value is compared as bytes, in the character set of the connection: the collation of the
+		// column usually ignores case, accents and trailing spaces. An empty autoload value keeps the stored one.
+		$result = $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE $wpdb->options SET option_value = %s, autoload = COALESCE( NULLIF( %s, '' ), autoload ) WHERE option_name = %s AND CAST( option_value AS CHAR ) = CAST( %s AS BINARY )",
+				$serialized_value,
+				$update_args['autoload'] ?? '',
+				$option,
+				$expected
+			)
+		);
+	} else {
+		$result = $wpdb->update( $wpdb->options, $update_args, array( 'option_name' => $option ) );
+	}
 	if ( ! $result ) {
 		return false;
 	}
