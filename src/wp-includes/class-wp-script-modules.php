@@ -1073,6 +1073,7 @@ class WP_Script_Modules {
 	 * The data will be embedded in the page HTML and can be read by Script Modules on page load.
 	 *
 	 * @since 6.7.0
+	 * @since 7.3.0 Skips data that cannot be encoded as JSON and calls _doing_it_wrong().
 	 *
 	 * Data can be associated with a Script Module via the
 	 * {@see "script_module_data_{$module_id}"} filter.
@@ -1134,7 +1135,7 @@ class WP_Script_Modules {
 			 *
 			 * @since 6.7.0
 			 *
-			 * @param array $data The data associated with the Script Module.
+			 * @param array $data JSON-serializable data for the Script Module.
 			 */
 			$data = apply_filters( "script_module_data_{$module_id}", array() );
 
@@ -1173,11 +1174,26 @@ class WP_Script_Modules {
 				$json_encode_flags |= JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS;
 			}
 
+			$json = wp_json_encode( $data, $json_encode_flags );
+			if ( false === $json ) {
+				// Translation filters can change the last JSON error.
+				$json_error = json_last_error_msg();
+
+				_doing_it_wrong(
+					__METHOD__,
+					sprintf(
+						/* translators: 1: Filter name, 2: JSON encoding error message. */
+						__( 'The data returned by the %1$s filter could not be encoded as JSON. %2$s' ),
+						"<code>script_module_data_{$module_id}</code>",
+						$json_error
+					),
+					'7.3.0'
+				);
+				continue;
+			}
+
 			wp_print_inline_script_tag(
-				(string) wp_json_encode(
-					$data,
-					$json_encode_flags
-				),
+				$json,
 				array(
 					'type' => 'application/json',
 					'id'   => "wp-script-module-data-{$module_id}",

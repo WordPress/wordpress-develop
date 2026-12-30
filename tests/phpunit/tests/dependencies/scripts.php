@@ -4280,6 +4280,34 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 	 * @ticket 58873
 	 *
 	 * @covers WP_Scripts::do_item
+	 * @expectedIncorrectUsage WP_Scripts::print_client_data
+	 */
+	public function test_client_data_encoding_failure_skips_data_and_reports_error(): void {
+		wp_enqueue_script( 'example', '/example.js' );
+		add_filter(
+			'script_client_data_example',
+			static function (): array {
+				return array( INF );
+			}
+		);
+
+		$html = get_echo( 'wp_print_scripts' );
+
+		$this->assertStringNotContainsString( 'wp-script-client-data-example', $html );
+		$this->assertStringContainsString( 'example-js', $html );
+
+		$message = $this->caught_doing_it_wrong['WP_Scripts::print_client_data'];
+		$this->assertStringContainsString( 'script_client_data_example', $message );
+
+		// Get the error message for the current PHP version.
+		wp_json_encode( array( INF ) );
+		$this->assertStringContainsString( json_last_error_msg(), $message );
+	}
+
+	/**
+	 * @ticket 58873
+	 *
+	 * @covers WP_Scripts::do_item
 	 *
 	 * @dataProvider data_client_data_encoding
 	 *

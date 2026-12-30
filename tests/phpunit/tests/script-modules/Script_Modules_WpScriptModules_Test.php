@@ -1297,6 +1297,41 @@ HTML;
 	}
 
 	/**
+	 * @ticket 58873
+	 *
+	 * @covers WP_Script_Modules::print_script_module_data
+	 * @expectedIncorrectUsage WP_Script_Modules::print_script_module_data
+	 */
+	public function test_print_script_module_data_encoding_failure_skips_only_failed_module(): void {
+		$this->script_modules->enqueue( '@test/broken', '/broken.js' );
+		$this->script_modules->enqueue( '@test/valid', '/valid.js' );
+		add_filter(
+			'script_module_data_@test/broken',
+			static function (): array {
+				return array( INF );
+			}
+		);
+		add_filter(
+			'script_module_data_@test/valid',
+			static function (): array {
+				return array( 'count' => 0 );
+			}
+		);
+
+		$html = get_echo( array( $this->script_modules, 'print_script_module_data' ) );
+
+		$this->assertStringNotContainsString( 'wp-script-module-data-@test/broken', $html );
+		$this->assertStringContainsString( 'wp-script-module-data-@test/valid', $html );
+
+		$message = $this->caught_doing_it_wrong['WP_Script_Modules::print_script_module_data'];
+		$this->assertStringContainsString( 'script_module_data_@test/broken', $message );
+
+		// Get the error message for the current PHP version.
+		wp_json_encode( array( INF ) );
+		$this->assertStringContainsString( json_last_error_msg(), $message );
+	}
+
+	/**
 	 * @ticket 61510
 	 *
 	 * @dataProvider data_special_chars_script_encoding

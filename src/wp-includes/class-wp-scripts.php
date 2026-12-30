@@ -652,7 +652,7 @@ class WP_Scripts extends WP_Dependencies {
 		 *
 		 * @since 7.3.0
 		 *
-		 * @param array $client_data The client data associated with the script.
+		 * @param array $client_data JSON-serializable data for the script.
 		 */
 		$client_data = apply_filters( "script_client_data_{$handle}", array() );
 
@@ -666,8 +666,26 @@ class WP_Scripts extends WP_Dependencies {
 			$json_encode_flags |= JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS;
 		}
 
+		$json = wp_json_encode( $client_data, $json_encode_flags );
+		if ( false === $json ) {
+			// Translation filters can change the last JSON error.
+			$json_error = json_last_error_msg();
+
+			_doing_it_wrong(
+				__METHOD__,
+				sprintf(
+					/* translators: 1: Filter name, 2: JSON encoding error message. */
+					__( 'The data returned by the %1$s filter could not be encoded as JSON. %2$s' ),
+					"<code>script_client_data_{$handle}</code>",
+					$json_error
+				),
+				'7.3.0'
+			);
+			return;
+		}
+
 		wp_print_inline_script_tag(
-			(string) wp_json_encode( $client_data, $json_encode_flags ),
+			$json,
 			array(
 				'type' => 'application/json',
 				'id'   => "wp-script-client-data-{$handle}",
