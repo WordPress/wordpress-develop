@@ -440,4 +440,58 @@ class Tests_L10n_LoadTextdomainJustInTime extends WP_UnitTestCase {
 		$this->assertSame( 'This is a dummy plugin', $untranslated, 'There should be no ja_JP translations' );
 		$this->assertSame( 'Das ist ein Dummy Plugin', $after, 'de_DE translations should survive load_plugin_textdomain()' );
 	}
+
+	/**
+	 * Tests that a manually reloaded text domain is not lost when switching locales.
+	 *
+	 * @ticket 67265
+	 *
+	 * @covers ::load_textdomain
+	 * @covers ::switch_to_locale
+	 */
+	public function test_manually_reloaded_text_domain_survives_switching_locale() {
+		require_once DIR_TESTDATA . '/plugins/internationalized-plugin.php';
+
+		switch_to_locale( 'de_DE' );
+		i18n_plugin_test();
+
+		unload_textdomain( 'internationalized-plugin' );
+		load_textdomain( 'internationalized-plugin', WP_LANG_DIR . '/plugins/internationalized-plugin-de_DE.mo' );
+		$reloaded = i18n_plugin_test();
+
+		switch_to_locale( 'es_ES' );
+		$switched = i18n_plugin_test();
+
+		restore_previous_locale();
+		$restored = i18n_plugin_test();
+
+		restore_current_locale();
+
+		$this->assertSame( 'Das ist ein Dummy Plugin', $reloaded, 'The manually reloaded de_DE translations should be used' );
+		$this->assertSame( 'Este es un plugin dummy', $switched, 'es_ES translations should be loaded after switching locale' );
+		$this->assertSame( 'Das ist ein Dummy Plugin', $restored, 'de_DE translations should be used again after restoring the locale' );
+	}
+
+	/**
+	 * Tests that a failed load_textdomain() call does not make an unloaded text domain reloadable.
+	 *
+	 * @ticket 67265
+	 *
+	 * @covers ::load_textdomain
+	 */
+	public function test_failed_load_textdomain_keeps_text_domain_unloaded() {
+		require_once DIR_TESTDATA . '/plugins/internationalized-plugin.php';
+
+		switch_to_locale( 'de_DE' );
+		i18n_plugin_test();
+
+		unload_textdomain( 'internationalized-plugin' );
+		$result = load_textdomain( 'internationalized-plugin', WP_LANG_DIR . '/plugins/does-not-exist-de_DE.mo' );
+		$after  = i18n_plugin_test();
+
+		restore_current_locale();
+
+		$this->assertFalse( $result, 'Loading a missing file should fail' );
+		$this->assertSame( 'This is a dummy plugin', $after, 'The text domain should stay unloaded after a failed load' );
+	}
 }
