@@ -919,7 +919,7 @@ window.commentReply = {
 		}
 
 		// Reset the Quicktags buttons.
- 		if ( typeof QTags != 'undefined' )
+		if ( typeof QTags != 'undefined' )
 			QTags.closeAllTags('replycontent');
 
 		$('#add-new-comment').css('display', '');
