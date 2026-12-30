@@ -327,7 +327,10 @@ function _wp_get_iframed_editor_assets() {
 		wp_theme_has_theme_json() ? array( 'wp-reset-editor-styles' ) : array();
 
 	wp_enqueue_script( 'wp-polyfill' );
-	// Enqueue the `editorStyle` handles for all core block, and dependencies.
+	/*
+	 * Enqueue the `editorStyle` handles for all core block, and dependencies.
+	 * Prefetched for the block editor by wp_prefetch_admin_assets(), which needs updating if this changes.
+	 */
 	wp_enqueue_style( 'wp-edit-blocks' );
 
 	if ( current_theme_supports( 'wp-block-styles' ) ) {
@@ -399,6 +402,8 @@ function _wp_get_iframed_editor_assets() {
  * @param array  $blocks     Array of blocks.
  * @param string $block_name Name of the block to find.
  * @return array Found block, or empty array if none found.
+ *
+ * @phpstan-pure
  */
 function wp_get_first_block( $blocks, $block_name ) {
 	foreach ( $blocks as $block ) {

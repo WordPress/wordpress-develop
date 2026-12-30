@@ -179,6 +179,58 @@ function wp_safe_remote_head( $url, $args = array() ) {
 }
 
 /**
+ * Performs multiple HTTP requests concurrently using the safe variant of the HTTP API.
+ *
+ * Like wp_remote_request_multiple(), but every URL is validated to avoid redirection
+ * and request forgery attacks. See wp_safe_remote_request().
+ *
+ * @since 7.3.0
+ *
+ * @see wp_remote_request_multiple() For information on the request and response format.
+ *
+ * @param array $requests Requests to send. See {@see wp_remote_request_multiple()}.
+ * @param array $options  {
+ *     Optional. Options that apply to the batch of requests. See {@see WP_Http::request_multiple()}.
+ *     Default empty array.
+ *
+ *     @type int $concurrency Maximum number of requests to send at once. Default 6.
+ * }
+ * @return array Responses keyed like $requests. Each is a response array, or a WP_Error on failure.
+ *               A value returned by the {@see 'pre_http_request'} filter to short-circuit
+ *               a request is passed through unchanged.
+ * @phpstan-param array<string|array{ url?: string, args?: string|mixed[] }> $requests
+ * @phpstan-return array<array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error>
+ */
+function wp_safe_remote_request_multiple( array $requests, array $options = array() ): array {
+	foreach ( $requests as $id => $request ) {
+		if ( ! is_array( $request ) ) {
+			$request = array( 'url' => $request );
+		}
+
+		$args = $request['args'] ?? array();
+
+		if ( ! is_array( $args ) ) {
+			$args = wp_parse_args( $args );
+		}
+
+		$args['reject_unsafe_urls'] = true;
+		$request['args']            = $args;
+
+		$requests[ $id ] = $request;
+	}
+
+	$http = _wp_http_get_object();
+	return $http->request_multiple( $requests, $options );
+}
+
+/**
  * Performs an HTTP request and returns its response.
  *
  * There are other API functions available which abstract away the HTTP method:
@@ -301,6 +353,49 @@ function wp_remote_post( $url, $args = array() ) {
 function wp_remote_head( $url, $args = array() ) {
 	$http = _wp_http_get_object();
 	return $http->head( $url, $args );
+}
+
+/**
+ * Performs multiple HTTP requests concurrently and returns their responses.
+ *
+ * With the cURL transport, the requests are sent side by side rather than one after the
+ * other, so a group of requests takes about as long as its slowest request instead of the
+ * sum of all of them. See WP_Http::request_multiple() for how the requests are grouped.
+ *
+ * Each request is filtered, and its response processed, individually as if it had been
+ * sent with wp_remote_request().
+ *
+ * @since 7.3.0
+ *
+ * @see WP_Http::request_multiple() For information on the request format and the batch options.
+ * @see WP_Http::request() For information on accepted request arguments and the response format.
+ *
+ * @param array $requests Requests to send, keyed by an identifier of the caller's choosing.
+ *                        Each request is either a URL string, for a GET request with the
+ *                        default arguments, or an array with a 'url' key and an optional
+ *                        'args' key holding the request arguments.
+ * @param array $options  {
+ *     Optional. Options that apply to the batch of requests. See {@see WP_Http::request_multiple()}.
+ *     Default empty array.
+ *
+ *     @type int $concurrency Maximum number of requests to send at once. Default 6.
+ * }
+ * @return array Responses keyed like $requests. Each is a response array, or a WP_Error on failure.
+ *               A value returned by the {@see 'pre_http_request'} filter to short-circuit
+ *               a request is passed through unchanged.
+ * @phpstan-param array<string|array{ url?: string, args?: string|mixed[] }> $requests
+ * @phpstan-return array<array{
+ *     headers: \WpOrg\Requests\Utility\CaseInsensitiveDictionary|array<string, string>,
+ *     body: string,
+ *     response: array{code: int|false, message: string|false},
+ *     cookies: WP_Http_Cookie[],
+ *     filename?: string|null,
+ *     http_response?: WP_HTTP_Requests_Response|null,
+ * }|WP_Error>
+ */
+function wp_remote_request_multiple( array $requests, array $options = array() ): array {
+	$http = _wp_http_get_object();
+	return $http->request_multiple( $requests, $options );
 }
 
 /**
@@ -514,29 +609,44 @@ function get_http_origin() {
  * Retrieves list of allowed HTTP origins.
  *
  * @since 3.4.0
+ * @since 7.3.0 The insecure origin for the admin or home URL is only allowed when that URL does not use HTTPS.
  *
  * @return string[] Array of origin URLs.
+ *
+ * @phpstan-return array<non-falsy-string>
  */
 function get_allowed_http_origins() {
-	$admin_origin = parse_url( admin_url() );
-	$home_origin  = parse_url( home_url() );
+	$parsed_urls = array(
+		parse_url( admin_url() ),
+		parse_url( home_url() ),
+	);
 
 	// @todo Preserve port?
-	$allowed_origins = array_unique(
-		array(
-			'http://' . $admin_origin['host'],
-			'https://' . $admin_origin['host'],
-			'http://' . $home_origin['host'],
-			'https://' . $home_origin['host'],
-		)
-	);
+	$allowed_origins = array();
+
+	foreach ( $parsed_urls as $parsed_url ) {
+		if ( ! is_array( $parsed_url ) || ! isset( $parsed_url['host'] ) ) {
+			continue;
+		}
+		$allowed_origins[] = 'https://' . $parsed_url['host'];
+
+		// An insecure origin is only allowed when the URL is not served over HTTPS.
+		if ( isset( $parsed_url['scheme'] ) && 'https' !== $parsed_url['scheme'] ) {
+			$allowed_origins[] = 'http://' . $parsed_url['host'];
+		}
+	}
+
+	$allowed_origins = array_values( array_unique( $allowed_origins ) );
 
 	/**
 	 * Changes the origin types allowed for HTTP requests.
 	 *
 	 * @since 3.4.0
+	 * @since 7.3.0 The insecure origin for the admin or home URL is only included when that URL does not use HTTPS.
 	 *
 	 * @param string[] $allowed_origins Array of allowed HTTP origins.
+	 *
+	 * @phpstan-param array<non-falsy-string> $allowed_origins
 	 */
 	return apply_filters( 'allowed_http_origins', $allowed_origins );
 }
@@ -812,7 +922,7 @@ function ms_allowed_http_request_hosts( $is_external, $host ) {
  *               doesn't exist in the given URL; a string or - in the case of
  *               PHP_URL_PORT - integer when it does. See parse_url()'s return values.
  *
- * @phpstan-param int<-1, 7> $component
+ * @phpstan-param -1|PHP_URL_SCHEME|PHP_URL_HOST|PHP_URL_PORT|PHP_URL_USER|PHP_URL_PASS|PHP_URL_PATH|PHP_URL_QUERY|PHP_URL_FRAGMENT $component
  * @phpstan-return (
  *     $component is -1
  *         ? false|array{
@@ -826,9 +936,9 @@ function ms_allowed_http_request_hosts( $is_external, $host ) {
  *               fragment?: string,
  *           }
  *         : (
- *             $component is 2
- *                 ? int<0, 65535>|null
- *                 : string|null
+ *             $component is PHP_URL_PORT
+ *                 ? int<0, 65535>|false|null
+ *                 : string|false|null
  *         )
  * )
  */
@@ -879,6 +989,7 @@ function wp_parse_url( $url, $component = -1 ) {
  *               doesn't exist in the given URL; a string or - in the case of
  *               PHP_URL_PORT - integer when it does. See parse_url()'s return values.
  *
+ * @phpstan-pure
  * @phpstan-param false|array{
  *     scheme?: string,
  *     host?: string,
@@ -935,6 +1046,7 @@ function _get_component_from_parsed_url_array( $url_parts, $component = -1 ) {
  * @param int $constant PHP_URL_* constant.
  * @return string|false The named key or false.
  *
+ * @phpstan-pure
  * @phpstan-param int<-1, 7> $constant
  * @phpstan-return 'scheme'|'host'|'port'|'user'|'pass'|'path'|'query'|'fragment'|false
  */

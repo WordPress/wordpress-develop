@@ -266,6 +266,7 @@ function update_metadata( $meta_type, $object_id, $meta_key, $meta_value, $prev_
 	if ( empty( $meta_ids ) ) {
 		return add_metadata( $meta_type, $object_id, $raw_meta_key, $passed_value );
 	}
+	$meta_ids = array_map( 'intval', $meta_ids );
 
 	$_meta_value = $meta_value;
 	$meta_value  = maybe_serialize( $meta_value );
@@ -496,10 +497,12 @@ function delete_metadata( $meta_type, $object_id, $meta_key, $meta_value = '', $
 	 *
 	 * @since 3.1.0
 	 *
-	 * @param string[] $meta_ids    An array of metadata entry IDs to delete.
-	 * @param int      $object_id   ID of the object metadata is for.
-	 * @param string   $meta_key    Metadata key.
-	 * @param mixed    $_meta_value Metadata value.
+	 * @param array<int|string> $meta_ids    An array of metadata entry IDs to delete.
+	 * @param int               $object_id   ID of the object metadata is for.
+	 * @param string            $meta_key    Metadata key.
+	 * @param mixed             $_meta_value Metadata value.
+	 *
+	 * @phpstan-param non-empty-list<int|decimal-int-string> $meta_ids
 	 */
 	do_action( "delete_{$meta_type}_meta", $meta_ids, $object_id, $meta_key, $_meta_value );
 
@@ -546,10 +549,12 @@ function delete_metadata( $meta_type, $object_id, $meta_key, $meta_value = '', $
 	 *
 	 * @since 2.9.0
 	 *
-	 * @param string[] $meta_ids    An array of metadata entry IDs to delete.
-	 * @param int      $object_id   ID of the object metadata is for.
-	 * @param string   $meta_key    Metadata key.
-	 * @param mixed    $_meta_value Metadata value.
+	 * @param array<int|string> $meta_ids    An array of metadata entry IDs to delete.
+	 * @param int               $object_id   ID of the object metadata is for.
+	 * @param string            $meta_key    Metadata key.
+	 * @param mixed             $_meta_value Metadata value.
+	 *
+	 * @phpstan-param non-empty-list<int|decimal-int-string> $meta_ids
 	 */
 	do_action( "deleted_{$meta_type}_meta", $meta_ids, $object_id, $meta_key, $_meta_value );
 
@@ -1182,7 +1187,8 @@ function delete_metadata_by_mid( $meta_type, $meta_id ) {
  * @param string       $meta_type  Type of object metadata is for. Accepts 'blog', 'post', 'comment', 'term',
  *                                 'user', or any other object type with an associated meta table.
  * @param string|int[] $object_ids Array or comma delimited list of object IDs to update cache for.
- * @return array|false Metadata cache for the specified objects, or false on failure.
+ * @return array<int, array<mixed>>|bool Metadata cache for the specified objects, false on failure,
+ *                                       or a boolean if the update was short-circuited by the filter.
  */
 function update_meta_cache( $meta_type, $object_ids ) {
 	global $wpdb;

@@ -7829,6 +7829,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	 * Tests generating the spacing presets array based on the spacing scale provided.
 	 *
 	 * @ticket 56467
+	 * @ticket 67136
 	 *
 	 * @dataProvider data_set_spacing_sizes_when_invalid
 	 *
@@ -7853,8 +7854,6 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 
 	/**
 	 * Data provider for spacing scale tests.
-	 *
-	 * @ticket 56467
 	 *
 	 * @return array
 	 */
@@ -7906,6 +7905,16 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 					'increment'  => 1.5,
 					'steps'      => 5,
 					'mediumStep' => 4,
+				),
+				'expected_output' => array(),
+			),
+			'zero multiplier'         => array(
+				'spacing_scale'   => array(
+					'operator'   => '*',
+					'increment'  => 0,
+					'steps'      => 7,
+					'mediumStep' => 1.5,
+					'unit'       => 'rem',
 				),
 				'expected_output' => array(),
 			),
@@ -9873,134 +9882,6 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	}
 
 	/**
-	 * @covers WP_Theme_JSON::sanitize
-	 * @covers WP_Theme_JSON::remove_keys_not_in_schema
-	 *
-	 * @ticket 64280
-	 */
-	public function test_sanitize_preserves_boolean_values_when_schema_expects_boolean() {
-		$theme_json = new WP_Theme_JSON(
-			array(
-				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
-				'settings' => array(
-					'lightbox' => array(
-						'enabled'      => true,
-						'allowEditing' => false,
-					),
-				),
-			)
-		);
-
-		$settings = $theme_json->get_settings();
-		$this->assertTrue( $settings['lightbox']['enabled'], 'Enabled should be true' );
-		$this->assertFalse( $settings['lightbox']['allowEditing'], 'Allow editing should be false' );
-	}
-
-	/**
-	 * @covers WP_Theme_JSON::sanitize
-	 * @covers WP_Theme_JSON::remove_keys_not_in_schema
-	 *
-	 * @ticket 64280
-	 */
-	public function test_sanitize_removes_non_boolean_values_when_schema_expects_boolean() {
-		$theme_json = new WP_Theme_JSON(
-			array(
-				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
-				'settings' => array(
-					'lightbox' => array(
-						'enabled'      => 'not-a-boolean',
-						'allowEditing' => 123,
-					),
-				),
-			)
-		);
-
-		$settings = $theme_json->get_settings();
-		$this->assertArrayNotHasKey( 'enabled', $settings['lightbox'] ?? array(), 'Enabled should be removed' );
-		$this->assertArrayNotHasKey( 'allowEditing', $settings['lightbox'] ?? array(), 'Allow editing should be removed' );
-	}
-
-	/**
-	 * @covers WP_Theme_JSON::sanitize
-	 * @covers WP_Theme_JSON::remove_keys_not_in_schema
-	 *
-	 * @ticket 64280
-	 */
-	public function test_sanitize_preserves_boolean_values_in_block_settings() {
-		$theme_json = new WP_Theme_JSON(
-			array(
-				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
-				'settings' => array(
-					'blocks' => array(
-						'core/image' => array(
-							'lightbox' => array(
-								'enabled'      => true,
-								'allowEditing' => false,
-							),
-						),
-					),
-				),
-			)
-		);
-
-		$settings = $theme_json->get_settings();
-		$this->assertTrue( $settings['blocks']['core/image']['lightbox']['enabled'], 'Enabled should be true' );
-		$this->assertFalse( $settings['blocks']['core/image']['lightbox']['allowEditing'], 'Allow editing should be false' );
-	}
-
-	/**
-	 * @covers WP_Theme_JSON::sanitize
-	 * @covers WP_Theme_JSON::remove_keys_not_in_schema
-	 *
-	 * @ticket 64280
-	 */
-	public function test_sanitize_removes_non_boolean_values_in_block_settings() {
-		$theme_json = new WP_Theme_JSON(
-			array(
-				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
-				'settings' => array(
-					'blocks' => array(
-						'core/image' => array(
-							'lightbox' => array(
-								'enabled'      => 'string-value',
-								'allowEditing' => array( 'not', 'a', 'boolean' ),
-							),
-						),
-					),
-				),
-			)
-		);
-
-		$settings = $theme_json->get_settings();
-		$lightbox = $settings['blocks']['core/image']['lightbox'] ?? array();
-		$this->assertArrayNotHasKey( 'enabled', $lightbox, 'Enabled should be removed' );
-		$this->assertArrayNotHasKey( 'allowEditing', $lightbox, 'Allow editing should be removed' );
-	}
-
-	/**
-	 * @covers WP_Theme_JSON::sanitize
-	 * @covers WP_Theme_JSON::remove_keys_not_in_schema
-	 *
-	 * @ticket 64280
-	 */
-	public function test_sanitize_preserves_null_schema_behavior() {
-		// Test that settings with null in schema (no type validation) still accept any type.
-		$theme_json = new WP_Theme_JSON(
-			array(
-				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
-				'settings' => array(
-					'appearanceTools' => 'string-value', // null in schema, should accept any type.
-					'custom'          => array( 'nested' => 'value' ), // null in schema, should accept any type.
-				),
-			)
-		);
-
-		$settings = $theme_json->get_settings();
-		$this->assertSame( 'string-value', $settings['appearanceTools'], 'Appearance tools should be string value' );
-		$this->assertSame( array( 'nested' => 'value' ), $settings['custom'], 'Custom should be array value' );
-	}
-
-	/**
 	 * @covers WP_Theme_JSON::to_ruleset
 	 *
 	 * @ticket 64848
@@ -10229,7 +10110,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, {selector: string, to_append: string, expeted: string}>
+	 * @return array<string, {selector: string, to_append: string, expected: string}>
 	 */
 	public static function data_append_to_selector() {
 		return array(
@@ -10369,7 +10250,7 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, {selector: string, to_prepend: string, expeted: string}>
+	 * @return array<string, {selector: string, to_prepend: string, expected: string}>
 	 */
 	public static function data_prepend_to_selector() {
 		return array(

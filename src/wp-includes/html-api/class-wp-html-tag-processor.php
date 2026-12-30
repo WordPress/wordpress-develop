@@ -568,6 +568,24 @@ class WP_HTML_Tag_Processor {
 	private $parsing_namespace = 'html';
 
 	/**
+	 * Whether the tree builder would currently insert special atomic elements from their
+	 * start tags: `true` for all of them, `false` for none, or the name of the only one.
+	 *
+	 * The tokenizer only reads such an element's contents as text once the tree builder
+	 * inserts it. Where the tree builder ignores the start tag, the contents remain markup.
+	 *
+	 * Example:
+	 *
+	 *     // Only NOFRAMES elements are inserted, as in a FRAMESET.
+	 *     'NOFRAMES';
+	 *
+	 * @since 7.2.0
+	 *
+	 * @var bool|'NOFRAMES'
+	 */
+	protected $inserts_special_atomic_elements = true;
+
+	/**
 	 * What kind of syntax token became an HTML comment.
 	 *
 	 * Since there are many ways in which HTML syntax can create an HTML comment,
@@ -1084,6 +1102,11 @@ class WP_HTML_Tag_Processor {
 		 */
 		if ( 'LISTING' === $tag_name || 'PRE' === $tag_name ) {
 			$this->skip_newline_at = $this->bytes_already_parsed;
+			return true;
+		}
+
+		// Leave the contents of an ignored special atomic element to be parsed as markup.
+		if ( true !== $this->inserts_special_atomic_elements && $tag_name !== $this->inserts_special_atomic_elements ) {
 			return true;
 		}
 
@@ -2611,6 +2634,7 @@ class WP_HTML_Tag_Processor {
 		}
 
 		$accumulated_shift_for_given_point = 0;
+		$newline_at                        = $this->skip_newline_at;
 
 		/*
 		 * Attribute updates can be enqueued in any order but updates
@@ -2632,6 +2656,10 @@ class WP_HTML_Tag_Processor {
 			// Adjust the cursor position by however much an update affects it.
 			if ( $diff->start < $this->bytes_already_parsed ) {
 				$this->bytes_already_parsed += $shift;
+			}
+
+			if ( null !== $newline_at && $diff->start < $newline_at ) {
+				$this->skip_newline_at += $shift;
 			}
 
 			// Accumulate shift of the given pointer within this function call.
@@ -2983,7 +3011,10 @@ class WP_HTML_Tag_Processor {
 		 * For the `class` attribute, ensure that enqueued class changes from
 		 * `add_class` and `remove_class` are flushed into attribute updates.
 		 */
-		$has_class = isset( $this->attributes['class'] );
+		$enqueued_class = $this->lexical_updates['class'] ?? null;
+		$has_class      = null === $enqueued_class
+			? isset( $this->attributes['class'] )
+			: '' !== $enqueued_class->text;
 		if ( '' === $comparable || str_starts_with( 'class', $comparable ) ) {
 			foreach ( $this->classname_updates as $update ) {
 				if (
@@ -4630,30 +4661,37 @@ class WP_HTML_Tag_Processor {
 			return false;
 		}
 
-		$name_length = strlen( $name );
-
 		/**
-		 * WordPress rejects more characters than are strictly forbidden
-		 * in HTML5. This is to prevent additional security risks deeper
-		 * in the WordPress and plugin stack. Specifically the following
-		 * are not allowed to be set as part of an HTML attribute name:
+		 * > Attribute names must consist of one or more characters other than
+		 * > controls, U+0020 SPACE, U+0022 ("), U+0027 ('), U+003E (>),
+		 * > U+002F (/), U+003D (=), and noncharacters.
 		 *
-		 *  - greater-than “>”
+		 * WordPress also rejects the following to prevent additional security
+		 * risks in downstream parsers:
+		 *
 		 *  - ampersand “&”
+		 *  - less-than “<”
+		 *
+		 * The pattern matches the UTF-8 encoding of each rejected character.
 		 *
 		 * @link https://html.spec.whatwg.org/#attributes-2
+		 * @link https://infra.spec.whatwg.org/#control
+		 * @link https://infra.spec.whatwg.org/#noncharacter
 		 */
 		if (
-			0 === $name_length ||
-			// Syntax-like characters.
-			strcspn( $name, '"\'>&</ =' ) !== $name_length ||
-			// Control characters.
-			strcspn(
-				$name,
-				"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F" .
-				"\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F"
-			) !== $name_length ||
-			// Unicode noncharacters.
+			'' === $name ||
+			1 === preg_match(
+				<<<'REGEX'
+					~
+					  [\x20"'>/=]                # Characters listed explicitly by HTML.
+					| [&<]                       # WordPress additions.
+
+					| [\x00-\x1F]                # C0 controls, U+0000 to U+001F.
+					| \x7F | \xC2[\x80-\x9F]     # DEL and C1 controls, U+007F to U+009F.
+					~x
+					REGEX,
+				$name
+			) ||
 			wp_has_noncharacters( $name )
 		) {
 			_doing_it_wrong(
