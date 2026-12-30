@@ -2734,7 +2734,7 @@ class WP_Theme_JSON {
 	 * @since 6.5.0 Output a `min-height: unset` rule when `aspect-ratio` is set.
 	 * @since 6.6.0 Pass current theme JSON settings to wp_get_typography_font_size_value(), and process background properties.
 	 * @since 6.7.0 `ref` resolution of background properties, and assigning custom default values.
-	 * @since 7.2.0 Output a custom duotone (a list of colors) as an SVG filter URL.
+	 * @since 7.3.0 Output a custom duotone (a list of colors) as an SVG filter URL.
 	 *
 	 * @param array  $styles           Styles to process.
 	 * @param array  $settings         Theme settings.
@@ -4950,7 +4950,7 @@ class WP_Theme_JSON {
 	 * without the insecure styles.
 	 *
 	 * @since 5.9.0
-	 * @since 7.2.0 Keeps a custom duotone (a list of colors) when every color is valid.
+	 * @since 7.3.0 Keeps a custom duotone (a list of colors) when every color is valid.
 	 *
 	 * @param array $input Node to process.
 	 * @return array
