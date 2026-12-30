@@ -4552,6 +4552,29 @@ class WP_Query {
 	}
 
 	/**
+	 * Determines whether the query is for the site's actual home page.
+	 *
+	 * Returns true when not paged and either:
+	 * - The static front page is being viewed, or
+	 * - The blog index is the front page (no separate Posts page is configured).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see WP_Query::is_front_page()
+	 * @see WP_Query::is_home()
+	 *
+	 * @return bool Whether the query is for the site's actual home page.
+	 */
+	public function is_home_page() {
+		return ! $this->is_paged() &&
+		( $this->is_front_page() ||
+			( $this->is_home() &&
+			( (int) get_option( 'page_for_posts' ) !== $this->get_queried_object_id() )
+			)
+		);
+	}
+
+	/**
 	 * Determines whether the query is for the Privacy Policy page.
 	 *
 	 * This is the page which shows the Privacy Policy content of your site.
