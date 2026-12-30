@@ -32,6 +32,9 @@ window.wp = window.wp || {};
 	// identifies the item even after HEIC conversion swaps its file.
 	const entries = new Map();
 
+	/** @type {WeakMap<UploadEntry, { lastOperation: string, hasSubSizes: boolean }>} */
+	const entryStates = new WeakMap();
+
 	// Files handed back to classic plupload after the pipeline gave up on
 	// them, so the interceptors let plupload's own handler take them.
 	const classicFiles = new WeakSet();
@@ -275,10 +278,12 @@ window.wp = window.wp || {};
 
 			present.add( item.onSuccess );
 			entry.seen = true;
-			entry.lastOperation = item.currentOperation || '';
-			entry.hasSubSizes = Boolean(
-				item.subSizes && item.subSizes.length > 0
-			);
+			entryStates.set( entry, {
+				lastOperation: item.currentOperation || '',
+				hasSubSizes: Boolean(
+					item.subSizes && item.subSizes.length > 0
+				),
+			} );
 			if ( item.attachment && item.attachment.id ) {
 				entry.attachmentId = item.attachment.id;
 			}
@@ -653,8 +658,6 @@ window.wp = window.wp || {};
 			totals: null,
 			seen: false,
 			attachmentId: 0,
-			lastOperation: '',
-			hasSubSizes: false,
 			fail: function ( error ) {
 				if ( ! entries.delete( onSuccess ) ) {
 					return;
@@ -665,13 +668,17 @@ window.wp = window.wp || {};
 				// The store deletes it itself when every sub-size fails
 				// (during THUMBNAIL_GENERATION with no sub-sizes created),
 				// whether configured by this pipeline or the block editor.
+				const state = entryStates.get( entry );
 				const storeSettings = wp.data
 					.select( uploadStore )
 					.getSettings();
 				const storeDeleted =
 					Boolean( storeSettings && storeSettings.mediaDelete ) &&
-					'THUMBNAIL_GENERATION' === entry.lastOperation &&
-					! entry.hasSubSizes;
+					Boolean(
+						state &&
+							'THUMBNAIL_GENERATION' === state.lastOperation &&
+							! state.hasSubSizes
+					);
 				if ( entry.attachmentId && ! storeDeleted ) {
 					mediaDelete( entry.attachmentId ).catch( function () {} );
 				}
