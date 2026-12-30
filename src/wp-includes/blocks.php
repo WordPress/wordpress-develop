@@ -2274,17 +2274,26 @@ function filter_block_kses_value( $value, $allowed_html, $allowed_protocols = ar
  * Sanitizes the value of the Template Part block's `tagName` attribute.
  *
  * @since 6.5.5
+ * @since 7.3.0 Return an empty string when `tagName` is not a string.
  *
- * @param string         $attribute_value The attribute value to filter.
- * @param string         $attribute_name  The attribute name.
- * @param array[]|string $allowed_html    An array of allowed HTML elements and attributes,
- *                                        or a context name such as 'post'. See wp_kses_allowed_html()
- *                                        for the list of accepted context names.
- * @return string The sanitized attribute value.
+ * @param string|int|float|bool|array|null $attribute_value The attribute value to filter.
+ * @param string|int                       $attribute_name  The attribute name.
+ * @param array[]|string                   $allowed_html    An array of allowed HTML elements and attributes,
+ *                                                          or a context name such as 'post'. See wp_kses_allowed_html()
+ *                                                          for the list of accepted context names.
+ * @return string|int|float|bool|array|null The sanitized attribute value, or an empty string if `tagName`
+ *                                          is not an allowed HTML tag string.
+ *
+ * @phpstan-import-type Block_Attribute_Value from WP_Block_Parser_Block
+ * @phpstan-param Block_Attribute_Value $attribute_value
+ * @phpstan-return Block_Attribute_Value
  */
 function filter_block_core_template_part_attributes( $attribute_value, $attribute_name, $allowed_html ) {
-	if ( empty( $attribute_value ) || 'tagName' !== $attribute_name ) {
+	if ( 'tagName' !== $attribute_name ) {
 		return $attribute_value;
+	}
+	if ( ! is_string( $attribute_value ) || '' === $attribute_value ) {
+		return '';
 	}
 	if ( ! is_array( $allowed_html ) ) {
 		$allowed_html = wp_kses_allowed_html( $allowed_html );
