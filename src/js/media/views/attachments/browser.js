@@ -274,6 +274,15 @@ AttachmentsBrowser = View.extend(/** @lends wp.media.view.AttachmentsBrowser.pro
 				priority: -70
 			}).render() );
 
+			this.toolbar.set( 'attachSelectedButton', new wp.media.view.AttachSelectedButton({
+				filters: Filters,
+				style: 'primary',
+				disabled: true,
+				text: l10n.attachSelected,
+				controller: this.controller,
+				priority: -78
+			}).render() );
+
 			this.toolbar.set( 'deleteSelectedButton', new wp.media.view.DeleteSelectedButton({
 				filters: Filters,
 				style: 'primary',

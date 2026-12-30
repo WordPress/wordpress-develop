@@ -1471,6 +1471,7 @@ module.exports = function(grunt) {
 					'src/wp-includes/js/media/views/attachments/audio-details.js' : 'src/js/media/views/attachments/audio-details.js',
 					'src/wp-includes/js/media/views/attachments/button-group.js' : 'src/js/media/views/attachments/button-group.js',
 					'src/wp-includes/js/media/views/attachments/button.js' : 'src/js/media/views/attachments/button.js',
+					'src/wp-includes/js/media/views/button/attach-selected.js' : 'src/js/media/views/button/attach-selected.js',
 					'src/wp-includes/js/media/views/button/delete-selected-permanently.js' : 'src/js/media/views/button/delete-selected-permanently.js',
 					'src/wp-includes/js/media/views/button/delete-selected.js' : 'src/js/media/views/button/delete-selected.js',
 					'src/wp-includes/js/media/views/button/select-mode-toggle.js' : 'src/js/media/views/button/select-mode-toggle.js',
