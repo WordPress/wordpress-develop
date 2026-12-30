@@ -623,7 +623,7 @@ class WP_Scripts extends WP_Dependencies {
 		 *
 		 *     add_filter(
 		 *         'script_client_data_my-handle',
-		 *         function ( array $client_data ): array {
+		 *         static function ( array $client_data ): array {
 		 *             $client_data['dataForClient'] = 'ok';
 		 *             return $client_data;
 		 *         }
@@ -652,7 +652,7 @@ class WP_Scripts extends WP_Dependencies {
 		 *
 		 * @since 7.3.0
 		 *
-		 * @param array $client_data JSON-serializable data for the script.
+		 * @param array<string, mixed> $client_data JSON-serializable data for the script.
 		 */
 		$client_data = apply_filters( "script_client_data_{$handle}", array() );
 

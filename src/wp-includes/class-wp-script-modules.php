@@ -1107,7 +1107,7 @@ class WP_Script_Modules {
 			 *
 			 *     add_filter(
 			 *         'script_module_data_MyScriptModuleID',
-			 *         function ( array $data ): array {
+			 *         static function ( array $data ): array {
 			 *             $data['dataForClient'] = 'ok';
 			 *             return $data;
 			 *         }
@@ -1135,7 +1135,7 @@ class WP_Script_Modules {
 			 *
 			 * @since 6.7.0
 			 *
-			 * @param array $data JSON-serializable data for the Script Module.
+			 * @param array<string, mixed> $data JSON-serializable data for the Script Module.
 			 */
 			$data = apply_filters( "script_module_data_{$module_id}", array() );
 
