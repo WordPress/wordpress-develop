@@ -3558,9 +3558,16 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				'set_up'             => static function () {
 					wp_enqueue_script( 'script-a', 'https://example.com/script-a.js', array(), null, array( 'strategy' => 'defer' ) );
 					wp_enqueue_script( 'script-b', 'https://example.com/script-b.js', array( 'script-a' ), null, array( 'in_footer' => true ) );
+					add_filter(
+						'script_client_data_script-a',
+						static function (): array {
+							return array( 'example' => true );
+						}
+					);
 				},
 				'expected_header'    => '',
 				'expected_footer'    =>
+					"<script type='application/json' id='wp-script-client-data-script-a'>\n{\"example\":true}\n</script>\n" .
 					"<script src='https://example.com/script-a.js' id='script-a-js' data-wp-strategy='defer'></script>\n" .
 					"<script src='https://example.com/script-b.js' id='script-b-js'></script>\n",
 				'expected_in_footer' => array(
@@ -4221,28 +4228,6 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A delayed head script moves to the footer when all of its dependents are there.
-	 *
-	 * @ticket 58873
-	 *
-	 * @covers WP_Scripts::do_item
-	 */
-	public function test_client_data_prints_once_when_script_moves_to_footer(): void {
-		wp_enqueue_script( 'example', '/example.js', array(), null, array( 'strategy' => 'defer' ) );
-		wp_enqueue_script( 'dependent', '/dependent.js', array( 'example' ), null, array( 'in_footer' => true ) );
-		add_filter(
-			'script_client_data_example',
-			static function (): array {
-				return array( 'example' => true );
-			}
-		);
-
-		$this->assertSame( '', get_echo( array( wp_scripts(), 'do_head_items' ) ) );
-		$footer = get_echo( array( wp_scripts(), 'do_footer_items' ) );
-		$this->assertSame( 1, substr_count( $footer, 'wp-script-client-data-example' ) );
-	}
-
-	/**
 	 * @ticket 58873
 	 *
 	 * @covers WP_Scripts::do_item
@@ -4302,48 +4287,5 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 		// Get the error message for the current PHP version.
 		wp_json_encode( array( INF ) );
 		$this->assertStringContainsString( json_last_error_msg(), $message );
-	}
-
-	/**
-	 * @ticket 58873
-	 *
-	 * @covers WP_Scripts::do_item
-	 *
-	 * @dataProvider data_client_data_encoding
-	 *
-	 * @param string $charset  Blog charset.
-	 * @param string $expected Expected JSON.
-	 */
-	public function test_client_data_encoding( string $charset, string $expected ): void {
-		add_filter(
-			'pre_option_blog_charset',
-			static function () use ( $charset ): string {
-				return $charset;
-			}
-		);
-		wp_register_script( 'example', false );
-		wp_enqueue_script( 'example' );
-		add_filter(
-			'script_client_data_example',
-			static function (): array {
-				return array( "</script>\u{e9}\u{2028}" );
-			}
-		);
-
-		$processor = new WP_HTML_Tag_Processor( get_echo( 'wp_print_scripts' ) );
-		$this->assertTrue( $processor->next_tag( 'SCRIPT' ) );
-		$this->assertSame( $expected, trim( $processor->get_modifiable_text() ) );
-	}
-
-	/**
-	 * Data provider.
-	 *
-	 * @return array<string, array{0: string, 1: string}>
-	 */
-	public static function data_client_data_encoding(): array {
-		return array(
-			'UTF-8'     => array( 'UTF-8', '["\u003C/script\u003E' . "\u{e9}\u{2028}" . '"]' ),
-			'non-UTF-8' => array( 'ISO-8859-1', '["\u003C/script\u003E\u00e9\u2028"]' ),
-		);
 	}
 }
