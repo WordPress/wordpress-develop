@@ -104,9 +104,8 @@ jQuery( function( $ ) {
 		 * the tabbable elements and handle the keydown event again and again,
 		 * each time the active tab panel changes.
 		 */
-		$( '#plugin-information-tabs a', $iframeBody ).on( 'click', function() {
-			handleTabbables();
-		});
+		// Recalculate after the iframe's own link handler has switched the visible panel.
+		$iframeBody.on( 'click', '#plugin-information-tabs a', handleTabbables );
 
 		// Close the modal when pressing Escape.
 		$iframeBody.on( 'keydown', function( event ) {
