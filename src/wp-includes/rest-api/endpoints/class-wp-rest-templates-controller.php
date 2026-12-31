@@ -106,8 +106,8 @@ class WP_REST_Templates_Controller extends WP_REST_Controller {
 				 * Excludes invalid directory name characters: `/:<>*?"|`.
 				 */
 				'([^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?)',
-				// Matches the template name.
-				'[\/\w%-]+'
+				// Matches the template name, either URL-encoded or decoded.
+				'[\/\w%\x80-\xff-]+'
 			),
 			array(
 				'args'   => array(
