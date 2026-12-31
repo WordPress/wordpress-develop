@@ -662,4 +662,59 @@ class Tests_Block_Supports_BlockStyleVariations extends WP_UnitTestCase {
 			wp_render_block_style_variation_class_name( $block_content, $block )
 		);
 	}
+
+	/**
+	 * Tests that the variation instance class is added to the block markup, and
+	 * that a class without a hash is not.
+	 *
+	 * @ticket 66836
+	 *
+	 * @covers ::wp_render_block_style_variation_class_name
+	 */
+	public function test_block_style_variation_class_name_adds_instance_class() {
+		$block_content = '<div class="wp-block-group">Test</div>';
+		$block         = array(
+			'blockName' => 'core/group',
+			'attrs'     => array( 'className' => 'is-style-dark is-style-dark--1a2b3c4d-1' ),
+		);
+
+		$this->assertSame(
+			'<div class="wp-block-group is-style-dark--1a2b3c4d-1">Test</div>',
+			wp_render_block_style_variation_class_name( $block_content, $block )
+		);
+
+		$block['attrs']['className'] = 'is-style-dark is-style-dark--3';
+		$this->assertSame( $block_content, wp_render_block_style_variation_class_name( $block_content, $block ) );
+	}
+
+	/**
+	 * Tests that the variation class is named from the block as parsed, so the
+	 * class element styles add in the same filter does not change it.
+	 *
+	 * @ticket 66836
+	 *
+	 * @covers ::wp_render_block_style_variation_support_styles
+	 */
+	public function test_block_style_variation_class_name_ignores_element_styles_class() {
+		switch_theme( 'block-theme' );
+
+		$block = array(
+			'blockName' => 'core/group',
+			'attrs'     => array(
+				'className' => 'is-style-block-style-variation-a',
+				'style'     => array( 'elements' => array( 'link' => array( 'color' => array( 'text' => '#ff0000' ) ) ) ),
+			),
+		);
+
+		// Element styles run first and add a counter-based class.
+		$actual = apply_filters( 'render_block_data', $block, $block, null );
+		wp_deregister_style( 'block-style-variation-styles' );
+		WP_Style_Engine_CSS_Rules_Store::remove_all_stores();
+
+		$this->assertStringContainsString( 'wp-elements-', $actual['attrs']['className'] );
+		$this->assertStringContainsString(
+			'is-style-' . wp_unique_id_from_values( $block, 'block-style-variation-a--' ) . '-1',
+			$actual['attrs']['className']
+		);
+	}
 }

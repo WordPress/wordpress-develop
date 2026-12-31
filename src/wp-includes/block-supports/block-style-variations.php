@@ -111,14 +111,10 @@ function wp_render_block_style_variation_support_styles( $parsed_block, $source_
 	wp_resolve_block_style_variation_ref_values( $variation_data, $theme_json );
 
 	/*
-	 * Count copies of the same block, not all blocks, so each instance keeps a
-	 * unique class that doesn't change when other blocks render before it, as
-	 * with client-side navigation. Hash the unfiltered block, because other
-	 * supports add counter-based classes in this filter.
+	 * Name the block before any `render_block_data` filter changed it, because
+	 * other supports add counter-based classes in this filter.
 	 */
-	$variation_instance = wp_unique_prefixed_id(
-		wp_unique_id_from_values( $source_block ?? $parsed_block, $variation . '--' ) . '-'
-	);
+	$variation_instance = wp_get_block_instance_class_name( $source_block ?? $parsed_block, $variation . '--' );
 	$class_name         = "is-style-$variation_instance";
 	$updated_class_name = $parsed_block['attrs']['className'] . " $class_name";
 
@@ -240,7 +236,7 @@ function wp_render_block_style_variation_class_name( $block_content, $block ) {
 	 * Matches a class prefixed by `is-style`, followed by the
 	 * variation slug, then `--`, a hash, and finally an instance number.
 	 */
-	preg_match( '/\bis-style-(\S+?--[0-9a-f]{8}-\d+)\b/', $block_class_name, $matches );
+	preg_match( '/\bis-style-(\S+?--[0-9a-f]+-\d+)\b/', $block_class_name, $matches );
 
 	if ( empty( $matches ) ) {
 		return $block_content;
@@ -273,7 +269,7 @@ function wp_enqueue_block_style_variation_styles() {
 // Register the block support.
 WP_Block_Supports::get_instance()->register( 'block-style-variation', array() );
 
-add_filter( 'render_block_data', 'wp_render_block_style_variation_support_styles' );
+add_filter( 'render_block_data', 'wp_render_block_style_variation_support_styles', 10, 2 );
 add_filter( 'render_block', 'wp_render_block_style_variation_class_name', 10, 2 );
 add_action( 'wp_enqueue_scripts', 'wp_enqueue_block_style_variation_styles', 1 );
 
