@@ -1163,6 +1163,10 @@ class WP_Query {
 		}
 
 		$this->is_singular = $this->is_single || $this->is_page || $this->is_attachment;
+
+		if ( $this->is_posts_page ) {
+			$this->parse_tax_query( $query_vars );
+		}
 		// Done correcting `is_*` for 'page_on_front' and 'page_for_posts'.
 
 		if ( '404' == $query_vars['error'] ) {
