@@ -251,4 +251,56 @@
 			'Order with unicode characters should default to DESC' );
 	});
 
+	QUnit.module( 'Media Models - Query posts_per_page', {
+		beforeEach: function() {
+			this.originalInfiniteScrolling = wp.media.view.settings.infiniteScrolling;
+		},
+		afterEach: function() {
+			wp.media.view.settings.infiniteScrolling = this.originalInfiniteScrolling;
+		}
+	} );
+
+	// See #65850.
+	QUnit.test( 'Query should not override an explicit posts_per_page when infinite scrolling is off', function( assert ) {
+		var query;
+		wp.media.view.settings.infiniteScrolling = 0;
+
+		// The Gallery widget and gallery shortcode editor request all items with perPage: -1.
+		query = wp.media.model.Query.get( { perPage: -1 } );
+
+		assert.strictEqual( query.args.posts_per_page, -1,
+			'An explicit posts_per_page of -1 (all items) should not be overridden when infinite scrolling is off' );
+	});
+
+	QUnit.test( 'Query should default posts_per_page to 80 when infinite scrolling is off and no explicit value is given', function( assert ) {
+		var query;
+		wp.media.view.settings.infiniteScrolling = 0;
+
+		query = wp.media.model.Query.get( {} );
+
+		assert.strictEqual( query.args.posts_per_page, 80,
+			'Query should default to 80 per page for "Load more" when no explicit posts_per_page is given' );
+	});
+
+	QUnit.test( 'Query should treat an undefined posts_per_page as not set when infinite scrolling is off', function( assert ) {
+		var query;
+		wp.media.view.settings.infiniteScrolling = 0;
+
+		// A present but undefined perPage key should still get the 'Load more' default.
+		query = wp.media.model.Query.get( { perPage: undefined } );
+
+		assert.strictEqual( query.args.posts_per_page, 80,
+			'An undefined posts_per_page should fall back to 80 per page when infinite scrolling is off' );
+	});
+
+	QUnit.test( 'Query should default posts_per_page to 40 when infinite scrolling is on', function( assert ) {
+		var query;
+		wp.media.view.settings.infiniteScrolling = 1;
+
+		query = wp.media.model.Query.get( {} );
+
+		assert.strictEqual( query.args.posts_per_page, 40,
+			'Query should default to 40 per page when infinite scrolling is enabled' );
+	});
+
 })();
