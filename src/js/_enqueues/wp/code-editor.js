@@ -436,6 +436,24 @@ if ( 'undefined' === typeof window.wp.codeEditor ) {
 
 		const codemirror = /** @type {CodeMirrorEditor} */ ( wp.CodeMirror.fromTextArea( $textarea[0], instanceSettings.codemirror ) );
 
+		/**
+		 * Syncs external input before CodeMirror writes back to the textarea on form submission.
+		 */
+		function syncFromTextarea() {
+			const value = codemirror.getTextArea().value;
+			if ( codemirror.getValue() !== value ) {
+				codemirror.setValue( value );
+			}
+		}
+
+		$textarea.on( 'input', syncFromTextarea );
+
+		const toTextArea = codemirror.toTextArea;
+		codemirror.toTextArea = function() {
+			$textarea.off( 'input', syncFromTextarea );
+			toTextArea.call( codemirror );
+		};
+
 		lintingController.init( codemirror );
 
 		/** @type {CodeEditorInstance} */
