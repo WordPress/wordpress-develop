@@ -554,16 +554,22 @@ function wp_edit_theme_plugin_file( $args ) {
 		$needle_start = "###### wp_scraping_result_start:$scrape_key ######";
 		$needle_end   = "###### wp_scraping_result_end:$scrape_key ######";
 
-		// Attempt loopback request to editor to see if user just whitescreened themselves.
+		/*
+		 * Attempt loopback request to editor to see if user just whitescreened themselves.
+		 *
+		 * On Multisite, the plugin and theme editors are only available in the network admin,
+		 * and the site admin screens redirect there without preserving the query string, which
+		 * would drop the scrape key. network_admin_url() returns admin_url() on single site.
+		 */
 		if ( $plugin ) {
-			$url = add_query_arg( compact( 'plugin', 'file' ), admin_url( 'plugin-editor.php' ) );
+			$url = add_query_arg( compact( 'plugin', 'file' ), network_admin_url( 'plugin-editor.php' ) );
 		} elseif ( $stylesheet ) {
 			$url = add_query_arg(
 				array(
 					'theme' => $stylesheet,
 					'file'  => $file,
 				),
-				admin_url( 'theme-editor.php' )
+				network_admin_url( 'theme-editor.php' )
 			);
 		} else {
 			$url = admin_url();
