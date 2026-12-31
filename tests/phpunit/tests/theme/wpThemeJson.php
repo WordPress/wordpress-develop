@@ -10104,13 +10104,17 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 			)
 		) extends WP_Theme_JSON {
 			const VALID_BLOCK_PSEUDO_SELECTORS = array(
-				'test/state-feature'    => array( ':hover' ),
-				'test/state-subfeature' => array( ':hover' ),
+				'test/state-feature' => array( ':hover' ),
 			);
 			const VALID_BLOCK_CUSTOM_STATES    = array(
 				'test/state-feature'    => array( '-current' ),
 				'test/state-subfeature' => array( '-current' ),
 			);
+
+			// Skips sanitizing, which only accepts the states of core blocks.
+			public function __construct( $theme_json ) {
+				$this->theme_json = $theme_json;
+			}
 		};
 	}
 
