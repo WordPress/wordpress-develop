@@ -140,6 +140,81 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_expected_object', array( 'styles', 'blocks', 'core/button', 'variations', 'outline', 'color' ) ),
 			),
+			'blocks that are not an object, beside a shared style variation' => array(
+				array(
+					'version' => WP_Theme_JSON::LATEST_SCHEMA,
+					'styles'  => array(
+						'variations' => array( 'outline' => array( 'color' => array( 'text' => 'red' ) ) ),
+						'blocks'     => 'bad',
+					),
+				),
+				array( 'theme_json_expected_object', array( 'styles', 'blocks' ) ),
+			),
+			'block that is not an object, beside a shared style variation' => array(
+				array(
+					'version' => WP_Theme_JSON::LATEST_SCHEMA,
+					'styles'  => array(
+						'variations' => array( 'outline' => array( 'color' => array( 'text' => 'red' ) ) ),
+						'blocks'     => array( 'core/button' => 'bad' ),
+					),
+				),
+				array( 'theme_json_expected_object', array( 'styles', 'blocks', 'core/button' ) ),
+			),
+			'block style variations that are not an object, beside a shared style variation' => array(
+				array(
+					'version' => WP_Theme_JSON::LATEST_SCHEMA,
+					'styles'  => array(
+						'variations' => array( 'outline' => array( 'color' => array( 'text' => 'red' ) ) ),
+						'blocks'     => array( 'core/button' => array( 'variations' => 'bad' ) ),
+					),
+				),
+				array( 'theme_json_expected_object', array( 'styles', 'blocks', 'core/button', 'variations' ) ),
+			),
+			'block style variation that is null, beside a shared one' => array(
+				array(
+					'version' => WP_Theme_JSON::LATEST_SCHEMA,
+					'styles'  => array(
+						'variations' => array( 'outline' => array( 'color' => array( 'text' => 'red' ) ) ),
+						'blocks'     => array( 'core/button' => array( 'variations' => array( 'outline' => null ) ) ),
+					),
+				),
+				array( 'theme_json_expected_object', array( 'styles', 'blocks', 'core/button', 'variations', 'outline' ) ),
+			),
+			'settings that is null'                      => array(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => null,
+				),
+				array( 'theme_json_expected_object', array( 'settings' ) ),
+			),
+			'styles that is null'                        => array(
+				array(
+					'version' => WP_Theme_JSON::LATEST_SCHEMA,
+					'styles'  => null,
+				),
+				array( 'theme_json_expected_object', array( 'styles' ) ),
+			),
+			'preset list that is null'                   => array(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => array( 'color' => array( 'palette' => null ) ),
+				),
+				array( 'theme_json_expected_array', array( 'settings', 'color', 'palette' ) ),
+			),
+			'origin-keyed preset list that is null'      => array(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => array( 'color' => array( 'palette' => array( 'theme' => null ) ) ),
+				),
+				array( 'theme_json_expected_array', array( 'settings', 'color', 'palette', 'theme' ) ),
+			),
+			'origin-keyed preset list that is not an array' => array(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => array( 'color' => array( 'palette' => array( 'theme' => 'bad' ) ) ),
+				),
+				array( 'theme_json_expected_array', array( 'settings', 'color', 'palette', 'theme' ) ),
+			),
 			'block style variation value that is null'   => array(
 				array(
 					'version' => WP_Theme_JSON::LATEST_SCHEMA,
@@ -172,6 +247,13 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 					'styles'  => 'none',
 				),
 				array( 'theme_json_expected_object', array( 'styles' ) ),
+			),
+			'preset list that is not an array'           => array(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => array( 'color' => array( 'palette' => 'bad' ) ),
+				),
+				array( 'theme_json_expected_array', array( 'settings', 'color', 'palette' ) ),
 			),
 			'preset item that is not an object'          => array(
 				array(
@@ -239,6 +321,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66837
+	 * @ticket 67270
 	 *
 	 * @dataProvider data_dropped_values_are_reported
 	 *
@@ -256,6 +339,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 66837
+	 * @ticket 67270
 	 *
 	 * @dataProvider data_dropped_values_are_reported
 	 *
@@ -318,6 +402,49 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 		$paths = array_column( $diagnostics, 'path', 'code' );
 		$this->assertSame( array( 'styles', 'blocks', 'core/button', 'variations', 2026, 'invention' ), $paths['theme_json_unknown_key'] );
 		$this->assertSame( array( 'styles', 'blocks', 'core/button', 'variations', 'not-a-variation' ), $paths['theme_json_unregistered_variation'] );
+	}
+
+	/**
+	 * @ticket 67270
+	 */
+	public function test_each_structure_reports_its_own_unknown_key() {
+		$theme_json  = array(
+			'version' => WP_Theme_JSON::LATEST_SCHEMA,
+			'styles'  => array( 'invention' => true ),
+		);
+		$diagnostics = WP_Theme_JSON_Sanitizer::collect(
+			static function () use ( $theme_json ) {
+				new WP_Theme_JSON( $theme_json );
+				new WP_Theme_JSON( $theme_json );
+			}
+		);
+
+		$this->assertSame( array( 'theme_json_unknown_key', 'theme_json_unknown_key' ), array_column( $diagnostics, 'code' ) );
+	}
+
+	/**
+	 * @ticket 67270
+	 */
+	public function test_variation_named_css_is_sanitized() {
+		$theme_json = array(
+			'version' => WP_Theme_JSON::LATEST_SCHEMA,
+			'styles'  => array(
+				'blocks' => array(
+					'core/button' => array(
+						'variations' => array(
+							'css' => array(
+								'color'     => array( 'text' => 'red' ),
+								'invention' => true,
+							),
+						),
+					),
+				),
+			),
+		);
+		$expected   = $theme_json;
+		unset( $expected['styles']['blocks']['core/button']['variations']['css']['invention'] );
+
+		$this->assertSame( $expected, WP_Theme_JSON_Sanitizer::sanitize( $theme_json, array( 'core/button' ), array(), array( 'core/button' => array( 'css' ) ) ) );
 	}
 
 	/**
@@ -388,6 +515,35 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 			'null'    => array( null ),
 			'boolean' => array( false ),
 			'number'  => array( 1 ),
+		);
+	}
+
+	/**
+	 * @ticket 67270
+	 *
+	 * @dataProvider data_css_that_is_not_a_string
+	 *
+	 * @param array $path Path to the `css` value.
+	 */
+	public function test_css_that_is_not_a_string_is_reported_and_kept( $path ) {
+		$css        = array( 'body { margin: 0 }' );
+		$theme_json = array( 'version' => WP_Theme_JSON::LATEST_SCHEMA );
+		_wp_array_set( $theme_json, $path, $css );
+		$diagnostics = self::collect_diagnostics( $theme_json );
+		$raw_data    = ( new WP_Theme_JSON( $theme_json ) )->get_raw_data();
+
+		$this->assertCount( 1, $diagnostics );
+		$this->assertSame( array( 'theme_json_expected_string', $path ), array( $diagnostics[0]['code'], $diagnostics[0]['path'] ) );
+		$this->assertSame( $css, _wp_array_get( $raw_data, $path ) );
+	}
+
+	/**
+	 * @return array[]
+	 */
+	public function data_css_that_is_not_a_string() {
+		return array(
+			'root styles'      => array( array( 'styles', 'css' ) ),
+			'styles for block' => array( array( 'styles', 'blocks', 'core/button', 'css' ) ),
 		);
 	}
 

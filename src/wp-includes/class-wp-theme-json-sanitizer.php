@@ -64,8 +64,6 @@ class WP_Theme_JSON_Sanitizer {
 					self::add_diagnostic( 'theme_json_unknown_key', array( $key ) );
 				}
 			}
-			// The schema built below only contains registered names. Report unregistered names first, so remove_keys_not_in_schema() does not report them as unknown keys.
-			self::report_unregistered_names( $input, $valid_block_names, $valid_variations );
 		}
 
 		$styles_non_top_level = WP_Theme_JSON::VALID_STYLES;
@@ -265,6 +263,10 @@ class WP_Theme_JSON_Sanitizer {
 		// Remove anything that's not present in the schema.
 		foreach ( array( 'styles', 'settings' ) as $subtree ) {
 			if ( ! isset( $input[ $subtree ] ) ) {
+				// Report null but keep it, because removing it would change the output.
+				if ( array_key_exists( $subtree, $input ) ) {
+					self::add_diagnostic( 'theme_json_expected_object', array( $subtree ) );
+				}
 				continue;
 			}
 
@@ -299,19 +301,30 @@ class WP_Theme_JSON_Sanitizer {
 						$preset_node_paths[] = array( 'blocks', $block_name );
 					}
 				}
+				// Marks a missing list. A new object cannot match any value in the input.
+				$missing = new stdClass();
 				foreach ( $preset_node_paths as $node_path ) {
 					foreach ( WP_Theme_JSON::PRESETS_METADATA as $preset_metadata ) {
 						$path    = array_merge( $node_path, $preset_metadata['path'] );
-						$presets = _wp_array_get( $result, $path, null );
+						$presets = _wp_array_get( $result, $path, $missing );
+						if ( $missing === $presets ) {
+							continue;
+						}
 						if ( ! is_array( $presets ) ) {
+							self::add_diagnostic( 'theme_json_expected_array', array_merge( array( 'settings' ), $path ) );
 							continue;
 						}
 						if ( isset( $presets[0] ) ) {
 							$presets = self::remove_invalid_preset_items( $presets, $path );
 						} else {
 							foreach ( WP_Theme_JSON::VALID_ORIGINS as $origin ) {
-								if ( isset( $presets[ $origin ] ) && is_array( $presets[ $origin ] ) ) {
+								if ( ! array_key_exists( $origin, $presets ) ) {
+									continue;
+								}
+								if ( is_array( $presets[ $origin ] ) ) {
 									$presets[ $origin ] = self::remove_invalid_preset_items( $presets[ $origin ], $path, $origin );
+								} else {
+									self::add_diagnostic( 'theme_json_expected_array', array_merge( array( 'settings' ), $path, array( $origin ) ) );
 								}
 							}
 						}
@@ -384,9 +397,15 @@ class WP_Theme_JSON_Sanitizer {
 
 			// Remove keys not in the schema or with null/empty values.
 			if ( ! array_key_exists( $key, $schema ) ) {
-				// report_unregistered_names() has already reported unregistered block and block style variation names at this path.
-				if ( null !== self::$diagnostics && ! in_array( $key_path, array_column( self::$diagnostics, 'path' ), true ) ) {
-					self::add_diagnostic( 'theme_json_unknown_key', $key_path );
+				if ( null !== self::$diagnostics ) {
+					// The schema lists only registered names, so an unknown key here is an unregistered name.
+					$code = 'theme_json_unknown_key';
+					if ( 3 === count( $key_path ) && 'blocks' === $key_path[1] ) {
+						$code = 'theme_json_unregistered_block';
+					} elseif ( 5 === count( $key_path ) && 'styles' === $key_path[0] && 'blocks' === $key_path[1] && 'variations' === $key_path[3] ) {
+						$code = 'theme_json_unregistered_variation';
+					}
+					self::add_diagnostic( $code, $key_path );
 				}
 				unset( $tree[ $key ] );
 				continue;
@@ -401,6 +420,12 @@ class WP_Theme_JSON_Sanitizer {
 					continue;
 				}
 				// Type matches, keep the value and continue to next key.
+				continue;
+			}
+
+			// Report the value but keep it, because removing it would change the output for existing sites.
+			if ( 'css' === $key && null === $schema[ $key ] && ! is_string( $value ) ) {
+				self::add_diagnostic( 'theme_json_expected_string', $key_path );
 				continue;
 			}
 
@@ -584,6 +609,10 @@ class WP_Theme_JSON_Sanitizer {
 				/* translators: %s: dot-separated theme.json path. */
 				return sprintf( __( '"%s" must be an object.' ), $dotted );
 
+			case 'theme_json_expected_array':
+				/* translators: %s: dot-separated theme.json path. */
+				return sprintf( __( '"%s" must be an array.' ), $dotted );
+
 			case 'theme_json_expected_boolean':
 				/* translators: %s: dot-separated theme.json path. */
 				return sprintf( __( '"%s" must be a boolean.' ), $dotted );
@@ -592,6 +621,10 @@ class WP_Theme_JSON_Sanitizer {
 				/* translators: %s: dot-separated theme.json path. */
 				return sprintf( __( '"%s" must be a string or a number.' ), $dotted );
 
+			case 'theme_json_expected_string':
+				/* translators: %s: dot-separated theme.json path. */
+				return sprintf( __( '"%s" must be a string.' ), $dotted );
+
 			case 'theme_json_invalid_viewport':
 				return __( 'Viewport breakpoints were normalized, or replaced by the defaults because no valid breakpoint was found.' );
 		}
@@ -599,44 +632,6 @@ class WP_Theme_JSON_Sanitizer {
 		_doing_it_wrong( __METHOD__, sprintf( 'Unknown diagnostic code "%s".', esc_html( $code ) ), '7.3.0' );
 
 		return '';
-	}
-
-	/**
-	 * Reports block names and block style variation names that are not registered.
-	 *
-	 * The input is not changed. `remove_keys_not_in_schema()` removes these names and skips its
-	 * own unknown-key report for them. Numeric lists are skipped because `remove_keys_not_in_schema()`
-	 * keeps them as they are.
-	 *
-	 * @since 7.3.0
-	 *
-	 * @param array $input             Structure to sanitize.
-	 * @param array $valid_block_names List of valid block names.
-	 * @param array $valid_variations  List of valid variations per block.
-	 */
-	private static function report_unregistered_names( $input, $valid_block_names, $valid_variations ) {
-		foreach ( array( 'settings', 'styles' ) as $subtree ) {
-			if ( ! isset( $input[ $subtree ]['blocks'] ) || ! is_array( $input[ $subtree ]['blocks'] ) || wp_is_numeric_array( $input[ $subtree ]['blocks'] ) ) {
-				continue;
-			}
-
-			foreach ( array_keys( $input[ $subtree ]['blocks'] ) as $block_name ) {
-				if ( ! in_array( $block_name, $valid_block_names, true ) ) {
-					self::add_diagnostic( 'theme_json_unregistered_block', array( $subtree, 'blocks', $block_name ) );
-					continue;
-				}
-
-				if ( 'styles' !== $subtree || ! isset( $input['styles']['blocks'][ $block_name ]['variations'] ) || ! is_array( $input['styles']['blocks'][ $block_name ]['variations'] ) || wp_is_numeric_array( $input['styles']['blocks'][ $block_name ]['variations'] ) ) {
-					continue;
-				}
-
-				foreach ( array_keys( $input['styles']['blocks'][ $block_name ]['variations'] ) as $variation_name ) {
-					if ( ! in_array( $variation_name, $valid_variations[ $block_name ] ?? array(), true ) ) {
-						self::add_diagnostic( 'theme_json_unregistered_variation', array( 'styles', 'blocks', $block_name, 'variations', $variation_name ) );
-					}
-				}
-			}
-		}
 	}
 
 	/**
