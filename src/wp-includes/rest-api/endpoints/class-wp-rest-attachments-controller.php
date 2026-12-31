@@ -1630,14 +1630,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			}
 
 			if ( in_array( 'image_quality', $fields, true ) ) {
-				$filename = get_attached_file( $post->ID );
-
-				$output_formats = wp_get_image_editor_output_format(
-					$filename ? $filename : '',
-					$mime_type
-				);
-				$output_mime    = $output_formats[ $mime_type ] ?? $mime_type;
-
+				$output_mime = $this->get_image_output_format( $post ) ?? $mime_type;
 				$metadata    = wp_get_attachment_metadata( $post->ID, true );
 				$full_width  = max( 0, ( is_array( $metadata ) && isset( $metadata['width'] ) ) ? (int) $metadata['width'] : 0 );
 				$full_height = max( 0, ( is_array( $metadata ) && isset( $metadata['height'] ) ) ? (int) $metadata['height'] : 0 );
