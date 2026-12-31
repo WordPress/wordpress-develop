@@ -1745,7 +1745,8 @@ function term_exists( $term, $taxonomy = '', $parent_term = null ) {
 			return null;
 		}
 
-		$args  = wp_parse_args( array( 'slug' => sanitize_title( $term ) ), $defaults );
+		$slug  = sanitize_title( $term );
+		$args  = wp_parse_args( array( 'slug' => $slug ), $defaults );
 		$terms = get_terms( $args );
 		if ( empty( $terms ) || is_wp_error( $terms ) ) {
 			$args  = wp_parse_args( array( 'name' => $term ), $defaults );
@@ -1760,6 +1761,32 @@ function term_exists( $term, $taxonomy = '', $parent_term = null ) {
 	$_term = array_shift( $terms );
 
 	if ( ! empty( $taxonomy ) ) {
+		/*
+		 * The lookups above don't differentiate accented characters, so prefer an exact name match.
+		 * A slug still takes precedence over the name of an unrelated term.
+		 */
+		if (
+			! is_int( $term ) && $_term->slug !== $term
+			&& ( $_term->slug !== $slug || sanitize_title( $_term->name ) === $slug )
+		) {
+			$name = stripslashes( sanitize_term_field( 'name', $term, 0, $_term->taxonomy, 'db' ) );
+			if ( $_term->name !== $name ) {
+				$args = wp_parse_args(
+					array(
+						'name'   => $term,
+						'number' => 0,
+					),
+					$defaults
+				);
+				foreach ( get_terms( $args ) as $match ) {
+					if ( $match->name === $name ) {
+						$_term = $match;
+						break;
+					}
+				}
+			}
+		}
+
 		return array(
 			'term_id'          => (string) $_term->term_id,
 			'term_taxonomy_id' => (string) $_term->term_taxonomy_id,
