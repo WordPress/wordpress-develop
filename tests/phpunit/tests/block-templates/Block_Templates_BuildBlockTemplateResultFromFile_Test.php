@@ -8,11 +8,46 @@ require_once __DIR__ . '/base.php';
  */
 class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Templates_UnitTestCase {
 	/**
+	 * Set up each test method.
+	 */
+	public function set_up() {
+		parent::set_up();
+
+		register_post_type(
+			'book',
+			array(
+				'public'      => true,
+				'has_archive' => true,
+				'labels'      => array(
+					'name'          => 'Books',
+					'singular_name' => 'Book',
+				),
+			)
+		);
+		register_taxonomy(
+			'genre',
+			'book',
+			array(
+				'public' => true,
+				'labels' => array(
+					'name'          => 'Genres',
+					'singular_name' => 'Genre',
+				),
+			)
+		);
+	}
+
+	/**
 	 * Tear down each test method.
 	 *
 	 * @since 6.7.0
 	 */
 	public function tear_down() {
+		unregister_taxonomy( 'genre' );
+		unregister_taxonomy( 'book_genre' );
+		unregister_post_type( 'book' );
+		unregister_post_type( 'novel' );
+
 		$registry = WP_Block_Type_Registry::get_instance();
 
 		if ( $registry->is_registered( 'tests/my-block' ) ) {
@@ -265,5 +300,150 @@ class Block_Templates_BuildBlockTemplateResultFromFile_Test extends WP_Block_Tem
 			'wp_template_part'
 		);
 		$this->assertStringEndsWith( '<!-- wp:tests/my-block /-->', $template_part->content );
+	}
+
+	/**
+	 * Tests that per-type template hierarchy files are not custom templates.
+	 *
+	 * @ticket 66951
+	 *
+	 * @dataProvider data_should_recognize_post_type_and_taxonomy_hierarchy_templates
+	 *
+	 * @param string $slug        Template slug.
+	 * @param string $title       Expected title.
+	 * @param string $description Expected description.
+	 */
+	public function test_should_recognize_post_type_and_taxonomy_hierarchy_templates( $slug, $title, $description ) {
+		$template = _build_block_template_result_from_file(
+			array(
+				'slug' => $slug,
+				'path' => DIR_TESTDATA . '/templates/template.html',
+			),
+			'wp_template'
+		);
+
+		$this->assertFalse( $template->is_custom, 'The template should not be a custom template.' );
+		$this->assertSame( $title, $template->title, 'The template title does not match.' );
+		$this->assertSame( $description, $template->description, 'The template description does not match.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_should_recognize_post_type_and_taxonomy_hierarchy_templates() {
+		return array(
+			'single post'     => array( 'single-post', 'Single item: Post', 'Displays a single item: Post.' ),
+			'CPT archive'     => array( 'archive-book', 'Archive: Book', 'Displays an archive with the latest posts of type: Book.' ),
+			'custom taxonomy' => array( 'taxonomy-genre', 'Genre Archives', 'Displays taxonomy: Genre.' ),
+		);
+	}
+
+	/**
+	 * Tests that slugs the template hierarchy does not use stay custom templates.
+	 *
+	 * @ticket 66951
+	 *
+	 * @dataProvider data_should_not_recognize_other_templates_as_hierarchy_templates
+	 *
+	 * @param string $slug Template slug.
+	 */
+	public function test_should_not_recognize_other_templates_as_hierarchy_templates( $slug ) {
+		$template = _build_block_template_result_from_file(
+			array(
+				'slug' => $slug,
+				'path' => DIR_TESTDATA . '/templates/template.html',
+			),
+			'wp_template'
+		);
+
+		$this->assertTrue( $template->is_custom, 'The template should be a custom template.' );
+		$this->assertSame( $slug, $template->title, 'The template title should be its slug.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_should_not_recognize_other_templates_as_hierarchy_templates() {
+		return array(
+			'single page'             => array( 'single-page' ),
+			'archive without archive' => array( 'archive-post' ),
+			'category taxonomy'       => array( 'taxonomy-category' ),
+		);
+	}
+
+	/**
+	 * Tests that the slug is added to a title shared with another post type or taxonomy.
+	 *
+	 * @ticket 66951
+	 */
+	public function test_should_add_slug_to_title_when_names_are_shared() {
+		register_post_type(
+			'novel',
+			array(
+				'public'      => true,
+				'has_archive' => true,
+				'labels'      => array(
+					'name'          => 'Books',
+					'singular_name' => 'Book',
+				),
+			)
+		);
+		register_taxonomy(
+			'book_genre',
+			'book',
+			array(
+				'public' => true,
+				'labels' => array(
+					'name'          => 'Genres',
+					'singular_name' => 'Genre',
+				),
+			)
+		);
+
+		$titles = array();
+		foreach ( array( 'single-book', 'archive-book', 'archive-novel', 'taxonomy-genre' ) as $slug ) {
+			$titles[ $slug ] = _build_block_template_result_from_file(
+				array(
+					'slug' => $slug,
+					'path' => DIR_TESTDATA . '/templates/template.html',
+				),
+				'wp_template'
+			)->title;
+		}
+
+		$this->assertSame(
+			array(
+				'single-book'    => 'Single item: Book (book)',
+				// "Book" equals the slug `book`, so no slug is added.
+				'archive-book'   => 'Archive: Book',
+				'archive-novel'  => 'Archive: Book (novel)',
+				'taxonomy-genre' => 'Genre Archives (genre)',
+			),
+			$titles
+		);
+	}
+
+	/**
+	 * Tests that a theme.json custom template stays custom.
+	 *
+	 * @ticket 66951
+	 */
+	public function test_should_keep_theme_json_custom_template_with_hierarchy_slug_custom() {
+		$template = _build_block_template_result_from_file(
+			array(
+				'slug'      => 'single-book',
+				'title'     => 'Featured Book',
+				'postTypes' => array( 'book' ),
+				'path'      => DIR_TESTDATA . '/templates/template.html',
+			),
+			'wp_template'
+		);
+
+		$this->assertTrue( $template->is_custom, 'The template should be a custom template.' );
+		$this->assertSame( 'Featured Book', $template->title, 'The template title should come from theme.json.' );
 	}
 }
