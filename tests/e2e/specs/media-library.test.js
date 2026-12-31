@@ -247,3 +247,21 @@ test.describe( 'Media library', () => {
 		expect( updated.description.raw ).toBe( description );
 	} );
 } );
+
+test( 'asks the user to log in again when the upload session has expired', async ( {
+	admin,
+	page,
+	context,
+} ) => {
+	await admin.visitAdminPage( 'upload.php', 'mode=grid' );
+	const fileInput = page.locator( '.moxie-shim-html5 input[type="file"]' ).first();
+	await expect( fileInput ).toBeAttached();
+	await context.clearCookies();
+
+	// Audio stays on the classic upload path even when client-side uploads are enabled.
+	await fileInput.setInputFiles( path.resolve( 'tests/e2e/assets/test-audio.wav' ) );
+
+	await expect(
+		page.getByText( 'Please log in again, then retry the upload.', { exact: true } ).first()
+	).toBeVisible();
+} );

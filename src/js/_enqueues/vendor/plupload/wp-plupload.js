@@ -419,6 +419,11 @@ window.wp = window.wp || {};
 		 */
 		this.uploader.bind( 'FileUploaded', function( up, file, response ) {
 
+			// A login redirect can end in an HTTP 200 response instead of upload JSON.
+			if ( /^x-wp-login-required:[ \t]*1[ \t]*\r?$/im.test( response.responseHeaders ) ) {
+				return error( pluploadL10n.login_required, null, file );
+			}
+
 			try {
 				response = JSON.parse( response.response );
 			} catch ( e ) {
