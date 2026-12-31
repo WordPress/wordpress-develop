@@ -49,16 +49,20 @@ class WP_Query {
 	/**
 	 * Metadata query container.
 	 *
+	 * This is false until the query is run.
+	 *
 	 * @since 3.2.0
-	 * @var WP_Meta_Query A meta query instance.
+	 * @var WP_Meta_Query|false A meta query instance.
 	 */
 	public $meta_query = false;
 
 	/**
 	 * Date query container.
 	 *
+	 * This is false until a query with a `date_query` argument runs.
+	 *
 	 * @since 3.7.0
-	 * @var WP_Date_Query A date query instance.
+	 * @var WP_Date_Query|false A date query instance.
 	 */
 	public $date_query = false;
 
@@ -1554,11 +1558,9 @@ class WP_Query {
 			$searchand = ' AND ';
 		}
 
-		if ( ! empty( $search ) ) {
-			$search = " AND ({$search}) ";
-			if ( ! is_user_logged_in() ) {
-				$search .= " AND ({$wpdb->posts}.post_password = '') ";
-			}
+		$search = " AND ({$search}) ";
+		if ( ! is_user_logged_in() ) {
+			$search .= " AND ({$wpdb->posts}.post_password = '') ";
 		}
 
 		return $search;
@@ -2784,9 +2786,7 @@ class WP_Query {
 					$status_type_clauses[] = $type_where;
 				}
 
-				if ( ! empty( $status_type_clauses ) ) {
-					$where .= ' AND (' . implode( ' OR ', $status_type_clauses ) . ')';
-				}
+				$where .= ' AND (' . implode( ' OR ', $status_type_clauses ) . ')';
 			} else {
 				$where .= ' AND 1=0 ';
 			}
@@ -2839,13 +2839,15 @@ class WP_Query {
 
 		// Comments feeds.
 		if ( $this->is_comment_feed && ! $this->is_singular ) {
+			$ctype_not_in = wp_get_excluded_comment_types_where_clause();
+
 			if ( $this->is_archive || $this->is_search ) {
 				$cjoin    = "JOIN {$wpdb->posts} ON ( {$wpdb->comments}.comment_post_ID = {$wpdb->posts}.ID ) $join ";
-				$cwhere   = "WHERE comment_approved = '1' AND {$wpdb->comments}.comment_type NOT IN ( 'note', 'reaction' ) $where";
+				$cwhere   = "WHERE comment_approved = '1'$ctype_not_in $where";
 				$cgroupby = "{$wpdb->comments}.comment_id";
 			} else { // Other non-singular, e.g. front.
 				$cjoin    = "JOIN {$wpdb->posts} ON ( {$wpdb->comments}.comment_post_ID = {$wpdb->posts}.ID )";
-				$cwhere   = "WHERE ( post_status = 'publish' OR ( post_status = 'inherit' AND post_type = 'attachment' ) ) AND comment_approved = '1' AND {$wpdb->comments}.comment_type NOT IN ( 'note', 'reaction' )";
+				$cwhere   = "WHERE ( post_status = 'publish' OR ( post_status = 'inherit' AND post_type = 'attachment' ) ) AND comment_approved = '1'$ctype_not_in";
 				$cgroupby = '';
 			}
 
@@ -2925,7 +2927,6 @@ class WP_Query {
 			_prime_comment_caches( $comment_ids );
 
 			// Convert to WP_Comment.
-			/** @var WP_Comment[] */
 			$this->comments      = array_map( 'get_comment', $comment_ids );
 			$this->comment_count = count( $this->comments );
 
@@ -3293,7 +3294,6 @@ class WP_Query {
 
 				if ( $cached_results ) {
 					$cache_found = true;
-					/** @var int[] */
 					$post_ids = array_map( 'intval', $cached_results['posts'] );
 
 					$this->post_count    = count( $post_ids );
@@ -3331,7 +3331,6 @@ class WP_Query {
 						return $post_parents;
 					} else {
 						_prime_post_caches( $post_ids, $query_vars['update_post_term_cache'], $query_vars['update_post_meta_cache'] );
-						/** @var WP_Post[] */
 						$this->posts = array_map( 'get_post', $post_ids );
 					}
 				}
@@ -3341,7 +3340,6 @@ class WP_Query {
 		if ( 'ids' === $query_vars['fields'] ) {
 			$this->posts ??= $wpdb->get_col( $this->request );
 
-			/** @var int[] */
 			$this->posts      = array_map( 'intval', $this->posts );
 			$this->post_count = count( $this->posts );
 			$this->set_found_posts( $query_vars, $limits );
@@ -3365,7 +3363,6 @@ class WP_Query {
 			$this->post_count = count( $this->posts );
 			$this->set_found_posts( $query_vars, $limits );
 
-			/** @var int[] */
 			$post_parents       = array();
 			$post_ids           = array();
 			$post_parents_cache = array();
@@ -3472,7 +3469,6 @@ class WP_Query {
 
 		// Convert to WP_Post objects.
 		if ( $this->posts ) {
-			/** @var WP_Post[] */
 			$this->posts = array_map( 'get_post', $this->posts );
 		}
 
@@ -3560,12 +3556,14 @@ class WP_Query {
 			}
 		}
 
-		if ( ! empty( $this->posts ) && $this->is_comment_feed && $this->is_singular ) {
+		if ( isset( $this->posts[0] ) && $this->is_comment_feed && $this->is_singular ) {
+			$ctype_not_in = wp_get_excluded_comment_types_where_clause();
+
 			/** This filter is documented in wp-includes/class-wp-query.php */
 			$cjoin = apply_filters_ref_array( 'comment_feed_join', array( '', &$this ) );
 
 			/** This filter is documented in wp-includes/class-wp-query.php */
-			$cwhere = apply_filters_ref_array( 'comment_feed_where', array( $wpdb->prepare( "WHERE comment_post_ID = '%d' AND comment_approved = '1' AND {$wpdb->comments}.comment_type NOT IN ( 'note', 'reaction' )", $this->posts[0]->ID ), &$this ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.QuotedSimplePlaceholder -- Quoted to keep the SQL unchanged for filters.
+			$cwhere = apply_filters_ref_array( 'comment_feed_where', array( $wpdb->prepare( "WHERE comment_post_ID = '%d' AND comment_approved = '1'", $this->posts[0]->ID ) . $ctype_not_in, &$this ) ); // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.QuotedSimplePlaceholder -- Quoted to keep the SQL unchanged for filters.
 
 			/** This filter is documented in wp-includes/class-wp-query.php */
 			$cgroupby = apply_filters_ref_array( 'comment_feed_groupby', array( '', &$this ) );
@@ -3595,7 +3593,6 @@ class WP_Query {
 			_prime_comment_caches( $comment_ids );
 
 			// Convert to WP_Comment.
-			/** @var WP_Comment[] */
 			$this->comments      = array_map( 'get_comment', $comment_ids );
 			$this->comment_count = count( $this->comments );
 		}
@@ -3669,7 +3666,6 @@ class WP_Query {
 		if ( $this->posts ) {
 			$this->post_count = count( $this->posts );
 
-			/** @var WP_Post[] */
 			$this->posts = array_map( 'get_post', $this->posts );
 
 			if ( $query_vars['cache_results'] ) {
@@ -3681,7 +3677,6 @@ class WP_Query {
 				}
 			}
 
-			/** @var WP_Post */
 			$this->post = reset( $this->posts );
 		} else {
 			$this->post_count = 0;
@@ -3775,7 +3770,6 @@ class WP_Query {
 
 		++$this->current_post;
 
-		/** @var WP_Post */
 		$this->post = $this->posts[ $this->current_post ];
 		return $this->post;
 	}
@@ -3922,7 +3916,6 @@ class WP_Query {
 	public function next_comment() {
 		++$this->current_comment;
 
-		/** @var WP_Comment */
 		$this->comment = $this->comments[ $this->current_comment ];
 		return $this->comment;
 	}

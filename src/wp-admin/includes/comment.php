@@ -80,6 +80,11 @@ function edit_comment() {
 	$comment_id = (int) $_POST['comment_ID'];
 	$comment    = get_comment( $comment_id );
 
+	// Reactions are only validated on creation. Removing one is a delete.
+	if ( $comment && 'reaction' === $comment->comment_type ) {
+		wp_die( __( 'Reactions cannot be edited. Remove the reaction and add a new one instead.' ), 403 );
+	}
+
 	/*
 	 * The comment type is not editable from the Edit Comment screen. Changing it
 	 * would turn a private note into a public comment or vice versa, and would
@@ -135,7 +140,7 @@ function edit_comment() {
 			$comment_status      = $_POST['comment_approved'] ?? $comment->comment_approved;
 			$comment_is_approved = in_array( $comment_status, array( 1, '1', 'approve' ), true );
 
-			// The parent must be a comment of the same type, on the same post, and publicly visible if the comment is approved.
+			// The parent must be a comment of the same type, on the post the comment will be on, and publicly visible if the comment is approved.
 			if (
 				! $parent
 				|| (int) $parent->comment_post_ID !== $comment_post_id
@@ -192,6 +197,19 @@ function edit_comment() {
 				if ( $parent_depth + $subtree_height > $max_thread_depth ) {
 					return new WP_Error( 'comment_parent_invalid', __( 'The comment cannot be moved there because it or its replies would exceed the maximum threading depth.' ) );
 				}
+			}
+		}
+	}
+
+	// The checks above only run when the parent changes. A kept parent must be on the destination post too.
+	if ( $comment && $comment_post_id !== (int) $comment->comment_post_ID ) {
+		$kept_parent = (int) ( isset( $_POST['comment_parent'] ) && is_numeric( $_POST['comment_parent'] ) ? $_POST['comment_parent'] : $comment->comment_parent );
+
+		if ( $kept_parent ) {
+			$parent = get_comment( $kept_parent );
+
+			if ( ! $parent || (int) $parent->comment_post_ID !== $comment_post_id ) {
+				return new WP_Error( 'comment_parent_invalid', __( 'Invalid parent comment.' ) );
 			}
 		}
 	}
@@ -283,6 +301,20 @@ function _wp_check_comment_target_post( WP_Comment $comment, int $post_id ) {
 		return new WP_Error( 'comment_post_invalid', __( 'Sorry, you are not allowed to move this comment to that post.' ) );
 	}
 
+	// Replies and reactions stay on the note's post, so a move would separate them.
+	$children = get_comments(
+		array(
+			'parent' => $comment->comment_ID,
+			'type'   => array( 'note', 'reaction' ),
+			'status' => 'any',
+			'count'  => true,
+		)
+	);
+
+	if ( $children ) {
+		return new WP_Error( 'comment_post_invalid', __( 'A note with replies or reactions cannot be moved to another post.' ) );
+	}
+
 	return true;
 }
 
@@ -327,6 +359,8 @@ function get_comment_to_edit( $id ) {
  * @since 2.3.0
  * @since 6.9.0 Exclude the 'note' comment type from the count.
  * @since 7.2.0 Exclude the 'reaction' comment type from the count.
+ * @since 7.3.0 The excluded comment types are derived from the
+ *              {@see 'default_excluded_comment_types'} filter.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -346,7 +380,10 @@ function get_pending_comments_num( $post_id ) {
 	$post_id_array = array_map( 'intval', $post_id_array );
 	$post_id_in    = "'" . implode( "', '", $post_id_array ) . "'";
 
-	$pending = $wpdb->get_results( "SELECT comment_post_ID, COUNT(comment_ID) as num_comments FROM $wpdb->comments WHERE comment_post_ID IN ( $post_id_in ) AND comment_approved = '0' AND comment_type NOT IN ( 'note', 'reaction' ) GROUP BY comment_post_ID", ARRAY_A );
+	$type_not_in = wp_get_excluded_comment_types_where_clause();
+
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $post_id_in holds integers and $type_not_in is prepared.
+	$pending = $wpdb->get_results( "SELECT comment_post_ID, COUNT(comment_ID) as num_comments FROM $wpdb->comments WHERE comment_post_ID IN ( $post_id_in ) AND comment_approved = '0'$type_not_in GROUP BY comment_post_ID", ARRAY_A );
 
 	if ( $single ) {
 		if ( empty( $pending ) ) {

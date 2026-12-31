@@ -1239,7 +1239,10 @@ function gzip_compression() {
  * @param int $comment_id The ID of the comment
  * @param int $no_cache Whether to use the cache (cast to bool)
  * @param bool $include_unapproved Whether to include unapproved comments
- * @return array The comment data
+ * @return array|null The comment data, or null if the comment does not exist.
+ *
+ * @phpstan-import-type Data_Array from WP_Comment as Comment_Data_Array
+ * @phpstan-return Comment_Data_Array|null
  */
 function get_commentdata( $comment_id, $no_cache = 0, $include_unapproved = false ) {
 	_deprecated_function( __FUNCTION__, '2.7.0', 'get_comment()' );
@@ -4612,9 +4615,10 @@ function _filter_query_attachment_filenames( $clauses ) {
  * @param string|array $post_type  Optional. Post type or array of post types. Default 'page'.
  * @return WP_Post|array|null WP_Post (or array) on success, or null on failure.
  *
+ * @phpstan-import-type Data_Array from WP_Post as Post_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Post_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-array<int, mixed>|null : WP_Post|null
  *     )
  * )
@@ -4864,12 +4868,12 @@ function wp_img_tag_add_loading_attr( $image, $context ) {
  * Direct port of TinyColor's function, lightly simplified to maintain
  * consistency with TinyColor.
  *
- * @link https://github.com/bgrins/TinyColor
- *
  * @since 5.8.0
  * @deprecated 6.3.0
  *
  * @access private
+ *
+ * @link https://github.com/bgrins/TinyColor
  *
  * @param mixed $n   Number of unknown type.
  * @param int   $max Upper value of the range to bound to.
@@ -4901,12 +4905,12 @@ function wp_tinycolor_bound01( $n, $max ) {
  * Direct port of tinycolor's boundAlpha function to maintain consistency with
  * how tinycolor works.
  *
- * @link https://github.com/bgrins/TinyColor
- *
  * @since 5.9.0
  * @deprecated 6.3.0
  *
  * @access private
+ *
+ * @link https://github.com/bgrins/TinyColor
  *
  * @param mixed $n Number of unknown type.
  * @return float Value in the range [0,1].
@@ -4929,12 +4933,12 @@ function _wp_tinycolor_bound_alpha( $n ) {
  * Direct port of TinyColor's function, lightly simplified to maintain
  * consistency with TinyColor.
  *
- * @link https://github.com/bgrins/TinyColor
- *
  * @since 5.8.0
  * @deprecated 6.3.0
  *
  * @access private
+ *
+ * @link https://github.com/bgrins/TinyColor
  *
  * @param array $rgb_color RGB object.
  * @return array Rounded and converted RGB object.
@@ -4955,12 +4959,12 @@ function wp_tinycolor_rgb_to_rgb( $rgb_color ) {
  * Direct port of TinyColor's function, lightly simplified to maintain
  * consistency with TinyColor.
  *
- * @link https://github.com/bgrins/TinyColor
- *
  * @since 5.8.0
  * @deprecated 6.3.0
  *
  * @access private
+ *
+ * @link https://github.com/bgrins/TinyColor
  *
  * @param float $p first component.
  * @param float $q second component.
@@ -4994,12 +4998,12 @@ function wp_tinycolor_hue_to_rgb( $p, $q, $t ) {
  * Direct port of TinyColor's function, lightly simplified to maintain
  * consistency with TinyColor.
  *
- * @link https://github.com/bgrins/TinyColor
- *
  * @since 5.8.0
  * @deprecated 6.3.0
  *
  * @access private
+ *
+ * @link https://github.com/bgrins/TinyColor
  *
  * @param array $hsl_color HSL object.
  * @return array Rounded and converted RGB object.
@@ -5038,14 +5042,14 @@ function wp_tinycolor_hsl_to_rgb( $hsl_color ) {
  * Direct port of TinyColor's function, lightly simplified to maintain
  * consistency with TinyColor.
  *
- * @link https://github.com/bgrins/TinyColor
- * @link https://github.com/casesandberg/react-color/
- *
  * @since 5.8.0
  * @since 5.9.0 Added alpha processing.
  * @deprecated 6.3.0
  *
  * @access private
+ *
+ * @link https://github.com/bgrins/TinyColor
+ * @link https://github.com/casesandberg/react-color/
  *
  * @param string $color_str CSS color string.
  * @return array RGB object.

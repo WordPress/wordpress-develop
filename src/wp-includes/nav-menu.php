@@ -85,7 +85,7 @@ function is_nav_menu( $menu ) {
  *
  * @global array $_wp_registered_nav_menus
  *
- * @param string[] $locations Associative array of menu location identifiers (like a slug) and descriptive text.
+ * @param array<string, string> $locations Associative array of menu location identifiers (like a slug) and descriptive text.
  */
 function register_nav_menus( $locations = array() ) {
 	global $_wp_registered_nav_menus;
@@ -1322,6 +1322,8 @@ function wp_map_nav_menu_locations( $new_nav_menu_locations, $old_nav_menu_locat
  *
  * @param array $menu_item_data The menu item data array.
  * @return array The menu item data with reset menu_item_parent.
+ *
+ * @phpstan-pure
  */
 function _wp_reset_invalid_menu_item_parent( $menu_item_data ) {
 	if ( ! is_array( $menu_item_data ) ) {

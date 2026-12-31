@@ -75,7 +75,7 @@ class Tests_Option_UpdateOption extends WP_UnitTestCase {
 	 */
 	public function test_should_set_autoload_no_for_nonexistent_option_when_autoload_param_is_no() {
 		$this->flush_cache();
-		update_option( 'test_update_option_default', 'value', false );
+		update_option( 'test_update_option_default', 'value', 'no' );
 		$this->flush_cache();
 
 		// Populate the alloptions cache, which does not include autoload=no options.

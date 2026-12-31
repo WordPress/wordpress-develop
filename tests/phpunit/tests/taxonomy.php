@@ -276,6 +276,45 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 66743
+	 *
+	 * @dataProvider data_register_taxonomy_show_in_abilities
+	 *
+	 * @param array $args     The arguments passed to register_taxonomy().
+	 * @param bool  $expected The expected `show_in_abilities` value.
+	 */
+	public function test_register_taxonomy_show_in_abilities( $args, $expected ) {
+		register_taxonomy( 'wptests_tax', 'post', $args );
+
+		$this->assertSame( $expected, get_taxonomy( 'wptests_tax' )->show_in_abilities );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_register_taxonomy_show_in_abilities() {
+		return array(
+			'not set'      => array( array( 'public' => true ), false ),
+			'true'         => array( array( 'show_in_abilities' => true ), true ),
+			'false'        => array( array( 'show_in_abilities' => false ), false ),
+			'array'        => array( array( 'show_in_abilities' => array( 'create' ) ), false ),
+			'string false' => array( array( 'show_in_abilities' => 'false' ), false ),
+			'string true'  => array( array( 'show_in_abilities' => 'true' ), false ),
+			'integer 1'    => array( array( 'show_in_abilities' => 1 ), false ),
+		);
+	}
+
+	/**
+	 * @ticket 66743
+	 */
+	public function test_category_and_post_tag_show_in_abilities() {
+		$this->assertTrue( get_taxonomy( 'category' )->show_in_abilities, 'Categories should be exposed to abilities.' );
+		$this->assertTrue( get_taxonomy( 'post_tag' )->show_in_abilities, 'Tags should be exposed to abilities.' );
+	}
+
+	/**
 	 * @ticket 53212
 	 */
 	public function test_register_taxonomy_fires_registered_actions() {
@@ -1094,5 +1133,110 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 
 		$this->assertContains( $tax1, $taxonomies );
 		$this->assertContains( $tax2, $taxonomies );
+	}
+
+	/**
+	 * Tests that no query runs when a taxonomy has no registered post types.
+	 *
+	 * @ticket 65055
+	 *
+	 * @covers ::_pad_term_counts
+	 */
+	public function test_pad_term_counts_should_not_query_when_taxonomy_has_no_registered_post_types() {
+		register_taxonomy( 'wptests_tax', array( 'wptests_nonexistent_type' ), array( 'hierarchical' => true ) );
+
+		$parent = self::factory()->term->create( array( 'taxonomy' => 'wptests_tax' ) );
+		self::factory()->term->create(
+			array(
+				'taxonomy' => 'wptests_tax',
+				'parent'   => $parent,
+			)
+		);
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => 'wptests_tax',
+				'hide_empty' => false,
+			)
+		);
+
+		$num_queries = get_num_queries();
+
+		_pad_term_counts( $terms, 'wptests_tax' );
+
+		$this->assertSame( $num_queries, get_num_queries(), 'No query should run when the taxonomy has no registered post types.' );
+	}
+
+	/**
+	 * Tests that parent term counts include posts assigned to child terms.
+	 *
+	 * @ticket 65055
+	 *
+	 * @covers ::_pad_term_counts
+	 */
+	public function test_pad_term_counts_with_registered_post_type() {
+		register_post_type( 'wptests_cpt' );
+		register_taxonomy( 'wptests_tax', array( 'wptests_cpt' ), array( 'hierarchical' => true ) );
+
+		$parent = self::factory()->term->create( array( 'taxonomy' => 'wptests_tax' ) );
+		$child  = self::factory()->term->create(
+			array(
+				'taxonomy' => 'wptests_tax',
+				'parent'   => $parent,
+			)
+		);
+
+		$post_id = self::factory()->post->create( array( 'post_type' => 'wptests_cpt' ) );
+		wp_set_object_terms( $post_id, $child, 'wptests_tax' );
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => 'wptests_tax',
+				'hide_empty' => false,
+			)
+		);
+
+		_pad_term_counts( $terms, 'wptests_tax' );
+
+		$counts = wp_list_pluck( $terms, 'count', 'term_id' );
+
+		$this->assertSame( 1, $counts[ $parent ], 'Parent terms should include post counts from their child terms.' );
+		$this->assertSame( 1, $counts[ $child ] );
+	}
+
+	/**
+	 * Tests that unregistered post types are ignored without dropping registered ones.
+	 *
+	 * @ticket 65055
+	 *
+	 * @covers ::_pad_term_counts
+	 */
+	public function test_pad_term_counts_should_ignore_unregistered_post_types() {
+		register_post_type( 'wptests_cpt' );
+		register_taxonomy( 'wptests_tax', array( 'wptests_cpt', 'wptests_nonexistent_type' ), array( 'hierarchical' => true ) );
+
+		$parent = self::factory()->term->create( array( 'taxonomy' => 'wptests_tax' ) );
+		$child  = self::factory()->term->create(
+			array(
+				'taxonomy' => 'wptests_tax',
+				'parent'   => $parent,
+			)
+		);
+
+		$post_id = self::factory()->post->create( array( 'post_type' => 'wptests_cpt' ) );
+		wp_set_object_terms( $post_id, $child, 'wptests_tax' );
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => 'wptests_tax',
+				'hide_empty' => false,
+				'pad_counts' => true,
+			)
+		);
+
+		$counts = wp_list_pluck( $terms, 'count', 'term_id' );
+
+		$this->assertSame( 1, $counts[ $parent ] );
+		$this->assertSame( 1, $counts[ $child ] );
 	}
 }

@@ -29,8 +29,10 @@ class WP_Term_Query {
 	/**
 	 * Metadata query container.
 	 *
+	 * This is false until the query is run.
+	 *
 	 * @since 4.6.0
-	 * @var WP_Meta_Query A meta query instance.
+	 * @var WP_Meta_Query|false A meta query instance.
 	 */
 	public $meta_query = false;
 
@@ -60,7 +62,8 @@ class WP_Term_Query {
 	 * Query vars set by the user.
 	 *
 	 * @since 4.6.0
-	 * @var array
+	 * @var array<string, mixed>
+	 * @phpstan-var array<array-key, mixed>
 	 */
 	public $query_vars;
 
@@ -68,7 +71,7 @@ class WP_Term_Query {
 	 * Default values for query vars.
 	 *
 	 * @since 4.6.0
-	 * @var array
+	 * @var array<string, mixed>
 	 */
 	public $query_var_defaults;
 
@@ -254,8 +257,8 @@ class WP_Term_Query {
 		 *
 		 * @since 4.4.0
 		 *
-		 * @param array    $defaults   An array of default get_terms() arguments.
-		 * @param string[] $taxonomies An array of taxonomy names.
+		 * @param array<string, mixed> $defaults   An array of default get_terms() arguments.
+		 * @param string[]             $taxonomies An array of taxonomy names.
 		 */
 		$this->query_var_defaults = apply_filters( 'get_terms_defaults', $this->query_var_defaults, $taxonomies );
 

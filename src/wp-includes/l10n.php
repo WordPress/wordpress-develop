@@ -262,6 +262,8 @@ function translate( $text, $domain = 'default' ) {
  *
  * @param string $text A pipe-delimited string.
  * @return string Either $text or everything before the last pipe.
+ *
+ * @phpstan-pure
  */
 function before_last_bar( $text ) {
 	$last_bar = strrpos( $text, '|' );
@@ -678,6 +680,7 @@ function _nx( $single, $plural, $number, $context, $domain = 'default' ) {
  *     @type string|null $domain   Text domain.
  * }
  *
+ * @phpstan-pure
  * @phpstan-param literal-string $singular
  * @phpstan-param literal-string $plural
  * @phpstan-param literal-string|null $domain
@@ -736,6 +739,7 @@ function _n_noop( $singular, $plural, $domain = null ) {
  *     @type string|null $domain   Text domain.
  * }
  *
+ * @phpstan-pure
  * @phpstan-param literal-string $singular
  * @phpstan-param literal-string $plural
  * @phpstan-param literal-string $context
@@ -1828,11 +1832,13 @@ function wp_get_l10n_php_file_data( $php_file ) {
 	$data = (array) include $php_file;
 
 	unset( $data['messages'] );
+
+	// The revision date field has a different name depending on the source, support both.
 	$headers = array(
-		'POT-Creation-Date'  => 'pot-creation-date',
-		'PO-Revision-Date'   => 'po-revision-date',
-		'Project-Id-Version' => 'project-id-version',
-		'X-Generator'        => 'x-generator',
+		'POT-Creation-Date'  => array( 'pot-creation-date' ),
+		'PO-Revision-Date'   => array( 'translation-revision-date', 'po-revision-date' ),
+		'Project-Id-Version' => array( 'project-id-version' ),
+		'X-Generator'        => array( 'x-generator' ),
 	);
 
 	$result = array(
@@ -1842,9 +1848,12 @@ function wp_get_l10n_php_file_data( $php_file ) {
 		'X-Generator'        => '',
 	);
 
-	foreach ( $headers as $po_header => $php_header ) {
-		if ( isset( $data[ $php_header ] ) && is_string( $data[ $php_header ] ) ) {
-			$result[ $po_header ] = $data[ $php_header ];
+	foreach ( $headers as $po_header => $php_headers ) {
+		foreach ( $php_headers as $php_header ) {
+			if ( isset( $data[ $php_header ] ) && is_string( $data[ $php_header ] ) ) {
+				$result[ $po_header ] = $data[ $php_header ];
+				break;
+			}
 		}
 	}
 

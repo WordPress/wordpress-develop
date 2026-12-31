@@ -44,6 +44,7 @@ parameters:
 		- src/wp-admin/includes/class-wp-filesystem-base.php
 		- src/wp-admin/includes/class-wp-filesystem-direct.php
 		- src/wp-admin/includes/class-wp-filesystem-ssh2.php
+		- src/wp-includes/abilities
 		- src/wp-includes/abilities-api
 		- src/wp-includes/abilities-api.php
 		- src/wp-includes/ai-client
