@@ -1296,6 +1296,7 @@ function wp_removable_query_args() {
 		'skipped',
 		'spammed',
 		'trashed',
+		'translation_updates',
 		'unspammed',
 		'untrashed',
 		'update',
@@ -1322,6 +1323,7 @@ function wp_removable_query_args() {
  * @param array $input_array Array to walk while sanitizing contents.
  * @return array Sanitized $input_array.
  *
+ * @phpstan-pure
  * @phpstan-template T of array
  * @phpstan-param T $input_array
  * @phpstan-return array<key-of<T>, ( value-of<T> is string ? string : value-of<T> )>
@@ -1589,6 +1591,115 @@ function nocache_headers() {
 }
 
 /**
+ * Defines a cookie to be sent along with the rest of the HTTP headers.
+ *
+ * Wrapper for PHP's native setcookie() that provides a filter to adjust the
+ * options for all cookies in one place, and a short-circuit filter to prevent
+ * a cookie from being sent.
+ *
+ * The 'samesite' option defaults to 'Lax'. All other options are passed to
+ * setcookie() unchanged, so its native defaults apply to any that are omitted.
+ *
+ * @since 7.3.0
+ *
+ * @param string $name    The name of the cookie.
+ * @param string $value   The value of the cookie.
+ * @param array  $options {
+ *     Optional. Options to pass to setcookie(). Default empty array.
+ *
+ *     @type int                   $expires  The time the cookie expires, as a Unix timestamp.
+ *     @type string                $path     The path on the server in which the cookie will be available on.
+ *     @type string                $domain   The (sub)domain that the cookie is available to.
+ *     @type bool                  $secure   Indicates that the cookie should only be transmitted over a secure HTTPS connection from the client.
+ *     @type bool                  $httponly When true the cookie will be made accessible only through the HTTP protocol.
+ *     @type 'Lax'|'Strict'|'None' $samesite Whether the cookie should be available for cross-site requests. Default 'Lax'.
+ * }
+ * @return bool Whether the cookie was sent successfully.
+ */
+function wp_set_cookie( string $name, string $value, array $options = array() ): bool {
+	$options = array_merge(
+		array(
+			'samesite' => 'Lax',
+		),
+		$options
+	);
+
+	/**
+	 * Filters the options used when a cookie is sent to the browser.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $options {
+	 *     The options to pass to setcookie().
+	 *
+	 *     @type int                   $expires  The time the cookie expires, as a Unix timestamp.
+	 *     @type string                $path     The path on the server in which the cookie will be available on.
+	 *     @type string                $domain   The (sub)domain that the cookie is available to.
+	 *     @type bool                  $secure   Indicates that the cookie should only be transmitted over a secure HTTPS connection from the client.
+	 *     @type bool                  $httponly When true the cookie will be made accessible only through the HTTP protocol.
+	 *     @type 'Lax'|'Strict'|'None' $samesite Whether the cookie should be available for cross-site requests. Default 'Lax'.
+	 * }
+	 * @param string $name    The name of the cookie.
+	 * @param string $value   The value of the cookie.
+	 */
+	$options = apply_filters( 'wp_set_cookie_options', $options, $name, $value );
+
+	/**
+	 * Filters whether a cookie should be sent to the browser.
+	 *
+	 * Returning false prevents the cookie from being sent.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool   $send    Whether to send the cookie. Default true.
+	 * @param string $name    The name of the cookie.
+	 * @param string $value   The value of the cookie.
+	 * @param array  $options {
+	 *     The options to pass to setcookie().
+	 *
+	 *     @type int                   $expires  The time the cookie expires, as a Unix timestamp.
+	 *     @type string                $path     The path on the server in which the cookie will be available on.
+	 *     @type string                $domain   The (sub)domain that the cookie is available to.
+	 *     @type bool                  $secure   Indicates that the cookie should only be transmitted over a secure HTTPS connection from the client.
+	 *     @type bool                  $httponly When true the cookie will be made accessible only through the HTTP protocol.
+	 *     @type 'Lax'|'Strict'|'None' $samesite Whether the cookie should be available for cross-site requests. Default 'Lax'.
+	 * }
+	 */
+	if ( ! apply_filters( 'send_cookie', true, $name, $value, $options ) ) {
+		return false;
+	}
+
+	return setcookie( $name, $value, $options );
+}
+
+/**
+ * Removes a cookie from the browser.
+ *
+ * Sends a cookie with an empty value and an expiry time in the past, which
+ * instructs the browser to delete it. The path and domain must match those
+ * used when the cookie was originally set for the removal to take effect.
+ *
+ * @since 7.3.0
+ *
+ * @param string $name    The name of the cookie.
+ * @param array  $options {
+ *     The options to pass to setcookie(). Default empty array.
+ *
+ *     @type string                $path     The path on the server in which the cookie will be available on.
+ *     @type string                $domain   The (sub)domain that the cookie is available to.
+ *     @type bool                  $secure   Indicates that the cookie should only be transmitted over a secure HTTPS connection from the client.
+ *     @type bool                  $httponly When true the cookie will be made accessible only through the HTTP protocol.
+ *     @type 'Lax'|'Strict'|'None' $samesite Whether the cookie should be available for cross-site requests. Default 'Lax'.
+ * }
+ * @return bool Whether the cookie was removed successfully.
+ */
+function wp_remove_cookie( string $name, array $options = array() ): bool {
+	$options['expires'] = time() - YEAR_IN_SECONDS;
+
+	return wp_set_cookie( $name, ' ', $options );
+}
+
+/**
  * Sets the HTTP headers for caching for 10 days with JavaScript content type.
  *
  * @since 2.1.0
@@ -1625,6 +1736,7 @@ function get_num_queries() {
  * @param string $yn Character string containing either 'y' (yes) or 'n' (no).
  * @return bool True if 'y', false on anything else.
  *
+ * @phpstan-pure
  * @phpstan-return ( $yn is 'y'|'Y' ? true : false )
  */
 function bool_from_yn( $yn ) {
@@ -5141,6 +5253,7 @@ function wp_parse_args( $args, $defaults = array() ): array {
  * @param mixed[]|string|int $input_list List of values.
  * @return array Array of scalar values. A string is split into a list, while an array
  *               keeps its keys, so the result is not necessarily a list.
+ * @phpstan-pure
  * @phpstan-return (
  *     $input_list is string|int ? list<string> : (
  *         $input_list is array<string> ? array<string> : array<scalar>
@@ -5172,6 +5285,7 @@ function wp_parse_list( $input_list ): array {
  * @return int[] Sanitized array of IDs. May include zero. Keys are preserved
  *               from the input and `array_unique()` may leave gaps, so the
  *               result is not necessarily a list.
+ * @phpstan-pure
  * @phpstan-return array<non-negative-int>
  */
 function wp_parse_id_list( $input_list ): array {
@@ -5215,13 +5329,14 @@ function wp_parse_slug_list( $input_list ): array {
  *
  * @since 3.1.0
  *
- * @param array<string, mixed> $input_array The original array.
- * @param string[]             $keys        The list of keys.
- * @return array<string, mixed> The array slice.
+ * @param array<int|string, mixed> $input_array The original array.
+ * @param array<int|string>        $keys        The list of keys.
+ * @return array<int|string, mixed> The array slice.
  *
- * @phpstan-template TKey of string
+ * @phpstan-pure
+ * @phpstan-template TKey of array-key
  * @phpstan-template TValue
- * @phpstan-param array<string, TValue> $input_array
+ * @phpstan-param array<TValue> $input_array
  * @phpstan-param array<TKey> $keys
  * @phpstan-return array<TKey, TValue>
  */
@@ -5284,6 +5399,8 @@ function wp_recursive_ksort( &$input_array ) {
  * @param mixed $default_value Optional. The return value if the path does not exist within the array,
  *                             or if `$input_array` or `$path` are not arrays. Default null.
  * @return mixed The value from the path specified.
+ *
+ * @phpstan-pure
  */
 function _wp_array_get( $input_array, $path, $default_value = null ) {
 	// Confirm $path is valid.
@@ -5498,6 +5615,7 @@ function _wp_to_kebab_case( $input_string ) {
  *
  * @phpstan-assert-if-true array<int, mixed> $data
  *
+ * @phpstan-pure
  * @phpstan-return ( $data is array<int, mixed> ? true : false )
  */
 function wp_is_numeric_array( $data ): bool {
@@ -7025,8 +7143,34 @@ function wp_timezone_choice( $selected_zone, $locale = null ) {
 	$structure[] = '</optgroup>';
 
 	// Do manual UTC offsets.
-	$structure[]  = '<optgroup label="' . esc_attr__( 'Manual Offsets' ) . '" dir="auto">';
-	$offset_range = array(
+	$structure[] = '<optgroup label="' . esc_attr__( 'Manual Offsets' ) . '" dir="auto">';
+	foreach ( _wp_get_timezone_offset_choices() as $offset_value ) {
+		$offset_name = str_replace( array( '.25', '.5', '.75' ), array( ':15', ':30', ':45' ), $offset_value );
+		$selected    = '';
+		if ( $offset_value === $selected_zone ) {
+			$selected = 'selected="selected" ';
+		}
+		$structure[] = '<option ' . $selected . 'value="' . esc_attr( $offset_value ) . '" dir="auto">' . esc_html( $offset_name ) . '</option>';
+	}
+	$structure[] = '</optgroup>';
+
+	return implode( "\n", $structure );
+}
+
+/**
+ * Retrieves the manual UTC offsets that the timezone list offers.
+ *
+ * Each offset is returned as the value of its option in wp_timezone_choice(), such as `UTC+2`
+ * or `UTC-5.5`. Choosing one of them in Settings > General stores the offset in the
+ * `gmt_offset` option and empties the `timezone_string` option.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return string[] The manual UTC offsets, from `UTC-12` to `UTC+14`.
+ */
+function _wp_get_timezone_offset_choices() {
+	$offsets = array(
 		-12,
 		-11.5,
 		-11,
@@ -7083,26 +7227,58 @@ function wp_timezone_choice( $selected_zone, $locale = null ) {
 		13.75,
 		14,
 	);
-	foreach ( $offset_range as $offset ) {
-		if ( 0 <= $offset ) {
-			$offset_name = '+' . $offset;
-		} else {
-			$offset_name = (string) $offset;
-		}
 
-		$offset_value = $offset_name;
-		$offset_name  = str_replace( array( '.25', '.5', '.75' ), array( ':15', ':30', ':45' ), $offset_name );
-		$offset_name  = 'UTC' . $offset_name;
-		$offset_value = 'UTC' . $offset_value;
-		$selected     = '';
-		if ( $offset_value === $selected_zone ) {
-			$selected = 'selected="selected" ';
-		}
-		$structure[] = '<option ' . $selected . 'value="' . esc_attr( $offset_value ) . '" dir="auto">' . esc_html( $offset_name ) . '</option>';
+	return array_map( '_wp_get_timezone_offset_choice', $offsets );
+}
+
+/**
+ * Retrieves the timezone list value of a UTC offset.
+ *
+ * Returns the value the timezone list in wp_timezone_choice() uses for a manual UTC offset,
+ * such as `UTC+2` for an offset of 2 hours, `UTC-5.5` for -5.5 hours, and `UTC+0` for no offset.
+ * Settings > General selects this value for a site without a timezone string.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $offset The UTC offset in hours, as stored in the `gmt_offset` option. A value that
+ *                      is not numeric, such as an empty string, is read as no offset.
+ * @return string The timezone list value of the offset.
+ */
+function _wp_get_timezone_offset_choice( $offset ) {
+	$offset = is_numeric( $offset ) ? (float) $offset : 0.0;
+
+	// Also matches -0.0, which would read as `UTC+-0`.
+	if ( 0.0 === $offset ) {
+		return 'UTC+0';
 	}
-	$structure[] = '</optgroup>';
 
-	return implode( "\n", $structure );
+	return $offset < 0 ? 'UTC' . $offset : 'UTC+' . $offset;
+}
+
+/**
+ * Parses the UTC offset of a manual offset timezone value.
+ *
+ * Returns the offset that Settings > General stores in the `gmt_offset` option for a timezone
+ * value that starts with `UTC+` or `UTC-`, such as `2` for `UTC+2` and `-5.5` for `UTC-5.5`.
+ * Other values, such as `UTC` and timezone identifiers, are stored in the `timezone_string`
+ * option instead.
+ *
+ * The value is not checked against the offsets that the timezone list offers,
+ * see _wp_get_timezone_offset_choices().
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $choice The timezone value, such as `UTC+2` or `Europe/Lisbon`.
+ * @return string|null The UTC offset, or null when the value is not a manual offset.
+ */
+function _wp_parse_timezone_offset_choice( $choice ) {
+	if ( ! is_string( $choice ) || ! preg_match( '/^UTC[+-]/', $choice ) ) {
+		return null;
+	}
+
+	return preg_replace( '/UTC\+?/', '', $choice );
 }
 
 /**
@@ -7148,6 +7324,7 @@ function wp_scheduled_delete() {
 		if ( ! $del_post || 'trash' !== $del_post->post_status ) {
 			delete_post_meta( $post_id, '_wp_trash_meta_status' );
 			delete_post_meta( $post_id, '_wp_trash_meta_time' );
+			wp_untrash_post_comments( $post_id );
 		} else {
 			wp_delete_post( $post_id );
 		}
@@ -8005,6 +8182,8 @@ function reset_mbstring_encoding() {
  *
  * @param mixed $value Boolean value to validate.
  * @return bool Whether the value is validated.
+ *
+ * @phpstan-pure
  */
 function wp_validate_boolean( $value ) {
 	if ( is_bool( $value ) ) {
@@ -9360,6 +9539,8 @@ function is_wp_version_compatible( $required ) {
  *
  * @param string $required Minimum required PHP version.
  * @return bool True if required version is compatible or empty, false if not.
+ *
+ * @phpstan-pure
  */
 function is_php_version_compatible( $required ) {
 	return empty( $required ) || version_compare( PHP_VERSION, $required, '>=' );
@@ -9376,6 +9557,8 @@ function is_php_version_compatible( $required ) {
  * @param int|float $actual    The actual number.
  * @param int|float $precision Optional. The allowed variation. Default 1.
  * @return bool Whether the numbers match within the specified precision.
+ *
+ * @phpstan-pure
  */
 function wp_fuzzy_number_match( $expected, $actual, $precision = 1 ) {
 	return abs( (float) $expected - (float) $actual ) <= $precision;
@@ -9540,6 +9723,8 @@ function wp_admin_notice( $message, $args = array() ) {
  *
  * @param string $mime_type The mime type to check.
  * @return bool Whether the mime type is for a HEIC/HEIF image.
+ *
+ * @phpstan-pure
  */
 function wp_is_heic_image_mime_type( $mime_type ) {
 	$heic_mime_types = array(

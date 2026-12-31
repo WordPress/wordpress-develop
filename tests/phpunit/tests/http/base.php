@@ -483,9 +483,10 @@ abstract class WP_HTTP_UnitTestCase extends WP_UnitTestCase {
 	 */
 	public function test_redirections_greater() {
 		// 10 > 5.
-		$res = $this->wp_remote_request( $this->get_redirection_script() . '?rt=' . 10, array( 'redirection' => 5 ) );
+		$res = wp_remote_request( $this->get_redirection_script() . '?rt=' . 10, array( 'redirection' => 5 ) );
 
 		$this->assertWPError( $res );
+		$this->assertSame( 'Too many redirects', $res->get_error_message() );
 	}
 
 	/**
@@ -493,9 +494,10 @@ abstract class WP_HTTP_UnitTestCase extends WP_UnitTestCase {
 	 */
 	public function test_redirections_greater_edgecase() {
 		// 6 > 5 (close edge case).
-		$res = $this->wp_remote_request( $this->get_redirection_script() . '?rt=' . 6, array( 'redirection' => 5 ) );
+		$res = wp_remote_request( $this->get_redirection_script() . '?rt=' . 6, array( 'redirection' => 5 ) );
 
 		$this->assertWPError( $res );
+		$this->assertSame( 'Too many redirects', $res->get_error_message() );
 	}
 
 	/**

@@ -44,6 +44,8 @@ function wp_get_block_style_variation_name_from_registered_style( string $class_
  *
  * @param mixed $layout Layout object.
  * @return array Child layout values, or an empty array.
+ *
+ * @phpstan-pure
  */
 function wp_get_layout_child_values( $layout ) {
 	if ( ! is_array( $layout ) ) {
@@ -63,6 +65,8 @@ function wp_get_layout_child_values( $layout ) {
  *
  * @param mixed $layout Layout object.
  * @return array Container layout values, or an empty array.
+ *
+ * @phpstan-pure
  */
 function wp_get_layout_container_values( $layout ) {
 	if ( ! is_array( $layout ) ) {
@@ -305,6 +309,8 @@ function wp_get_child_layout_style_rules( $selector, $child_layout, $parent_layo
  * @access private
  *
  * @return array[] Layout definitions.
+ *
+ * @phpstan-pure
  */
 function wp_get_layout_definitions() {
 	$layout_definitions = array(
@@ -765,7 +771,11 @@ function wp_get_layout_style( $selector, $layout, $has_block_gap_support = false
 		);
 
 		if ( 'horizontal' === $layout_orientation ) {
-			$justify_content_options    += array( 'space-between' => 'space-between' );
+			$justify_content_options    += array(
+				'space-between' => 'space-between',
+				'space-around'  => 'space-around',
+				'space-evenly'  => 'space-evenly',
+			);
 			$vertical_alignment_options += array( 'stretch' => 'stretch' );
 		} else {
 			$justify_content_options    += array( 'stretch' => 'stretch' );

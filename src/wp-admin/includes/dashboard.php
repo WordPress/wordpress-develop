@@ -1615,7 +1615,7 @@ function wp_dashboard_primary() {
 			 *
 			 * @since 4.4.0
 			 *
-			 * @param string $items How many items to show in the secondary feed.
+			 * @param int $items How many items to show in the secondary feed.
 			 */
 			'items'        => apply_filters( 'dashboard_secondary_items', 3 ),
 			'show_summary' => 0,
@@ -1890,7 +1890,7 @@ function wp_dashboard_php_nag() {
 		if ( $response['is_lower_than_future_minimum'] ) {
 			$message = sprintf(
 				/* translators: %s: The server PHP version. */
-				__( 'Your site is running on an outdated version of PHP (%s), which does not receive security updates and soon will not be supported by WordPress. Ensure that PHP is updated on your server as soon as possible. Otherwise you will not be able to upgrade WordPress.' ),
+				__( 'Your site is running on an outdated version of PHP (%s), which does not receive security updates and will soon be unsupported by WordPress. Ensure that PHP is updated on your server as soon as possible. Otherwise you will not be able to upgrade WordPress.' ),
 				PHP_VERSION
 			);
 		} else {
@@ -1903,7 +1903,7 @@ function wp_dashboard_php_nag() {
 	} elseif ( $response['is_lower_than_future_minimum'] ) {
 		$message = sprintf(
 			/* translators: %s: The server PHP version. */
-			__( 'Your site is running on an outdated version of PHP (%s), which soon will not be supported by WordPress. Ensure that PHP is updated on your server as soon as possible. Otherwise you will not be able to upgrade WordPress.' ),
+			__( 'Your site is running on an outdated version of PHP (%s), which will soon be unsupported by WordPress. Ensure that PHP is updated on your server as soon as possible. Otherwise you will not be able to upgrade WordPress.' ),
 			PHP_VERSION
 		);
 	} else {
@@ -1977,22 +1977,12 @@ function dashboard_php_nag_class( $classes ) {
  * @since 5.4.0
  */
 function wp_dashboard_site_health() {
-	$get_issues = get_transient( 'health-check-site-status-result' );
-
-	$issue_counts = array();
-
-	if ( false !== $get_issues ) {
-		$issue_counts = json_decode( $get_issues, true );
+	if ( ! class_exists( 'WP_Site_Health' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
 	}
+	$issue_counts = WP_Site_Health::get_site_status_counts();
 
-	if ( ! is_array( $issue_counts ) || ! $issue_counts ) {
-		$issue_counts = array(
-			'good'        => 0,
-			'recommended' => 0,
-			'critical'    => 0,
-		);
-	}
-
+	$has_results  = array_sum( $issue_counts ) > 0;
 	$issues_total = $issue_counts['recommended'] + $issue_counts['critical'];
 	?>
 	<div class="health-check-widget">
@@ -2004,7 +1994,7 @@ function wp_dashboard_site_health() {
 				</svg>
 			</div>
 			<div class="site-health-progress-label">
-				<?php if ( false === $get_issues ) : ?>
+				<?php if ( ! $has_results ) : ?>
 					<?php _e( 'No information yet&hellip;' ); ?>
 				<?php else : ?>
 					<?php _e( 'Results are still loading&hellip;' ); ?>
@@ -2013,7 +2003,7 @@ function wp_dashboard_site_health() {
 		</div>
 
 		<div class="site-health-details">
-			<?php if ( false === $get_issues ) : ?>
+			<?php if ( ! $has_results ) : ?>
 				<p>
 					<?php
 					printf(
@@ -2039,7 +2029,7 @@ function wp_dashboard_site_health() {
 				</p>
 			<?php endif; ?>
 
-			<?php if ( $issues_total > 0 && false !== $get_issues ) : ?>
+			<?php if ( $issues_total > 0 && $has_results ) : ?>
 				<p>
 					<?php
 					printf(

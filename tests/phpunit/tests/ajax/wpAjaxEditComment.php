@@ -753,7 +753,7 @@ class Tests_Ajax_wpAjaxEditComment extends WP_Ajax_UnitTestCase {
 	 *
 	 * @return array<non-falsy-string, array{ non-falsy-string }>
 	 */
-	public function data_types_a_note_cannot_become(): array {
+	public static function data_types_a_note_cannot_become(): array {
 		return array(
 			'comment'        => array( 'comment' ),
 			'uppercase note' => array( 'NOTE' ),

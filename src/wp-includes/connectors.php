@@ -66,23 +66,9 @@ function wp_is_connector_registered( string $id ): bool {
  *                                   Defaults to `__return_true`.
  *     }
  * }
- * @phpstan-return ?array{
- *     name: non-empty-string,
- *     description: string,
- *     logo_url?: non-empty-string,
- *     type: non-empty-string,
- *     authentication: array{
- *         method: 'api_key'|'application_password'|'none',
- *         credentials_url?: non-empty-string,
- *         setting_name?: non-empty-string,
- *         constant_name?: non-empty-string,
- *         env_var_name?: non-empty-string
- *     },
- *     plugin: array{
- *         file?: non-empty-string,
- *         is_active: callable(): bool,
- *     }
- * }
+ *
+ * @phpstan-import-type Connector from WP_Connector_Registry
+ * @phpstan-return Connector|null
  */
 function wp_get_connector( string $id ): ?array {
 	$registry = WP_Connector_Registry::get_instance();
@@ -133,23 +119,9 @@ function wp_get_connector( string $id ): ?array {
  *         }
  *     }
  * }
- * @phpstan-return array<string, array{
- *     name: non-empty-string,
- *     description: string,
- *     logo_url?: non-empty-string,
- *     type: non-empty-string,
- *     authentication: array{
- *         method: 'api_key'|'application_password'|'none',
- *         credentials_url?: non-empty-string,
- *         setting_name?: non-empty-string,
- *         constant_name?: non-empty-string,
- *         env_var_name?: non-empty-string
- *     },
- *     plugin: array{
- *         file?: non-empty-string,
- *         is_active: callable(): bool,
- *     }
- * }>
+ *
+ * @phpstan-import-type Connector from WP_Connector_Registry
+ * @phpstan-return array<string, Connector>
  */
 function wp_get_connectors(): array {
 	$registry = WP_Connector_Registry::get_instance();
@@ -418,6 +390,8 @@ function _wp_connectors_register_default_ai_providers( WP_Connector_Registry $re
  *
  * @param string $key The API key to mask.
  * @return string The masked key, e.g. "************fj39".
+ *
+ * @phpstan-pure
  */
 function _wp_connectors_mask_api_key( string $key ): string {
 	if ( strlen( $key ) <= 4 ) {
@@ -480,6 +454,8 @@ function _wp_connectors_get_api_key_source( string $setting_name, string $env_va
  * @param string $value The raw credentials string.
  * @return array{username: string, password: string} Parsed credentials. Both values
  *                                                   are empty when the string is malformed.
+ *
+ * @phpstan-pure
  */
 function wp_connectors_parse_application_password_credentials( string $value ): array {
 	$separator = strpos( $value, ':' );

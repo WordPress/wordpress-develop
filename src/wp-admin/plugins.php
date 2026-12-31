@@ -549,7 +549,7 @@ if ( $action ) {
 				$sendback = wp_get_referer();
 				$plugins  = isset( $_POST['checked'] ) ? (array) wp_unslash( $_POST['checked'] ) : array();
 
-				/** This action is documented in wp-admin/edit.php */
+				/** This filter is documented in wp-admin/edit.php */
 				$sendback = apply_filters( "handle_bulk_actions-{$screen}", $sendback, $action, $plugins ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
 				wp_safe_redirect( $sendback );
 				exit;
@@ -628,14 +628,6 @@ get_current_screen()->set_help_sidebar(
 	'<p>' . __( '<a href="https://wordpress.org/documentation/article/manage-plugins/">Documentation on Managing Plugins</a>' ) . '</p>' .
 	$help_sidebar_autoupdates .
 	'<p>' . __( '<a href="https://wordpress.org/support/forums/">Support forums</a>' ) . '</p>'
-);
-
-get_current_screen()->set_screen_reader_content(
-	array(
-		'heading_views'      => __( 'Filter plugins list' ),
-		'heading_pagination' => __( 'Plugins list navigation' ),
-		'heading_list'       => __( 'Plugins list' ),
-	)
 );
 
 // Used in the HTML title tag.

@@ -327,7 +327,10 @@ function _wp_get_iframed_editor_assets() {
 		wp_theme_has_theme_json() ? array( 'wp-reset-editor-styles' ) : array();
 
 	wp_enqueue_script( 'wp-polyfill' );
-	// Enqueue the `editorStyle` handles for all core block, and dependencies.
+	/*
+	 * Enqueue the `editorStyle` handles for all core block, and dependencies.
+	 * Prefetched for the block editor by wp_prefetch_admin_assets(), which needs updating if this changes.
+	 */
 	wp_enqueue_style( 'wp-edit-blocks' );
 
 	if ( current_theme_supports( 'wp-block-styles' ) ) {
@@ -399,6 +402,8 @@ function _wp_get_iframed_editor_assets() {
  * @param array  $blocks     Array of blocks.
  * @param string $block_name Name of the block to find.
  * @return array Found block, or empty array if none found.
+ *
+ * @phpstan-pure
  */
 function wp_get_first_block( $blocks, $block_name ) {
 	foreach ( $blocks as $block ) {
@@ -506,7 +511,35 @@ function get_block_editor_settings( array $custom_settings, $block_editor_contex
 	}
 
 	$global_styles = array();
-	$presets       = array(
+	$theme_styles  = get_block_editor_theme_styles();
+
+	/*
+	 * A classic theme without theme.json or editor styles has no base font in
+	 * the post editor, so add the default editor styles first. They are typed
+	 * 'theme' so that turning off "Use theme styles" still swaps the canvas to
+	 * the default editor styles alone. The post check leaves out the
+	 * /wp-block-editor/v1/settings endpoint, which uses the same context name
+	 * without a post.
+	 */
+	if (
+		$block_editor_context instanceof WP_Block_Editor_Context &&
+		'core/edit-post' === $block_editor_context->name &&
+		$block_editor_context->post instanceof WP_Post &&
+		! wp_theme_has_theme_json() &&
+		empty( $theme_styles )
+	) {
+		foreach ( $editor_settings['defaultEditorStyles'] ?? array() as $default_style ) {
+			$global_styles[] = array_merge(
+				$default_style,
+				array(
+					'__unstableType' => 'theme',
+					'isGlobalStyles' => false,
+				)
+			);
+		}
+	}
+
+	$presets = array(
 		array(
 			'css'            => 'variables',
 			'__unstableType' => 'presets',
@@ -554,7 +587,7 @@ function get_block_editor_settings( array $custom_settings, $block_editor_contex
 		'isGlobalStyles' => true,
 	);
 
-	$editor_settings['styles'] = array_merge( $global_styles, get_block_editor_theme_styles() );
+	$editor_settings['styles'] = array_merge( $global_styles, $theme_styles );
 
 	$editor_settings['__experimentalFeatures'] = wp_get_global_settings();
 	// These settings may need to be updated based on data coming from theme.json sources.
