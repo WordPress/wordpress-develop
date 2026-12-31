@@ -1538,6 +1538,32 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * An unknown term ID is rejected before the upload is stored.
+	 */
+	public function test_create_item_with_invalid_term_does_not_create_attachment() {
+		wp_set_current_user( self::$editor_id );
+		register_taxonomy_for_object_type( 'category', 'attachment' );
+
+		$uploads = wp_upload_dir();
+		$pattern = $uploads['path'] . '/canola*';
+		$files   = glob( $pattern );
+		$before  = (array) wp_count_posts( 'attachment' );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_header( 'Content-Type', 'image/jpeg' );
+		$request->set_header( 'Content-Disposition', 'attachment; filename=canola.jpg' );
+		$request->set_param( 'categories', array( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) );
+		$request->set_body( file_get_contents( self::$test_file ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		unregister_taxonomy_for_object_type( 'category', 'attachment' );
+
+		$this->assertErrorResponse( 'rest_term_invalid', $response, 400 );
+		$this->assertSame( $before, (array) wp_count_posts( 'attachment' ), 'No attachment should be created.' );
+		$this->assertSame( $files, glob( $pattern ), 'No file should be stored.' );
+	}
+
+	/**
 	 * @requires function imagejpeg
 	 */
 	public function test_create_item() {

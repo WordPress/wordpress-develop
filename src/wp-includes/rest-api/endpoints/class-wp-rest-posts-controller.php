@@ -733,6 +733,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 	 * Creates a single post.
 	 *
 	 * @since 4.7.0
+	 * @since 7.3.0 Returns an error for term IDs that do not exist.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
@@ -750,6 +751,13 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 
 		if ( is_wp_error( $prepared_post ) ) {
 			return $prepared_post;
+		}
+
+		// Reject unknown terms before anything is saved.
+		$terms_check = $this->check_terms_exist( $request );
+
+		if ( is_wp_error( $terms_check ) ) {
+			return $terms_check;
 		}
 
 		$prepared_post->post_type = $this->post_type;
@@ -936,6 +944,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 	 * Updates a single post.
 	 *
 	 * @since 4.7.0
+	 * @since 7.3.0 Returns an error for term IDs that do not exist.
 	 *
 	 * @param WP_REST_Request $request Full details about the request.
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
@@ -951,6 +960,13 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 
 		if ( is_wp_error( $post ) ) {
 			return $post;
+		}
+
+		// Reject unknown terms before anything is saved.
+		$terms_check = $this->check_terms_exist( $request );
+
+		if ( is_wp_error( $terms_check ) ) {
+			return $terms_check;
 		}
 
 		if ( ! empty( $post->post_status ) ) {
@@ -1715,6 +1731,42 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Checks that all terms sent with the current request exist in their taxonomy.
+	 *
+	 * wp_set_object_terms() silently skips unknown term IDs and replaces the existing
+	 * terms with whatever is left, so an unknown ID has to be rejected beforehand.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request $request The request object with post and terms data.
+	 * @return true|WP_Error True if every term exists, otherwise WP_Error.
+	 */
+	protected function check_terms_exist( $request ) {
+		$taxonomies = wp_list_filter( get_object_taxonomies( $this->post_type, 'objects' ), array( 'show_in_rest' => true ) );
+
+		foreach ( $taxonomies as $taxonomy ) {
+			$base = ! empty( $taxonomy->rest_base ) ? $taxonomy->rest_base : $taxonomy->name;
+
+			if ( ! isset( $request[ $base ] ) ) {
+				continue;
+			}
+
+			foreach ( (array) $request[ $base ] as $term_id ) {
+				if ( ! get_term( (int) $term_id, $taxonomy->name ) instanceof WP_Term ) {
+					return new WP_Error(
+						'rest_term_invalid',
+						/* translators: %d: Term ID. */
+						sprintf( __( 'Invalid term ID: %d.' ), $term_id ),
+						array( 'status' => 400 )
+					);
+				}
+			}
+		}
+
+		return true;
 	}
 
 	/**

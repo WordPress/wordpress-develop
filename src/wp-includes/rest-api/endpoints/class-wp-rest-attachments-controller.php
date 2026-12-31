@@ -809,6 +809,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	 * Inserts the attachment post in the database. Does not update the attachment meta.
 	 *
 	 * @since 5.3.0
+	 * @since 7.3.0 Returns an error for term IDs that do not exist.
 	 *
 	 * @param WP_REST_Request $request
 	 * @return array|WP_Error
@@ -817,6 +818,13 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		// Get the file via $_FILES or raw data.
 		$files   = $request->get_file_params();
 		$headers = $request->get_headers();
+
+		// Reject unknown terms before the file is stored.
+		$terms_check = $this->check_terms_exist( $request );
+
+		if ( is_wp_error( $terms_check ) ) {
+			return $terms_check;
+		}
 
 		$time = null;
 

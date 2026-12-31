@@ -3795,6 +3795,8 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 	public function test_create_post_with_invalid_categories() {
 		wp_set_current_user( self::$editor_id );
 
+		$before = (array) wp_count_posts();
+
 		$request = new WP_REST_Request( 'POST', '/wp/v2/posts' );
 		$params  = $this->set_post_data(
 			array(
@@ -3807,8 +3809,107 @@ Shankle pork chop prosciutto ribeye ham hock pastrami. T-bone shank brisket baco
 		$request->set_body_params( $params );
 		$response = rest_get_server()->dispatch( $request );
 
-		$data = $response->get_data();
-		$this->assertSame( array(), $data['categories'] );
+		$this->assertErrorResponse( 'rest_term_invalid', $response, 400 );
+		$this->assertSame( $before, (array) wp_count_posts(), 'No post should be created.' );
+	}
+
+	/**
+	 * An unknown term ID must not replace the terms a post already has.
+	 *
+	 * @dataProvider data_update_post_with_invalid_terms
+	 *
+	 * @param array $params Request parameters. 'category', '-category', 'tag' and 'missing'
+	 *                      are placeholders for term IDs.
+	 */
+	public function test_update_post_with_invalid_terms_leaves_post_unchanged( $params ) {
+		wp_set_current_user( self::$editor_id );
+
+		$category = self::factory()->category->create();
+		$tag      = self::factory()->tag->create();
+		$post_id  = self::factory()->post->create(
+			array(
+				'post_title'    => 'Original title',
+				'post_category' => array( $category ),
+				'tags_input'    => array( $tag ),
+			)
+		);
+
+		$ids = array(
+			'category'  => $category,
+			'-category' => -$category,
+			'tag'       => $tag,
+			'missing'   => REST_TESTS_IMPOSSIBLY_HIGH_NUMBER,
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $post_id );
+		$request->set_param( 'title', 'New title' );
+		foreach ( $params as $base => $terms ) {
+			$request->set_param(
+				$base,
+				array_map(
+					static function ( $term ) use ( $ids ) {
+						return $ids[ $term ];
+					},
+					$terms
+				)
+			);
+		}
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_term_invalid', $response, 400 );
+		$this->assertSame( 'Original title', get_post( $post_id )->post_title, 'The post should not be saved.' );
+		$this->assertSame( array( $category ), wp_get_post_categories( $post_id ), 'The categories should be unchanged.' );
+		$this->assertSame( array( $tag ), wp_get_post_tags( $post_id, array( 'fields' => 'ids' ) ), 'The tags should be unchanged.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_update_post_with_invalid_terms() {
+		return array(
+			'unknown category'               => array( array( 'categories' => array( 'missing' ) ) ),
+			'unknown tag'                    => array( array( 'tags' => array( 'missing' ) ) ),
+			'tag ID sent as a category'      => array( array( 'categories' => array( 'tag' ) ) ),
+			'negative category ID'           => array( array( 'categories' => array( '-category' ) ) ),
+			'valid and unknown category'     => array( array( 'categories' => array( 'category', 'missing' ) ) ),
+			'valid category and unknown tag' => array(
+				array(
+					'categories' => array( 'category' ),
+					'tags'       => array( 'missing' ),
+				),
+			),
+		);
+	}
+
+	/**
+	 * The check also applies to a custom taxonomy that has its own REST base.
+	 */
+	public function test_update_post_with_unknown_term_in_custom_taxonomy() {
+		wp_set_current_user( self::$editor_id );
+
+		register_taxonomy(
+			'rest_genre',
+			'post',
+			array(
+				'show_in_rest' => true,
+				'rest_base'    => 'genres',
+			)
+		);
+		$genre   = self::factory()->term->create( array( 'taxonomy' => 'rest_genre' ) );
+		$post_id = self::factory()->post->create();
+		wp_set_object_terms( $post_id, $genre, 'rest_genre' );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/posts/' . $post_id );
+		$request->set_param( 'genres', array( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$terms = wp_get_object_terms( $post_id, 'rest_genre', array( 'fields' => 'ids' ) );
+		unregister_taxonomy( 'rest_genre' );
+
+		$this->assertErrorResponse( 'rest_term_invalid', $response, 400 );
+		$this->assertSame( array( $genre ), $terms );
 	}
 
 	/**
