@@ -631,6 +631,75 @@ class Tests_Blocks_Editor extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 66874
+	 */
+	public function test_get_block_editor_settings_puts_default_editor_styles_first_for_classic_theme_without_editor_styles() {
+		switch_theme( 'default' );
+
+		$settings = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( 'post' => get_post() ) ) );
+
+		$this->assertSame(
+			array(
+				'css'            => $settings['defaultEditorStyles'][0]['css'],
+				'__unstableType' => 'theme',
+				'isGlobalStyles' => false,
+			),
+			$settings['styles'][0]
+		);
+	}
+
+	/**
+	 * @ticket 66874
+	 */
+	public function test_get_block_editor_settings_skips_default_editor_styles_when_classic_theme_has_editor_styles() {
+		switch_theme( 'default' );
+		add_theme_support( 'editor-styles' );
+		add_editor_style( 'style.css' );
+
+		$settings = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( 'post' => get_post() ) ) );
+
+		remove_editor_styles();
+		remove_theme_support( 'editor-styles' );
+		unset( $GLOBALS['editor_styles'] );
+
+		$this->assertNotContains( $settings['defaultEditorStyles'][0]['css'], array_column( $settings['styles'], 'css' ) );
+	}
+
+	/**
+	 * @ticket 66874
+	 */
+	public function test_get_block_editor_settings_skips_default_editor_styles_for_block_theme() {
+		switch_theme( 'block-theme' );
+
+		$settings = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( 'post' => get_post() ) ) );
+
+		$this->assertNotContains( $settings['defaultEditorStyles'][0]['css'], array_column( $settings['styles'], 'css' ) );
+	}
+
+	/**
+	 * @ticket 66874
+	 */
+	public function test_get_block_editor_settings_skips_default_editor_styles_in_widgets_editor() {
+		switch_theme( 'default' );
+
+		$settings = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( 'name' => 'core/edit-widgets' ) ) );
+
+		$this->assertNotContains( $settings['defaultEditorStyles'][0]['css'], array_column( $settings['styles'], 'css' ) );
+	}
+
+	/**
+	 * @ticket 66874
+	 */
+	public function test_get_block_editor_settings_skips_default_editor_styles_without_a_post() {
+		switch_theme( 'default' );
+
+		// The /wp-block-editor/v1/settings endpoint uses the post editor's name without a post.
+		$settings = get_block_editor_settings( array(), new WP_Block_Editor_Context( array( 'name' => 'core/edit-post' ) ) );
+
+		$this->assertNotContains( $settings['defaultEditorStyles'][0]['css'], array_column( $settings['styles'], 'css' ) );
+	}
+
+	/**
 	 * @ticket 52920
 	 * @expectedDeprecated block_editor_settings
 	 */
