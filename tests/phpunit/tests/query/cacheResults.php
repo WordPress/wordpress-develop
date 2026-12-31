@@ -2067,4 +2067,327 @@ class Test_Query_CacheResults extends WP_UnitTestCase {
 		// No additional queries expected.
 		$this->assertSame( 0, $num_queries, 'Unexpected number of queries during second query of term meta.' );
 	}
+
+	/**
+	 * Post ID that the `posts_request_ids` filter callbacks restrict queries to.
+	 *
+	 * @var int
+	 */
+	public static $posts_request_ids_post_id = 0;
+
+	/**
+	 * Ensures that adding a `posts_request_ids` filter after a query has been
+	 * cached does not return the cached, unfiltered results.
+	 *
+	 * @ticket 59661
+	 */
+	public function test_query_cache_posts_request_ids_filter_added_after_caching() {
+		$args = array(
+			'cache_results' => true,
+			'post_type'     => 'post',
+		);
+
+		$query1 = new WP_Query();
+		$posts1 = $query1->query( $args );
+
+		$this->assertCount( 5, $posts1, 'Unfiltered query should return all posts.' );
+
+		self::$posts_request_ids_post_id = self::$posts[1];
+		add_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_single_post' ) );
+
+		$query2 = new WP_Query();
+		$posts2 = $query2->query( $args );
+
+		$this->assertSame(
+			array( self::$posts[1] ),
+			wp_list_pluck( $posts2, 'ID' ),
+			'Filtered query should not return the cached, unfiltered results.'
+		);
+		$this->assertNotSame( $this->get_query_cache_key( $query1 ), $this->get_query_cache_key( $query2 ), 'Cache keys should differ.' );
+	}
+
+	/**
+	 * Ensures that removing a `posts_request_ids` filter after a filtered query
+	 * has been cached does not return the cached, filtered results.
+	 *
+	 * This is the scenario described in the ticket.
+	 *
+	 * @ticket 59661
+	 */
+	public function test_query_cache_posts_request_ids_filter_removed_after_caching() {
+		$args = array(
+			'cache_results' => true,
+			'post_type'     => 'post',
+		);
+
+		self::$posts_request_ids_post_id = self::$posts[1];
+		add_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_single_post' ) );
+
+		$query1 = new WP_Query();
+		$posts1 = $query1->query( $args );
+
+		$this->assertSame( array( self::$posts[1] ), wp_list_pluck( $posts1, 'ID' ), 'Filtered query should return a single post.' );
+
+		remove_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_single_post' ) );
+
+		$query2 = new WP_Query();
+		$posts2 = $query2->query( $args );
+
+		$this->assertEqualSets(
+			self::$posts,
+			wp_list_pluck( $posts2, 'ID' ),
+			'Unfiltered query should not return the cached, filtered results.'
+		);
+		$this->assertNotSame( $this->get_query_cache_key( $query1 ), $this->get_query_cache_key( $query2 ), 'Cache keys should differ.' );
+	}
+
+	/**
+	 * Ensures that queries run with different `posts_request_ids` callbacks
+	 * do not share a cache entry.
+	 *
+	 * @ticket 59661
+	 */
+	public function test_query_cache_different_posts_request_ids_callbacks() {
+		$args = array(
+			'cache_results' => true,
+			'post_type'     => 'post',
+		);
+
+		self::$posts_request_ids_post_id = self::$posts[1];
+		add_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_single_post' ) );
+
+		$query1 = new WP_Query();
+		$posts1 = $query1->query( $args );
+
+		remove_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_single_post' ) );
+		add_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_exclude_post' ) );
+
+		$query2 = new WP_Query();
+		$posts2 = $query2->query( $args );
+
+		$expected = array_values( array_diff( self::$posts, array( self::$posts[1] ) ) );
+
+		$this->assertSame( array( self::$posts[1] ), wp_list_pluck( $posts1, 'ID' ), 'First callback should return a single post.' );
+		$this->assertEqualSets( $expected, wp_list_pluck( $posts2, 'ID' ), 'Second callback should exclude a single post.' );
+		$this->assertNotSame( $this->get_query_cache_key( $query1 ), $this->get_query_cache_key( $query2 ), 'Cache keys should differ.' );
+	}
+
+	/**
+	 * Ensures that the same callback registered at a different priority
+	 * generates a different cache key.
+	 *
+	 * @ticket 59661
+	 */
+	public function test_query_cache_posts_request_ids_callback_priority_changes_cache_key() {
+		$args = array(
+			'cache_results' => true,
+			'post_type'     => 'post',
+		);
+
+		self::$posts_request_ids_post_id = self::$posts[1];
+
+		add_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_single_post' ), 10 );
+		$query1 = new WP_Query();
+		$query1->query( $args );
+		remove_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_single_post' ), 10 );
+
+		add_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_single_post' ), 20 );
+		$query2 = new WP_Query();
+		$query2->query( $args );
+
+		$this->assertNotSame( $this->get_query_cache_key( $query1 ), $this->get_query_cache_key( $query2 ) );
+	}
+
+	/**
+	 * Ensures that a query using a `posts_request_ids` filter is still cached
+	 * when the same filter is in place for subsequent queries.
+	 *
+	 * @ticket 59661
+	 */
+	public function test_query_cache_same_posts_request_ids_filter_is_cached() {
+		$args = array(
+			'cache_results' => true,
+			'post_type'     => 'post',
+		);
+
+		self::$posts_request_ids_post_id = self::$posts[1];
+		add_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_single_post' ) );
+
+		$query1 = new WP_Query();
+		$posts1 = $query1->query( $args );
+
+		$queries_before = get_num_queries();
+
+		$query2 = new WP_Query();
+		$posts2 = $query2->query( $args );
+
+		$this->assertSame( $queries_before, get_num_queries(), 'Second query should be served from the cache.' );
+		$this->assertSame( $this->get_query_cache_key( $query1 ), $this->get_query_cache_key( $query2 ), 'Cache keys should match.' );
+		$this->assertSame( wp_list_pluck( $posts1, 'ID' ), wp_list_pluck( $posts2, 'ID' ), 'Cached results should match.' );
+	}
+
+	/**
+	 * Ensures that a `posts_request_ids` filter added with a closure does not
+	 * prevent the cache key from being generated.
+	 *
+	 * Closures are the most common way to add filters and cannot be serialized.
+	 *
+	 * @ticket 59661
+	 */
+	public function test_query_cache_posts_request_ids_closure_callback() {
+		global $wpdb;
+
+		$post_id = self::$posts[1];
+		$args    = array(
+			'cache_results' => true,
+			'post_type'     => 'post',
+		);
+
+		$query1 = new WP_Query();
+		$query1->query( $args );
+
+		add_filter(
+			'posts_request_ids',
+			static function ( $request ) use ( $wpdb, $post_id ) {
+				return str_replace( 'WHERE 1=1', "WHERE 1=1 AND {$wpdb->posts}.ID = {$post_id}", $request );
+			}
+		);
+
+		$query2 = new WP_Query();
+		$posts2 = $query2->query( $args );
+
+		$this->assertSame( array( $post_id ), wp_list_pluck( $posts2, 'ID' ), 'Filtered query should not return the cached, unfiltered results.' );
+		$this->assertNotSame( $this->get_query_cache_key( $query1 ), $this->get_query_cache_key( $query2 ), 'Cache keys should differ.' );
+	}
+
+	/**
+	 * Ensures that a `posts_request_ids` filter added as an object method
+	 * does not prevent the cache key from being generated.
+	 *
+	 * @ticket 59661
+	 */
+	public function test_query_cache_posts_request_ids_object_method_callback() {
+		$args = array(
+			'cache_results' => true,
+			'post_type'     => 'post',
+		);
+
+		$query1 = new WP_Query();
+		$query1->query( $args );
+
+		self::$posts_request_ids_post_id = self::$posts[1];
+		add_filter( 'posts_request_ids', array( $this, 'filter_posts_request_ids_single_post_instance' ) );
+
+		$query2 = new WP_Query();
+		$posts2 = $query2->query( $args );
+
+		$this->assertSame( array( self::$posts[1] ), wp_list_pluck( $posts2, 'ID' ), 'Filtered query should not return the cached, unfiltered results.' );
+		$this->assertNotSame( $this->get_query_cache_key( $query1 ), $this->get_query_cache_key( $query2 ), 'Cache keys should differ.' );
+	}
+
+	/**
+	 * Ensures that accounting for `posts_request_ids` filters in the cache key
+	 * does not modify the public query variables.
+	 *
+	 * @ticket 59661
+	 */
+	public function test_query_cache_posts_request_ids_filter_does_not_modify_query_vars() {
+		add_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_noop' ) );
+
+		$query = new WP_Query();
+		$query->query(
+			array(
+				'cache_results' => true,
+				'post_type'     => 'post',
+			)
+		);
+
+		$this->assertArrayNotHasKey( 'posts_request_ids_filters', $query->query_vars );
+	}
+
+	/**
+	 * Ensures that the cache key is unaffected when no `posts_request_ids`
+	 * filter is registered.
+	 *
+	 * @ticket 59661
+	 */
+	public function test_query_cache_key_unchanged_without_posts_request_ids_filter() {
+		$args = array(
+			'cache_results' => true,
+			'post_type'     => 'post',
+		);
+
+		$query1 = new WP_Query();
+		$query1->query( $args );
+
+		add_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_noop' ) );
+		remove_filter( 'posts_request_ids', array( __CLASS__, 'filter_posts_request_ids_noop' ) );
+
+		$queries_before = get_num_queries();
+
+		$query2 = new WP_Query();
+		$query2->query( $args );
+
+		$this->assertSame( $this->get_query_cache_key( $query1 ), $this->get_query_cache_key( $query2 ), 'Cache keys should match.' );
+		$this->assertSame( $queries_before, get_num_queries(), 'Second query should be served from the cache.' );
+	}
+
+	/**
+	 * Gets the cache key generated for the most recent query of a WP_Query instance.
+	 *
+	 * @param WP_Query $query The query instance.
+	 * @return string The cache key.
+	 */
+	private function get_query_cache_key( WP_Query $query ) {
+		$property = new ReflectionProperty( $query, 'query_cache_key' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$property->setAccessible( true );
+		}
+
+		return $property->getValue( $query );
+	}
+
+	/**
+	 * Restricts the post ID request to a single post.
+	 *
+	 * @param string $request The post ID request.
+	 * @return string The filtered post ID request.
+	 */
+	public static function filter_posts_request_ids_single_post( $request ) {
+		global $wpdb;
+
+		return str_replace( 'WHERE 1=1', "WHERE 1=1 AND {$wpdb->posts}.ID = " . (int) self::$posts_request_ids_post_id, $request );
+	}
+
+	/**
+	 * Restricts the post ID request to a single post (instance method).
+	 *
+	 * @param string $request The post ID request.
+	 * @return string The filtered post ID request.
+	 */
+	public function filter_posts_request_ids_single_post_instance( $request ) {
+		return self::filter_posts_request_ids_single_post( $request );
+	}
+
+	/**
+	 * Excludes a single post from the post ID request.
+	 *
+	 * @param string $request The post ID request.
+	 * @return string The filtered post ID request.
+	 */
+	public static function filter_posts_request_ids_exclude_post( $request ) {
+		global $wpdb;
+
+		return str_replace( 'WHERE 1=1', "WHERE 1=1 AND {$wpdb->posts}.ID != " . (int) self::$posts_request_ids_post_id, $request );
+	}
+
+	/**
+	 * Returns the post ID request unchanged.
+	 *
+	 * @param string $request The post ID request.
+	 * @return string The unchanged post ID request.
+	 */
+	public static function filter_posts_request_ids_noop( $request ) {
+		return $request;
+	}
 }
