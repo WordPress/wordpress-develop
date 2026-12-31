@@ -807,6 +807,10 @@ require_once ABSPATH . 'wp-admin/admin-header.php';
 	}
 	?>
 
+	<?php
+	/** This action is documented in wp-admin/_index.php */
+	do_action( 'wp_after_admin_page_title' );
+	?>
 	<hr class="wp-header-end">
 
 	<nav class="nav-tab-wrapper wp-clearfix" aria-label="<?php esc_attr_e( 'Secondary menu' ); ?>">

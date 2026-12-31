@@ -63,6 +63,10 @@ require_once ABSPATH . 'wp-admin/admin-header.php';
 <div class="wrap">
 <h1><?php echo esc_html( $title ); ?></h1>
 <?php
+/** This action is documented in wp-admin/_index.php */
+do_action( 'wp_after_admin_page_title' );
+?>
+<?php
 
 if ( current_user_can( 'import' ) ) :
 	$cats = get_taxonomy( 'category' );
