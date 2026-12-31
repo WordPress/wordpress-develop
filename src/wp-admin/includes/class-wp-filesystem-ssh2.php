@@ -95,7 +95,10 @@ class WP_Filesystem_SSH2 extends WP_Filesystem_Base {
 	 *     private_key?: non-empty-string,
 	 * }|null $opt
 	 */
-	public function __construct( $opt = null ) {
+	public function __construct(
+		#[\SensitiveParameter]
+		$opt = null
+	) {
 		$this->method  = 'ssh2';
 		$this->errors  = new WP_Error();
 		$this->options = array(

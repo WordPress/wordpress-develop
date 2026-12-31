@@ -58,7 +58,10 @@ class WP_Filesystem_FTPext extends WP_Filesystem_Base {
 	 *     connection_type?: 'ftps',
 	 * }|null $opt
 	 */
-	public function __construct( $opt = null ) {
+	public function __construct(
+		#[\SensitiveParameter]
+		$opt = null
+	) {
 		$this->method  = 'ftpext';
 		$this->errors  = new WP_Error();
 		$this->options = array(
