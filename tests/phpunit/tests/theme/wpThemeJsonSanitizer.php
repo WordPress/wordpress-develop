@@ -213,6 +213,40 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 				),
 				array( 'theme_json_missing_slug', array( 'settings', 'border', 'radiusSizes', 0 ) ),
 			),
+			'preset item with an empty slug'             => array(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => array(
+						'border' => array(
+							'radiusSizes' => array(
+								array(
+									'name' => 'Small',
+									'slug' => '',
+									'size' => '4px',
+								),
+							),
+						),
+					),
+				),
+				array( 'theme_json_missing_slug', array( 'settings', 'border', 'radiusSizes', 0 ) ),
+			),
+			'preset item with a boolean slug'            => array(
+				array(
+					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+					'settings' => array(
+						'border' => array(
+							'radiusSizes' => array(
+								array(
+									'name' => 'Small',
+									'slug' => false,
+									'size' => '4px',
+								),
+							),
+						),
+					),
+				),
+				array( 'theme_json_expected_scalar', array( 'settings', 'border', 'radiusSizes', 0, 'slug' ) ),
+			),
 			'origin-keyed preset item without a slug'    => array(
 				array(
 					'version'  => WP_Theme_JSON::LATEST_SCHEMA,
@@ -747,5 +781,39 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( array( '20', '50' ), array_column( $settings['spacing']['spacingSizes'], 'slug' ), 'Numeric slugs should be turned into strings' );
+	}
+
+	/**
+	 * @ticket 66837
+	 *
+	 * @covers WP_Theme_JSON_Sanitizer::sanitize
+	 */
+	public function test_numeric_preset_slugs_are_reported() {
+		$diagnostics = self::collect_diagnostics(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => array(
+					'spacing' => array(
+						'spacingSizes' => array(
+							array(
+								'name' => 'Small',
+								'slug' => 20,
+								'size' => '1rem',
+							),
+							array(
+								'name' => 'Medium',
+								'slug' => '50',
+								'size' => '2rem',
+							),
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertCount( 1, $diagnostics, 'Only the numeric slug should be reported: ' . wp_json_encode( $diagnostics ) );
+		$this->assertSame( 'theme_json_converted_slug', $diagnostics[0]['code'], 'The conversion should be reported' );
+		$this->assertSame( array( 'settings', 'spacing', 'spacingSizes', 0, 'slug' ), $diagnostics[0]['path'], 'The report should point at the converted slug' );
+		$this->assertNotSame( '', $diagnostics[0]['message'], 'The report should have a message' );
 	}
 }

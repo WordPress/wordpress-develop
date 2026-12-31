@@ -331,10 +331,10 @@ class WP_Theme_JSON_Sanitizer {
 	}
 
 	/**
-	 * Removes and reports preset items that are not objects, and preset items with no slug or a slug that is not a string or number.
+	 * Removes and reports preset items that are not objects, and preset items with no slug, an empty slug, or a slug that is not a string or number.
 	 *
 	 * VALID_SETTINGS does not type preset items, but the code that reads them expects `$preset['slug']` to be a string,
-	 * so a numeric slug is turned into a string.
+	 * so a numeric slug is turned into a string and reported.
 	 *
 	 * @since 7.3.0
 	 *
@@ -351,16 +351,19 @@ class WP_Theme_JSON_Sanitizer {
 				self::add_diagnostic( 'theme_json_expected_object', array_merge( array( 'settings' ), $path, null === $origin ? array() : array( $origin ), array( $index ) ) );
 				continue;
 			}
-			if ( ! isset( $item['slug'] ) ) {
+			if ( ! isset( $item['slug'] ) || '' === $item['slug'] ) {
 				self::add_diagnostic( 'theme_json_missing_slug', array_merge( array( 'settings' ), $path, null === $origin ? array() : array( $origin ), array( $index ) ) );
 				continue;
 			}
-			if ( ! is_scalar( $item['slug'] ) ) {
+			if ( ! is_scalar( $item['slug'] ) || is_bool( $item['slug'] ) ) {
 				self::add_diagnostic( 'theme_json_expected_scalar', array_merge( array( 'settings' ), $path, null === $origin ? array() : array( $origin ), array( $index, 'slug' ) ) );
 				continue;
 			}
-			$item['slug'] = (string) $item['slug'];
-			$valid[]      = $item;
+			if ( ! is_string( $item['slug'] ) ) {
+				$item['slug'] = (string) $item['slug'];
+				self::add_diagnostic( 'theme_json_converted_slug', array_merge( array( 'settings' ), $path, null === $origin ? array() : array( $origin ), array( $index, 'slug' ) ) );
+			}
+			$valid[] = $item;
 		}
 
 		return $valid;
@@ -601,6 +604,10 @@ class WP_Theme_JSON_Sanitizer {
 			case 'theme_json_missing_slug':
 				/* translators: %s: dot-separated theme.json path. */
 				return sprintf( __( '"%s" has no "slug", so it is ignored.' ), $dotted );
+
+			case 'theme_json_converted_slug':
+				/* translators: %s: dot-separated theme.json path. */
+				return sprintf( __( '"%s" was converted to a string.' ), $dotted );
 
 			case 'theme_json_invalid_viewport':
 				return __( 'Viewport breakpoints were normalized, or replaced by the defaults because no valid breakpoint was found.' );
