@@ -149,4 +149,71 @@ class Xmlrpc_Wp_WpXmlrpcServer_WpEditComment_Test extends WP_XMLRPC_UnitTestCase
 		$this->assertSame( '2764', $reaction->comment_content );
 		$this->assertSame( $admin_id, (int) $reaction->user_id );
 	}
+
+	/**
+	 * Tests that an invalid date returns an error and keeps the existing comment date.
+	 *
+	 * @ticket 67275
+	 *
+	 * @dataProvider data_invalid_dates
+	 *
+	 * @param string $date Invalid date.
+	 */
+	public function test_invalid_date_does_not_change_comment( string $date ): void {
+		$this->make_user_by_role( 'administrator' );
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => self::factory()->post->create(),
+				'comment_content' => 'Original',
+				'comment_date'    => '2020-06-15 10:00:00',
+			)
+		);
+
+		$struct = array(
+			'content'          => 'Updated',
+			'date_created_gmt' => new IXR_Date( $date ),
+		);
+		$result = $this->myxmlrpcserver->wp_editComment( array( 1, 'administrator', 'administrator', $comment_id, $struct ) );
+
+		$this->assertIXRError( $result );
+		$this->assertSame( 400, $result->code );
+
+		$comment = get_comment( $comment_id );
+		$this->assertSame( '2020-06-15 10:00:00', $comment->comment_date );
+		$this->assertSame( '2020-06-15 10:00:00', $comment->comment_date_gmt );
+		$this->assertSame( 'Original', $comment->comment_content );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public static function data_invalid_dates(): array {
+		return array(
+			'impossible date' => array( '20261345T99:99:99' ),
+			'garbage'         => array( 'garbage' ),
+			'zero date'       => array( '00000000T00:00:00Z' ),
+		);
+	}
+
+	/**
+	 * Tests that a valid date is still saved.
+	 *
+	 * @ticket 67275
+	 */
+	public function test_valid_date_changes_comment(): void {
+		update_option( 'timezone_string', 'America/New_York' );
+		$this->make_user_by_role( 'administrator' );
+		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => self::factory()->post->create() ) );
+
+		$struct = array( 'date_created_gmt' => new IXR_Date( '20200615T10:00:00' ) );
+		$result = $this->myxmlrpcserver->wp_editComment( array( 1, 'administrator', 'administrator', $comment_id, $struct ) );
+
+		$this->assertTrue( $result );
+
+		$comment = get_comment( $comment_id );
+		$this->assertSame( '2020-06-15 06:00:00', $comment->comment_date );
+		$this->assertSame( '2020-06-15 10:00:00', $comment->comment_date_gmt );
+	}
 }
