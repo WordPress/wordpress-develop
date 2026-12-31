@@ -1079,8 +1079,11 @@ themes.view.Preview = themes.view.Details.extend({
 
 		wp.updates.maybeRequestFilesystemCredentials( event );
 
-		$( document ).on( 'wp-theme-install-success', function() {
+		$( document ).on( 'wp-theme-install-success', function( event, response ) {
 			_this.model.set( { 'installed': true } );
+			if ( response.blockTheme ) {
+				_this.model.set( { 'block_theme': true } );
+			}
 		} );
 
 		wp.updates.installTheme( {

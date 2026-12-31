@@ -2300,7 +2300,7 @@
 				}
 			}
 
-			if ( response.customizeUrl ) {
+			if ( response.customizeUrl && ! response.blockTheme ) {
 
 				// Transform the 'Preview' button into a 'Live Preview' button.
 				$message.siblings( '.preview' ).replaceWith( function () {
