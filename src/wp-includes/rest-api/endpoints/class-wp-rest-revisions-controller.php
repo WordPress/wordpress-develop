@@ -337,7 +337,8 @@ class WP_REST_Revisions_Controller extends WP_REST_Controller {
 				$total_revisions = $count_query->found_posts;
 			}
 
-			if ( $revisions_query->query_vars['posts_per_page'] > 0 ) {
+			// Without a limit, all the revisions are on the first page.
+			if ( empty( $revisions_query->query_vars['nopaging'] ) && $revisions_query->query_vars['posts_per_page'] > 0 ) {
 				$max_pages = (int) ceil( $total_revisions / (int) $revisions_query->query_vars['posts_per_page'] );
 			} else {
 				$max_pages = $total_revisions > 0 ? 1 : 0;
