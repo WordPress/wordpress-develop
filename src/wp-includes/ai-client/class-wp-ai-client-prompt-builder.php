@@ -65,7 +65,6 @@ use WordPress\AiClient\Tools\DTO\WebSearch;
  * @method self using_top_k(int $topK) Sets the top-k value for generation.
  * @method self using_stop_sequences(string ...$stopSequences) Sets stop sequences for generation.
  * @method self using_candidate_count(int $candidateCount) Sets the number of candidates to generate.
- * @method self using_function_declarations(FunctionDeclaration ...$functionDeclarations) Sets the function declarations available to the model.
  * @method self using_presence_penalty(float $presencePenalty) Sets the presence penalty for generation.
  * @method self using_frequency_penalty(float $frequencyPenalty) Sets the frequency penalty for generation.
  * @method self using_web_search(WebSearch $webSearch) Sets the web search configuration.
@@ -153,12 +152,29 @@ class WP_AI_Client_Prompt_Builder extends WP_AI_Client_Builder {
 	);
 
 	/**
+	 * Function declarations currently set on the wrapped prompt builder.
+	 *
+	 * The wrapped builder replaces its function declarations on every call and offers
+	 * no way to read them back, so they are kept here to let using_abilities() add
+	 * to them instead of replacing them.
+	 *
+	 * @since 7.3.0
+	 * @var list<FunctionDeclaration>
+	 */
+	private array $function_declarations = array();
+
+	/**
 	 * Registers WordPress abilities as function declarations for the AI model.
 	 *
 	 * Converts each WP_Ability to a FunctionDeclaration using the wpab__ prefix
 	 * naming convention and passes them to the underlying prompt builder.
 	 *
+	 * The abilities are added to the function declarations already set, whether by an
+	 * earlier call to this method or by using_function_declarations(). An ability that
+	 * is already declared is not declared a second time.
+	 *
 	 * @since 7.0.0
+	 * @since 7.3.0 Adds to the function declarations already set instead of replacing them.
 	 *
 	 * @param WP_Ability|string ...$abilities The abilities to register, either as WP_Ability objects or ability name strings.
 	 * @return self The current instance for method chaining.
@@ -192,16 +208,43 @@ class WP_AI_Client_Prompt_Builder extends WP_AI_Client_Builder {
 			$function_name = WP_AI_Client_Ability_Function_Resolver::ability_name_to_function_name( $ability->get_name() );
 			$input_schema  = wp_prepare_json_schema_for_client( $ability->get_input_schema() );
 
-			$declarations[] = new FunctionDeclaration(
+			$declarations[ $function_name ] = new FunctionDeclaration(
 				$function_name,
 				$ability->get_description(),
 				! empty( $input_schema ) ? $input_schema : null
 			);
 		}
 
-		if ( ! empty( $declarations ) ) {
-			return $this->using_function_declarations( ...$declarations );
+		if ( empty( $declarations ) ) {
+			return $this;
 		}
+
+		$merged = array();
+		foreach ( $this->function_declarations as $declaration ) {
+			$name     = $declaration->getName();
+			$merged[] = $declarations[ $name ] ?? $declaration;
+			unset( $declarations[ $name ] );
+		}
+
+		return $this->using_function_declarations( ...$merged, ...array_values( $declarations ) );
+	}
+
+	/**
+	 * Sets the function declarations available to the model.
+	 *
+	 * This replaces any function declarations set before, including those added by
+	 * using_abilities(). To offer both, call using_abilities() after this method.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param FunctionDeclaration ...$function_declarations The function declarations.
+	 * @return self The current instance for method chaining.
+	 */
+	public function using_function_declarations( FunctionDeclaration ...$function_declarations ): self {
+		$this->function_declarations = array_values( $function_declarations );
+
+		// Forward through __call() so that its error handling applies. It returns this instance for setters.
+		$this->__call( 'using_function_declarations', $this->function_declarations );
 
 		return $this;
 	}
