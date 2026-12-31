@@ -207,6 +207,26 @@ footer.wp-block-template-part {
 }
 
 /*
+ * Date and categories rows in post lists and single posts: core renders
+ * nothing for the Post Terms block when the post has no categories, as with
+ * pages, but the hand-written "·" would remain after the date. Hide the
+ * separator when no Post Terms block follows it.
+ */
+.terms-separator:not(:has(~ .wp-block-post-terms)) {
+	display: none;
+}
+
+/*
+ * The same row on password-protected posts: core renders nothing for the Post
+ * Date block there, so the hand-written "·" would start the row, before the
+ * categories. Hide the separator when no Post Date block precedes it.
+ * https://core.trac.wordpress.org/ticket/67058
+ */
+.terms-separator:not(.wp-block-post-date ~ .terms-separator) {
+	display: none;
+}
+
+/*
  * Long unbroken author names still grow their flex row (avatar + meta).
  * Comment content inherits body's break-word once the template wrapper is a
  * plain group; only the author needs anywhere so min-content can shrink.

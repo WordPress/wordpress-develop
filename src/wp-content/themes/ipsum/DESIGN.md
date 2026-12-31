@@ -240,9 +240,10 @@ What each one needs to work:
 
 ### Helper classes
 
-Two classes in `style.css` hide a group when a block inside it renders nothing, so the hand-written text around it doesn't stand alone. Keep the class on the group when you copy it into a new pattern.
+Three classes in `style.css` hide a group, or a separator, when a block next to it renders nothing, so the hand-written text around it doesn't stand alone. Keep the class on the block when you copy it into a new pattern.
 
 -   **`comments-meta`** goes on the group around the comments link row in post lists. Core renders nothing for the Comments Link block when comments are closed, so the row, with its `·` and call to action, hides with it.
+-   **`terms-separator`** goes on the Meta Separator between the post date and the categories. Core renders nothing for the Post Terms block when the post has no categories, as with pages, so the separator hides with it and the row doesn't end in a stray `·`. It also hides when no Post Date block precedes it, as on password-protected posts, so the row doesn't start with one.
 -   **`author-card`** goes on the author chip in single posts. Core renders nothing for the Author Name block when the post type doesn't support authors, so the card, with its "Written by" byline and avatar, hides with it.
 
 **`is-style-dotted-rule`** draws a 1px dotted rule in the text color at the start of a Group's line: left in LTR, right in RTL. Format Link uses it beside the link. It's named like a block style but isn't registered as one, so it isn't in the Styles panel; add it under Advanced > Additional CSS class(es).
@@ -251,7 +252,8 @@ Two classes in `style.css` hide a group when a block inside it renders nothing, 
 
 The separator between meta items is built three ways, on purpose:
 
--   **Where both neighbours always render** (post date · categories), it's a Paragraph named Meta Separator: small, weight 600, with the dot hidden from screen readers. The row's block gap (`spacing|20`) spaces it. To add one, copy it from an archive pattern.
+-   **Where the categories may not render** (post date · categories), it's a Paragraph with the `terms-separator` class, which hides it when no Post Terms block follows or no Post Date block precedes. It is otherwise the same Paragraph as below.
+-   **Where both neighbours always render**, it's a Paragraph named Meta Separator: small, weight 600, with the dot hidden from screen readers. The row's block gap (`spacing|20`) spaces it. To add one, copy it from an archive pattern.
 -   **Where the whole row can go** (comments link · call to action), it's the same Paragraph, and the `comments-meta` class hides the row when comments are closed.
 -   **Where a neighbour may not render**, it's the Dot Separator style. The Edit link only renders for people who can edit the comment, and the Reply link only when threading allows it, so a Paragraph would be left behind as a stray dot. Use the Paragraph wherever it's safe: unlike the style's dot, it can be translated.
 
