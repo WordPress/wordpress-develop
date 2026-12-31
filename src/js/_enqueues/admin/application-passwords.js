@@ -177,7 +177,7 @@
 	 * @param {string} errorThrown The HTTP status error text.
 	 */
 	function handleErrorResponse( xhr, textStatus, errorThrown ) {
-		var errorMessage = errorThrown;
+		var errorMessage = errorThrown || wp.i18n.__( 'An error occurred while processing your request. Please try again later.' );
 
 		if ( xhr.responseJSON && xhr.responseJSON.message ) {
 			errorMessage = xhr.responseJSON.message;
