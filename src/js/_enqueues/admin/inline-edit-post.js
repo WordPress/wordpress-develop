@@ -141,7 +141,7 @@ window.wp = window.wp || {};
 
 		$('#bulk-edit').find('fieldset:first').after(
 			beCategories
-		).siblings( 'fieldset:last' ).prepend(
+		).siblings( 'fieldset.inline-edit-col-right' ).first().prepend(
 			$( '#inline-edit .inline-edit-tags-wrap' ).clone()
 		);
 
