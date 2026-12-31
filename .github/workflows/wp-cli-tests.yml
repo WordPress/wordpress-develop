@@ -1,0 +1,126 @@
+# Runs the WP-CLI functional test suites against a WordPress build from this repository.
+#
+# WP-CLI is another official WordPress project, and a change to WordPress can break its test suites.
+# Today those breakages surface up to a day later, when WP-CLI runs its own tests against the nightly
+# build, and WP-CLI maintainers then have to work out whether the cause is a regression in WordPress
+# or a test of theirs that needs hardening.
+#
+# This workflow shortens that loop. It runs for pull requests and pushes to trunk, and can be started
+# manually. It is meant to answer a single question: does this WordPress build break WP-CLI?
+#
+# Some scenarios can fail for reasons that have nothing to do with the change being tested, such as a
+# bug in WP-CLI. So when the tests fail, they are run again against a build of trunk, and only the
+# scenarios that fail against the build being tested but not against trunk count. The others are
+# reported as warnings.
+#
+# Pushes to trunk are not compared against anything, so there every failing scenario counts.
+#
+# The test suites themselves are not defined here. They come from https://github.com/wp-cli/automated-tests,
+# which already knows how to run the functional tests of every bundled WP-CLI package, so that how to
+# install and run them stays owned by WP-CLI rather than duplicated in this repository. By default, all
+# of those packages are tested. They are listed in reusable-wp-cli-tests-v1.yml, and a manual run can
+# select fewer through the `packages` input.
+#
+# Pull requests are tested with a recent version of PHP only. Pushes to trunk are also tested with the
+# oldest version that WordPress supports.
+#
+# The jobs themselves live in reusable-wp-cli-tests-v1.yml, called by the single job below, so that
+# the run view shows them nested under one entry rather than as a flat list.
+name: WP-CLI Tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      run-id:
+        description: 'The ID of a "Test Build Processes" run whose WordPress build should be tested. Leave empty to build the selected branch instead.'
+        type: string
+      baseline-ref:
+        description: 'The branch of WordPress/wordpress-develop to compare the results against.'
+        type: string
+        default: 'trunk'
+      php-version:
+        description: 'A comma separated list of the PHP versions to test with.'
+        type: string
+        default: '8.5'
+      packages:
+        description: 'A comma separated list of the WP-CLI packages to test. Leave empty to test the default ones.'
+        type: string
+  push:
+    branches:
+      - trunk
+  pull_request:
+    branches:
+      - trunk
+    paths:
+      - '**'
+      # Documentation and repository metadata.
+      - '!**.md'
+      - '!.devcontainer/**'
+      - '!.editorconfig'
+      - '!.env.example'
+      - '!.git-blame-ignore-revs'
+      - '!.gitignore'
+      - '!.mailmap'
+      - '!docker-compose.yml'
+      - '!typings/**'
+      - '!wp-cli.yml'
+      # Configuration for unrelated checks.
+      - '!.eslintrc-jsdoc.js'
+      - '!.prettierrc.js'
+      - '!.version-support-*.json'
+      - '!eslint.config.js'
+      - '!jsdoc.conf.json'
+      - '!phpcompat.xml.dist'
+      - '!phpcs.xml.dist'
+      - '!phpstan.neon.dist'
+      - '!phpunit.xml.dist'
+      - '!tsconfig.json'
+      # Other test suites, tools, and workflows do not affect these tests.
+      - '!tests/**'
+      - '!tools/**'
+      - '!.github/**'
+      # Re-include the tool and workflow files used here.
+      - 'tools/gutenberg/**'
+      - 'tools/vendors/**'
+      - 'tools/webpack/**'
+      - '.github/actions/setup-npm/**'
+      - '.github/actions/download-with-retry/**'
+      - '.github/actions/run-with-retry/**'
+      - '.github/workflows/wp-cli-tests.yml'
+      - '.github/workflows/reusable-wp-cli-tests-v1.yml'
+      - '.github/workflows/reusable-build-package.yml'
+
+# Cancels all previous workflow runs that have not completed.
+concurrency:
+  # The concurrency group contains the workflow name and the pull request number for pull requests
+  # or the commit hash for any other events.
+  group: ${{ github.workflow }}-${{ inputs.run-id || github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+# Disable permissions for all available scopes by default.
+# Any needed permissions should be configured at the job level.
+permissions: {}
+
+jobs:
+  wp-cli-tests:
+    name: WP-CLI tests
+    uses: $/.github/workflows/reusable-wp-cli-tests-v1.yml
+    permissions:
+      contents: read
+      # Downloading the build of another workflow run requires reading that run.
+      actions: read
+    # In forks, only pull requests and manual runs are tested.
+    if: |
+      github.repository == 'WordPress/wordpress-develop' ||
+      github.event_name == 'workflow_dispatch' || (
+        github.event_name == 'pull_request' && (
+          ! github.event.repository.private ||
+          ! github.event.pull_request.draft ||
+          contains( github.event.pull_request.labels.*.name, 'Draft Workflow Runs' )
+        )
+      )
+    with:
+      run-id: ${{ inputs.run-id || '' }}
+      baseline-ref: ${{ inputs.baseline-ref || '' }}
+      php-version: ${{ inputs.php-version || '' }}
+      packages: ${{ inputs.packages || '' }}

@@ -1,0 +1,510 @@
+##
+# A reusable workflow that runs the WP-CLI functional test suites against a WordPress build.
+#
+# The jobs live here rather than in wp-cli-tests.yml so that the run view shows them nested under
+# a single entry for that workflow's one calling job, instead of as a flat list of a dozen or more
+# top-level jobs. See wp-cli-tests.yml for what the workflow is for.
+##
+name: WP-CLI tests
+
+on:
+  workflow_call:
+    inputs:
+      run-id:
+        description: 'The ID of a "Test Build Processes" run whose WordPress build should be tested. Empty to build the calling branch instead.'
+        type: string
+        default: ''
+      baseline-ref:
+        description: 'The branch of WordPress/wordpress-develop to compare the results against. Empty for trunk.'
+        type: string
+        default: ''
+      php-version:
+        description: 'A comma separated list of the PHP versions to test with. Empty for the default ones.'
+        type: string
+        default: ''
+      packages:
+        description: 'A comma separated list of the WP-CLI packages to test. Empty for the default ones.'
+        type: string
+        default: ''
+
+env:
+  # Inputs are passed through from the calling workflow, where they are empty for every event but
+  # a manual dispatch, so the defaults are applied here rather than as input defaults.
+  DEFAULT_PACKAGES: 'wp-cli,wp-cli-bundle,ability-command,ai-command,block-command,cache-command,checksum-command,config-command,core-command,cron-command,db-command,embed-command,entity-command,eval-command,export-command,extension-command,i18n-command,import-command,language-command,maintenance-mode-command,media-command,package-command,rewrite-command,role-command,scaffold-command,search-replace-command,server-command,shell-command,site-health-command,super-admin-command,widget-command'
+  # Pushes to trunk are also tested with the oldest version of PHP that WordPress supports.
+  DEFAULT_PHP_VERSIONS: ${{ github.event_name == 'push' && '7.4,8.5' || '8.5' }}
+
+# Disable permissions for all available scopes by default.
+# Any needed permissions should be configured at the job level.
+permissions: {}
+
+jobs:
+  # Builds and packages WordPress from the selected branch.
+  #
+  # Skipped when a run ID is given, as that run already produced a build to test.
+  build:
+    name: Build
+    uses: $/.github/workflows/reusable-build-package.yml
+    permissions:
+      contents: read
+    if: ${{ inputs.run-id == '' }}
+
+  # Builds and packages trunk, to compare the results against.
+  #
+  # Only used when the tests fail, but built up front and in parallel, so that comparing does not
+  # have to wait for a build.
+  #
+  # Skipped for pushes to trunk, which would be compared against themselves: a regression would fail
+  # in both runs and never be reported.
+  build-baseline:
+    name: Build baseline
+    if: ${{ github.event_name != 'push' }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out ${{ inputs.baseline-ref || 'trunk' }}
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          repository: WordPress/wordpress-develop
+          ref: ${{ inputs.baseline-ref || 'trunk' }}
+          show-progress: ${{ runner.debug == '1' && 'true' || 'false' }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: npm
+
+      - name: Install npm Dependencies
+        run: npm ci
+
+      - name: Build WordPress
+        run: npm run build
+
+      - name: Create ZIP of built files
+        run: mv build wordpress && zip -q -r baseline.zip wordpress/.
+
+      - name: Upload ZIP as a GitHub Actions artifact
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: wordpress-baseline
+          path: baseline.zip
+          if-no-files-found: error
+
+  # Turns the lists of packages and PHP versions into a matrix.
+  prepare-matrix:
+    name: Prepare test matrix
+    runs-on: ubuntu-26.04
+    permissions: {}
+    timeout-minutes: 5
+    outputs:
+      packages: ${{ steps.matrix.outputs.packages }}
+      php-versions: ${{ steps.matrix.outputs.php-versions }}
+
+    steps:
+      - name: Build the lists of packages and PHP versions to test
+        id: matrix
+        env:
+          PACKAGES: ${{ inputs.packages || env.DEFAULT_PACKAGES }}
+          PHP_VERSIONS: ${{ inputs.php-version || env.DEFAULT_PHP_VERSIONS }}
+        run: |
+          to_json() {
+            jq -Rc 'split(",") | map(sub("^\\s+";"") | sub("\\s+$";"")) | map(select(length > 0))' <<< "$1"
+          }
+
+          PACKAGES_JSON="$( to_json "${PACKAGES}" )"
+          PHP_VERSIONS_JSON="$( to_json "${PHP_VERSIONS}" )"
+
+          if [ "${PACKAGES_JSON}" = '[]' ] || [ "${PHP_VERSIONS_JSON}" = '[]' ]; then
+            echo "::error::No packages or PHP versions to test."
+            exit 1
+          fi
+
+          echo "packages=${PACKAGES_JSON}" >> "${GITHUB_OUTPUT}"
+          echo "php-versions=${PHP_VERSIONS_JSON}" >> "${GITHUB_OUTPUT}"
+
+  # Runs the functional tests of a single WP-CLI package against the WordPress build, with a single
+  # version of PHP.
+  #
+  # Performs the following steps:
+  # - Checks out the WP-CLI test suites.
+  # - Sets up PHP and the extensions the test suites need.
+  # - Installs the test suites.
+  # - Prepares the test database on the MySQL service container.
+  # - Downloads the WordPress build to test.
+  # - Runs the functional tests of the package against that build.
+  # - If any fail, runs them against the baseline build as well, except for pushes to trunk.
+  # - Reports the results.
+  test:
+    name: ${{ matrix.package }} / PHP ${{ matrix.php }}
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      # Downloading the build of another workflow run requires reading that run.
+      actions: read
+    # Leaves room for both test runs to reach their own timeouts below.
+    timeout-minutes: 80
+    needs: [ build, build-baseline, prepare-matrix ]
+    if: |
+      ! cancelled() &&
+      needs.prepare-matrix.result == 'success' &&
+      ( needs.build-baseline.result == 'success' || ( github.event_name == 'push' && needs.build-baseline.result == 'skipped' ) ) &&
+      ( needs.build.result == 'success' || needs.build.result == 'skipped' )
+
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON( needs.prepare-matrix.outputs.packages ) }}
+        php: ${{ fromJSON( needs.prepare-matrix.outputs.php-versions ) }}
+
+    env:
+      WP_CLI_TEST_DBROOTUSER: root
+      WP_CLI_TEST_DBROOTPASS: root
+      WP_CLI_TEST_DBNAME: wp_cli_test
+      WP_CLI_TEST_DBUSER: wp_cli_test
+      WP_CLI_TEST_DBPASS: password1
+      WP_CLI_TEST_DBHOST: 127.0.0.1:3306
+      # wp-cli-tests fills the {MYSQL_HOST} and {MYSQL_PORT} placeholders from these, for
+      # scenarios that call the mysql client directly. Unset, the client falls back to a local socket.
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_TCP_PORT: 3306
+
+    services:
+      # Unlike the other workflows in this repository, the port is published on a fixed number rather
+      # than a random one, because the test framework reads the host and port from a single
+      # `WP_CLI_TEST_DBHOST` environment variable that several of its scripts consume.
+      database:
+        image: mysql:8.0
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping"
+          --health-interval="30s"
+          --health-timeout="10s"
+          --health-retries="5"
+          -e MYSQL_ROOT_PASSWORD="root"
+
+    steps:
+      # This checkout replaces the contents of the workspace, so every `composer` invocation below
+      # runs against wp-cli/automated-tests rather than against this repository. None of the files of
+      # this repository are needed here: the WordPress being tested arrives as the build downloaded
+      # further down. The `behat`, `prepare-tests` and `test` scripts used below are the ones defined
+      # by that repository.
+      - name: Check out the WP-CLI test suites
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          repository: wp-cli/automated-tests
+          ref: main
+          show-progress: ${{ runner.debug == '1' && 'true' || 'false' }}
+          persist-credentials: false
+
+      - name: Set up PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@f3e473d116dcccaddc5834248c87452386958240 # 2.37.2
+        with:
+          php-version: '${{ matrix.php }}'
+          extensions: gd, imagick, mysql, zip, pdo_sqlite, exif, fileinfo
+          coverage: none
+          tools: composer
+
+      # Only the tests of `media-command` need Ghostscript. The test framework itself needs the MySQL
+      # client, to create the test database and to detect the version of the database server, but the
+      # runner image already includes it.
+      - name: Install missing system dependencies
+        timeout-minutes: 10
+        env:
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          MISSING=()
+
+          if [ "${PACKAGE}" = "media-command" ] && ! command -v gs > /dev/null; then
+            MISSING+=( ghostscript )
+          fi
+
+          if ! command -v mysql > /dev/null; then
+            MISSING+=( mysql-client )
+          fi
+
+          if [ "${#MISSING[@]}" -gt 0 ]; then
+            sudo apt-get update
+            sudo apt-get install -y "${MISSING[@]}"
+          fi
+
+      - name: Change ImageMagick policy to allow pdf->png conversion
+        if: ${{ matrix.package == 'media-command' }}
+        run: sudo sed -i 's/^.*policy.*coder.*none.*PDF.*//' /etc/ImageMagick-*/policy.xml
+
+      # This date is used to ensure that the Composer cache is cleared at least once every week.
+      # http://man7.org/linux/man-pages/man1/date.1.html
+      - name: "Get last Monday's date"
+        id: get-date
+        run: echo "date=$(/bin/date -u --date='last Mon' "+%F")" >> "$GITHUB_OUTPUT"
+
+      - name: Get the Composer cache directory
+        id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+
+      # `ramsey/composer-install` cannot be used here, as it does not support `composer require`.
+      - name: Cache Composer downloads
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: ${{ runner.os }}-date-${{ steps.get-date.outputs.date }}-wp-cli-tests-composer-${{ matrix.php }}-${{ matrix.package }}
+          restore-keys: |
+            ${{ runner.os }}-date-${{ steps.get-date.outputs.date }}-wp-cli-tests-composer-
+
+      # The package under test is installed from its main branch. Otherwise it would come in as a
+      # dependency of `wp-cli/wp-cli-bundle`, which requires every command at its latest release, so
+      # fixes to a package's tests would only take effect here once that package is released.
+      - name: Install the WP-CLI test suites
+        # All packages download the same dependencies at the same time, which GitHub can answer with
+        # HTTP 429. Composer caches each download, so a retry only fetches the missing ones.
+        uses: $/.github/actions/run-with-retry
+        with:
+          command: composer require --no-interaction --no-progress "wp-cli/${PACKAGE}:dev-main"
+        env:
+          COMPOSER_ROOT_VERSION: dev-main
+          PACKAGE: ${{ matrix.package }}
+
+      - name: Prepare the test database
+        run: composer prepare-tests
+
+      # Without a run ID this is the ZIP built by the `build` job, which wraps WordPress in a
+      # `wordpress/` folder. With one it is the ZIP built for WordPress Playground, which wraps it in
+      # a `build/` folder instead. The test suites handle both.
+      - name: Download the WordPress build
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: ${{ inputs.run-id != '' && 'wordpress-build-*' || 'wordpress-develop' }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/wordpress-build
+          run-id: ${{ inputs.run-id || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Locate the WordPress build
+        id: build
+        run: |
+          ARCHIVE="$( find "${RUNNER_TEMP}/wordpress-build" -maxdepth 1 -name '*.zip' | head -n 1 )"
+
+          if [ -z "${ARCHIVE}" ]; then
+            echo "::error::No WordPress archive found in the downloaded artifact."
+            exit 1
+          fi
+
+          echo "archive=${ARCHIVE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Download the baseline build
+        if: ${{ needs.build-baseline.result == 'success' }}
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: wordpress-baseline
+          path: ${{ runner.temp }}/wordpress-baseline
+
+      - name: Download Akismet
+        uses: $/.github/actions/download-with-retry
+        with:
+          url: https://downloads.wordpress.org/plugin/akismet.latest-stable.zip
+          output: akismet.zip
+
+      # The release packages on WordPress.org bundle Akismet, but builds of this repository do not.
+      # Many WP-CLI scenarios rely on it being installed, so it is added to every build.
+      #
+      # Each archive wraps WordPress in a different folder, so the folder is taken from the location
+      # of `wp-includes/version.php` inside it.
+      - name: Add Akismet to the WordPress builds
+        env:
+          BUILD_ARCHIVE: ${{ steps.build.outputs.archive }}
+          BASELINE_ARCHIVE: ${{ runner.temp }}/wordpress-baseline/baseline.zip
+        run: |
+          for ARCHIVE in "${BUILD_ARCHIVE}" "${BASELINE_ARCHIVE}"; do
+            # There is no baseline for pushes to trunk.
+            if [ "${ARCHIVE}" = "${BASELINE_ARCHIVE}" ] && [ ! -f "${ARCHIVE}" ]; then
+              continue
+            fi
+
+            VERSION_FILE="$( zipinfo -1 "${ARCHIVE}" | grep 'wp-includes/version\.php$' )"
+            ROOT="${VERSION_FILE%wp-includes/version.php}"
+            STAGING="$( mktemp -d )"
+
+            mkdir -p "${STAGING}/${ROOT}wp-content/plugins"
+            unzip -q akismet.zip -d "${STAGING}/${ROOT}wp-content/plugins"
+            ( cd "${STAGING}" && zip -q -r "${ARCHIVE}" . )
+            rm -rf "${STAGING}"
+          done
+
+          rm akismet.zip
+
+      - name: Check the test environment
+        env:
+          TEST_PACKAGE: 'wp-cli/${{ matrix.package }}'
+          WP_VERSION: trunk
+          WP_CLI_TEST_CORE_ZIP: ${{ steps.build.outputs.archive }}
+          WP_CLI_TEST_DEBUG_BEHAT_ENV: 1
+        run: composer behat
+
+      # `WP_VERSION` still decides which version specific tags, such as `@require-wp-6.9`, are
+      # filtered out. A development build cannot be compared against those, so it is reported as
+      # `trunk`, which runs every scenario. Leaving it unset would resolve it to the current release
+      # and silently skip the scenarios that only apply to newer versions of WordPress.
+      #
+      # A failure here does not fail the job by itself: whether it counts is decided when the results
+      # are reported below.
+      #
+      # The scenarios run without a time limit of their own, so a command that never returns would
+      # otherwise hold up the job until it is cancelled. The larger suites, such as that of
+      # `entity-command`, take close to half an hour.
+      #
+      # When the job is re-run with debug logging, every step is printed as soon as it has finished,
+      # instead of a line every 70 steps, so the log of a run that hangs shows where it got to.
+      - name: Run the ${{ matrix.package }} tests
+        id: tests
+        continue-on-error: true
+        timeout-minutes: 35
+        env:
+          TEST_PACKAGE: 'wp-cli/${{ matrix.package }}'
+          WP_VERSION: trunk
+          WP_CLI_TEST_CORE_ZIP: ${{ steps.build.outputs.archive }}
+          WP_CLI_TEST_JUNIT_DIR: ${{ runner.temp }}/junit/build
+          WP_CLI_TEST_FORMAT: ${{ runner.debug && 'pretty' || '' }}
+        run: composer test
+
+      # Behat writes the JUnit report once a suite has finished, so a run that timed out leaves none
+      # behind. There is nothing to compare such a run against, so the baseline is not run then.
+      - name: Run the ${{ matrix.package }} tests against the baseline
+        if: ${{ steps.tests.outcome == 'failure' && needs.build-baseline.result == 'success' }}
+        continue-on-error: true
+        timeout-minutes: 35
+        env:
+          TEST_PACKAGE: 'wp-cli/${{ matrix.package }}'
+          WP_VERSION: trunk
+          WP_CLI_TEST_CORE_ZIP: ${{ runner.temp }}/wordpress-baseline/baseline.zip
+          WP_CLI_TEST_JUNIT_DIR: ${{ runner.temp }}/junit/baseline
+          WP_CLI_TEST_FORMAT: ${{ runner.debug && 'pretty' || '' }}
+          BUILD_REPORTS: ${{ runner.temp }}/junit/build
+        run: |
+          if ! compgen -G "${BUILD_REPORTS}/*.xml" > /dev/null; then
+            echo "The run against the build being tested produced no results, so there is nothing to compare."
+            exit 0
+          fi
+
+          composer test
+
+      # Decides whether the job fails:
+      #
+      # - With a baseline, only the scenarios that pass against it count. The others are not caused by
+      #   the build, but still need fixing somewhere, so they are reported as a warning.
+      # - Without one, for pushes to trunk, every failing scenario counts.
+      # - If no scenario passes, or a run leaves no results, the environment is broken and nothing can
+      #   be concluded about the build, so the job fails regardless of the baseline.
+      #
+      # Scenarios that fail and then pass on the rerun are flaky. They never count, but are reported as
+      # a warning, as the test run itself succeeds and would otherwise hide them.
+      #
+      # Behat sets a test case's `line` to that of its last step, which every example of a scenario
+      # outline shares, so a scenario identifies by its file, that line and its name, which carries the
+      # example number. All are stable here because both runs use the same version of WP-CLI. A scenario
+      # fails if its status says so or if Behat attached a `<failure>` to it, which is how a failing hook
+      # such as a scenario teardown is reported while the status stays `passed`.
+      - name: Report the results
+        if: ${{ !cancelled() && ( steps.tests.outcome == 'success' || steps.tests.outcome == 'failure' ) }}
+        env:
+          TESTS_OUTCOME: ${{ steps.tests.outcome }}
+          HAS_BASELINE: ${{ needs.build-baseline.result == 'success' }}
+          BUILD_REPORTS: ${{ runner.temp }}/junit/build
+          BASELINE_REPORTS: ${{ runner.temp }}/junit/baseline
+        run: |
+          python3 -I - "${BUILD_REPORTS}" "${BASELINE_REPORTS}" <<'PY'
+          import glob, os, re, sys
+          import xml.etree.ElementTree as ET
+
+          FAILED = ('failed', 'undefined')
+
+          def load(path):
+              scenarios = []
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  key = '%s:%s' % (case.get('file'), case.get('line'))
+                  failed = case.get('status') in FAILED or case.find('failure') is not None
+                  scenarios.append(((key, case.get('name') or ''), {'failed': failed, 'passed': case.get('status') == 'passed' and not failed}))
+              return scenarios
+
+          def group(scenarios):
+              # The rerun numbers the examples of a scenario outline from 1 again, so their number is
+              # left out. Examples that share a name are told apart by their order instead.
+              groups = {}
+              for key, scenario in scenarios:
+                  name = (key[0].rsplit(':', 1)[0], re.sub(r' #\d+$', '', key[1]))
+                  groups.setdefault(name, []).append((key, scenario))
+              return groups
+
+          def read_run(directory):
+              scenarios, rerun, flaky = {}, [], []
+              for path in sorted(glob.glob(os.path.join(directory, '*.xml'))):
+                  scenarios.update(load(path))
+              for path in sorted(glob.glob(os.path.join(directory, 'rerun', '*.xml'))):
+                  rerun.extend(load(path))
+              # The rerun has the final say: failing and then passing is flaky, not failing.
+              rerun = group(rerun)
+              for name, failed in group(item for item in scenarios.items() if item[1]['failed']).items():
+                  results = rerun.get(name, [])
+                  if len(results) != len(failed):
+                      continue
+                  for (key, _), (_, result) in zip(failed, results):
+                      if result['passed']:
+                          scenarios[key] = result
+                          flaky.append(key)
+              return scenarios, sorted(flaky)
+
+          def failing(scenarios):
+              return {key for key, scenario in scenarios.items() if scenario['failed']}
+
+          def annotate(level, title, message):
+              message = message.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print('::%s title=%s::%s' % (level, title, message))
+
+          def stop(message):
+              annotate('error', 'No usable results', message)
+              sys.exit(1)
+
+          def report(level, title, keys):
+              # One annotation for all of them, as GitHub only shows the first ten of each step.
+              if keys:
+                  annotate(level, title, '\n'.join('%s (%s)' % (name, location) for location, name in keys))
+                  lines.extend(['### %s: %d' % (title, len(keys)), '', '| Scenario | Location |', '| --- | --- |'])
+                  lines.extend('| %s | `%s` |' % (name.replace('|', '\\|'), location) for location, name in keys)
+                  lines.append('')
+
+          has_baseline = os.environ['HAS_BASELINE'] == 'true'
+          build, flaky = read_run(sys.argv[1])
+          baseline = read_run(sys.argv[2])[0] if has_baseline else {}
+
+          if not build:
+              stop('The test run produced no results. It may have timed out, in which case its log ends with the last scenarios that finished.')
+          if not any(scenario['passed'] for scenario in build.values()):
+              stop('Not a single scenario passed, which points to a broken test environment.')
+
+          failed = failing(build)
+          if os.environ['TESTS_OUTCOME'] == 'failure' and not failed:
+              stop('The test run failed, but its results contain no failing scenario.')
+          if failed and has_baseline and not baseline:
+              stop('%d scenario(s) failed, but the baseline run produced no results to compare them against.' % len(failed))
+
+          broken = sorted(failed - failing(baseline))
+          known = sorted(failed & failing(baseline))
+
+          lines = []
+          report('error', 'Fails only with this build' if has_baseline else 'Failing scenarios', broken)
+          report('warning', 'Also fails against the baseline', known)
+          report('warning', 'Flaky (passed on the rerun)', flaky)
+          if not lines:
+              lines.append('### All scenarios passed')
+
+          summary = '\n'.join(lines) + '\n'
+          print(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as handle:
+              handle.write(summary)
+
+          sys.exit(1 if broken else 0)
+          PY
