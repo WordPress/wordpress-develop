@@ -502,4 +502,108 @@ class Tests_Cache extends WP_UnitTestCase {
 		// Verify that foo3 in group2 was untouched.
 		$this->assertSame( 'bar', wp_cache_get( 'foo3', 'group2' ) );
 	}
+
+	/**
+	 * Moves all stored expiration timestamps into the past.
+	 */
+	private function expire_cache_keys() {
+		$expirations = $this->cache->expirations;
+
+		foreach ( $expirations as $group => $keys ) {
+			foreach ( $keys as $key => $time ) {
+				$expirations[ $group ][ $key ] = time() - 1;
+			}
+		}
+
+		$this->cache->expirations = $expirations;
+	}
+
+	/**
+	 * @ticket 55847
+	 */
+	public function test_expired_key_is_a_cache_miss() {
+		if ( wp_using_ext_object_cache() ) {
+			$this->markTestSkipped( 'This test requires that an external object cache is not in use.' );
+		}
+
+		$this->cache->set( 'foo', 'bar', 'group', 60 );
+		$this->assertSame( 'bar', $this->cache->get( 'foo', 'group' ) );
+
+		$this->expire_cache_keys();
+		$misses = $this->cache->cache_misses;
+
+		$this->assertFalse( $this->cache->get( 'foo', 'group', false, $found ) );
+		$this->assertFalse( $found );
+		$this->assertSame( $misses + 1, $this->cache->cache_misses );
+	}
+
+	/**
+	 * @ticket 55847
+	 */
+	public function test_expiration_is_cleared_when_key_is_set_without_one() {
+		if ( wp_using_ext_object_cache() ) {
+			$this->markTestSkipped( 'This test requires that an external object cache is not in use.' );
+		}
+
+		$this->cache->set( 'foo', 'bar', 'group', 60 );
+		$this->cache->set( 'foo', 'baz', 'group' );
+		$this->expire_cache_keys();
+
+		$this->assertSame( 'baz', $this->cache->get( 'foo', 'group' ) );
+	}
+
+	/**
+	 * @ticket 55847
+	 */
+	public function test_expired_key_can_be_added_but_not_replaced_or_deleted() {
+		if ( wp_using_ext_object_cache() ) {
+			$this->markTestSkipped( 'This test requires that an external object cache is not in use.' );
+		}
+
+		$this->cache->set( 'foo', 'bar', 'group', 60 );
+		$this->expire_cache_keys();
+
+		$this->assertFalse( $this->cache->replace( 'foo', 'baz', 'group' ) );
+		$this->assertFalse( $this->cache->delete( 'foo', 'group' ) );
+		$this->assertTrue( $this->cache->add( 'foo', 'baz', 'group' ) );
+		$this->assertSame( 'baz', $this->cache->get( 'foo', 'group' ) );
+	}
+
+	/**
+	 * @ticket 55847
+	 */
+	public function test_incr_and_decr_keep_the_expiration() {
+		if ( wp_using_ext_object_cache() ) {
+			$this->markTestSkipped( 'This test requires that an external object cache is not in use.' );
+		}
+
+		$this->cache->set( 'foo', 5, 'group', 60 );
+		$this->assertSame( 6, $this->cache->incr( 'foo', 1, 'group' ) );
+		$this->assertSame( 5, $this->cache->decr( 'foo', 1, 'group' ) );
+		$this->expire_cache_keys();
+
+		$this->assertFalse( $this->cache->incr( 'foo', 1, 'group' ) );
+		$this->assertFalse( $this->cache->decr( 'foo', 1, 'group' ) );
+	}
+
+	/**
+	 * @ticket 55847
+	 */
+	public function test_delete_and_flush_clear_expirations() {
+		if ( wp_using_ext_object_cache() ) {
+			$this->markTestSkipped( 'This test requires that an external object cache is not in use.' );
+		}
+
+		$this->cache->set( 'one', 1, 'group', 60 );
+		$this->cache->delete( 'one', 'group' );
+		$this->assertEmpty( array_filter( $this->cache->expirations ) );
+
+		$this->cache->set( 'two', 2, 'group', 60 );
+		$this->cache->flush_group( 'group' );
+		$this->assertEmpty( array_filter( $this->cache->expirations ) );
+
+		$this->cache->set( 'three', 3, 'group', 60 );
+		$this->cache->flush();
+		$this->assertSame( array(), $this->cache->expirations );
+	}
 }
