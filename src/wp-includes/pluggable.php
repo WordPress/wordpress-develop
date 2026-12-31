@@ -785,7 +785,11 @@ if ( ! function_exists( 'wp_validate_auth_cookie' ) ) :
 	 *                       Note: This does *not* default to 'auth' like other cookie functions.
 	 * @return int|false User ID if valid cookie, false if invalid.
 	 */
-	function wp_validate_auth_cookie( $cookie = '', $scheme = '' ) {
+	function wp_validate_auth_cookie(
+		#[\SensitiveParameter]
+		$cookie = '',
+		$scheme = ''
+	) {
 		$cookie_elements = wp_parse_auth_cookie( $cookie, $scheme );
 		if ( ! $cookie_elements ) {
 			/**
@@ -954,7 +958,13 @@ if ( ! function_exists( 'wp_generate_auth_cookie' ) ) :
 	 * @param string $token      User's session token to use for this cookie.
 	 * @return string Authentication cookie contents. Empty string if user does not exist.
 	 */
-	function wp_generate_auth_cookie( $user_id, $expiration, $scheme = 'auth', $token = '' ) {
+	function wp_generate_auth_cookie(
+		$user_id,
+		$expiration,
+		$scheme = 'auth',
+		#[\SensitiveParameter]
+		$token = ''
+	) {
 		$user = get_userdata( $user_id );
 		if ( ! $user ) {
 			return '';
@@ -1016,7 +1026,11 @@ if ( ! function_exists( 'wp_parse_auth_cookie' ) ) :
 	 *     @type string $scheme     The cookie scheme to use.
 	 * }
 	 */
-	function wp_parse_auth_cookie( $cookie = '', $scheme = '' ) {
+	function wp_parse_auth_cookie(
+		#[\SensitiveParameter]
+		$cookie = '',
+		$scheme = ''
+	) {
 		if ( empty( $cookie ) ) {
 			switch ( $scheme ) {
 				case 'auth':
@@ -1074,7 +1088,13 @@ if ( ! function_exists( 'wp_set_auth_cookie' ) ) :
 	 *                              string which means the value of `is_ssl()` will be used.
 	 * @param string      $token    Optional. User's session token to use for this cookie.
 	 */
-	function wp_set_auth_cookie( $user_id, $remember = false, $secure = '', $token = '' ) {
+	function wp_set_auth_cookie(
+		$user_id,
+		$remember = false,
+		$secure = '',
+		#[\SensitiveParameter]
+		$token = ''
+	) {
 		if ( $remember ) {
 			/**
 			 * Filters the duration of the authentication cookie expiration period.

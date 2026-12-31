@@ -2101,4 +2101,48 @@ class Tests_Auth extends WP_UnitTestCase {
 	private static function get_default_bcrypt_cost(): int {
 		return 5;
 	}
+
+	/**
+	 * Tests that parameters which receive credentials are redacted from stack traces.
+	 *
+	 * @ticket 67240
+	 *
+	 * @requires PHP 8.2
+	 *
+	 * @dataProvider data_sensitive_parameters
+	 *
+	 * @param string|string[] $callback  Function name, or class and method name.
+	 * @param string          $parameter Parameter name.
+	 */
+	public function test_credential_parameters_are_marked_as_sensitive( $callback, string $parameter ) {
+		$reflection = new ReflectionParameter( $callback, $parameter );
+
+		$this->assertCount( 1, $reflection->getAttributes( 'SensitiveParameter' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string|string[], 1: string }>
+	 */
+	public static function data_sensitive_parameters(): array {
+		return array(
+			'wp_signon()'                         => array( 'wp_signon', 'credentials' ),
+			'wp_validate_auth_cookie()'           => array( 'wp_validate_auth_cookie', 'cookie' ),
+			'wp_generate_auth_cookie()'           => array( 'wp_generate_auth_cookie', 'token' ),
+			'wp_parse_auth_cookie()'              => array( 'wp_parse_auth_cookie', 'cookie' ),
+			'wp_set_auth_cookie()'                => array( 'wp_set_auth_cookie', 'token' ),
+			'WP_Session_Tokens::hash_token()'     => array( array( 'WP_Session_Tokens', 'hash_token' ), 'token' ),
+			'WP_Session_Tokens::get()'            => array( array( 'WP_Session_Tokens', 'get' ), 'token' ),
+			'WP_Session_Tokens::verify()'         => array( array( 'WP_Session_Tokens', 'verify' ), 'token' ),
+			'WP_Session_Tokens::update()'         => array( array( 'WP_Session_Tokens', 'update' ), 'token' ),
+			'WP_Session_Tokens::destroy()'        => array( array( 'WP_Session_Tokens', 'destroy' ), 'token' ),
+			'WP_Session_Tokens::destroy_others()' => array( array( 'WP_Session_Tokens', 'destroy_others' ), 'token_to_keep' ),
+			'WP_Recovery_Mode_Cookie_Service::validate_cookie()' => array( array( 'WP_Recovery_Mode_Cookie_Service', 'validate_cookie' ), 'cookie' ),
+			'WP_Recovery_Mode_Cookie_Service::get_session_id_from_cookie()' => array( array( 'WP_Recovery_Mode_Cookie_Service', 'get_session_id_from_cookie' ), 'cookie' ),
+			'WP_Recovery_Mode_Cookie_Service::parse_cookie()' => array( array( 'WP_Recovery_Mode_Cookie_Service', 'parse_cookie' ), 'cookie' ),
+			'WP_Recovery_Mode_Key_Service::validate_recovery_mode_key()' => array( array( 'WP_Recovery_Mode_Key_Service', 'validate_recovery_mode_key' ), 'key' ),
+			'WP_Recovery_Mode_Link_Service::get_recovery_mode_begin_url()' => array( array( 'WP_Recovery_Mode_Link_Service', 'get_recovery_mode_begin_url' ), 'key' ),
+		);
+	}
 }
