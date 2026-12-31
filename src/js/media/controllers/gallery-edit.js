@@ -85,8 +85,9 @@ GalleryEdit = Library.extend(/** @lends wp.media.controller.GalleryEdit.prototyp
 	/**
 	 * Activates the library.
 	 *
-	 * Limits the library to images, watches for uploaded attachments. Watches for
-	 * the browse event on the frame and binds it to gallerySettings.
+	 * Limits the library to images, unless it is already limited to other media
+	 * types. Watches for uploaded attachments. Watches for the browse event on the
+	 * frame and binds it to gallerySettings.
 	 *
 	 * @since 3.5.0
 	 *
@@ -95,8 +96,10 @@ GalleryEdit = Library.extend(/** @lends wp.media.controller.GalleryEdit.prototyp
 	activate: function() {
 		var library = this.get('library');
 
-		// Limit the library to images only.
-		library.props.set( 'type', 'image' );
+		// Limit the library to images, unless it already has its own media types.
+		if ( ! library.props.get( 'type' ) ) {
+			library.props.set( 'type', 'image' );
+		}
 
 		// Watch for uploaded attachments.
 		this.get('library').observe( wp.Uploader.queue );
