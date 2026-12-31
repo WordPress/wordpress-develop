@@ -62,6 +62,7 @@ Uploaded = wp.media.view.AttachmentFilters.extend(/** @lends wp.media.view.Attac
 			this.filters.mine = {
 				text:  l10n.mine,
 				props: {
+					uploadedTo: null,
 					orderby: 'date',
 					order:   'DESC',
 					author:  uid
