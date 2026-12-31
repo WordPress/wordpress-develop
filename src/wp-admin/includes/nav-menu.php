@@ -1033,9 +1033,54 @@ function wp_nav_menu_item_taxonomy_meta_box( $data_object, $box ) {
 				class="categorychecklist form-no-clear"
 			>
 				<?php
+				$menu_items = array_map( 'wp_setup_nav_menu_item', $terms );
+
+				if ( $db_fields && $num_pages > 1 ) {
+					// Children can appear on a different page from their parent.
+					$parent_ids = array_diff(
+						wp_list_pluck( $terms, 'parent' ),
+						array( 0 ),
+						wp_list_pluck( $terms, 'term_id' )
+					);
+
+					_prime_term_caches( array_unique( $parent_ids ), false );
+
+					$parent_paths = array();
+					$separator    = ' / ';
+
+					foreach ( $parent_ids as $key => $parent_id ) {
+						// Keep children nested even when this branch starts on another page.
+						$menu_item                    = clone $menu_items[ $key ];
+						$menu_item->parent            = 0;
+						$menu_items[ $key ]           = $menu_item;
+						$parent_paths[ $parent_id ] ??= get_term_parents_list(
+							$parent_id,
+							$taxonomy_name,
+							array(
+								'link'      => false,
+								'separator' => $separator,
+							)
+						);
+
+						$path = $parent_paths[ $parent_id ];
+
+						if ( ! is_string( $path ) || '' === $path ) {
+							continue;
+						}
+
+						$label            = ! empty( $menu_item->label ) ? $menu_item->label : $menu_item->title;
+						$menu_item->label = sprintf(
+							/* translators: 1: Term name, 2: Path to the parent term. */
+							__( '%1$s (%2$s)' ),
+							$label,
+							substr( $path, 0, -strlen( $separator ) )
+						);
+					}
+				}
+
 				$args['walker'] = $walker;
 				echo walk_nav_menu_tree(
-					array_map( 'wp_setup_nav_menu_item', $terms ),
+					$menu_items,
 					0,
 					(object) $args
 				);
