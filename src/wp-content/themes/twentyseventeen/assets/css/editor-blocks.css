@@ -782,6 +782,43 @@ table.wp-block-table td:last-child {
 	list-style-position: inside;
 }
 
+.wp-block-widget-area__inner-blocks .wp-block-archives-list,
+.wp-block-widget-area__inner-blocks .wp-block-categories-list,
+.wp-block-widget-area__inner-blocks .wp-block-categories-list ul,
+.wp-block-widget-area__inner-blocks .wp-block-latest-posts {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.wp-block-widget-area__inner-blocks .wp-block-archives-list li,
+.wp-block-widget-area__inner-blocks .wp-block-categories-list li,
+.wp-block-widget-area__inner-blocks .wp-block-latest-posts li,
+.wp-block-widget-area__inner-blocks .wp-block-latest-comments li {
+	border-bottom: 1px solid #ddd;
+	border-top: 1px solid #ddd;
+	padding: 0.5em 0;
+}
+
+.wp-block-widget-area__inner-blocks .wp-block-archives-list li + li,
+.wp-block-widget-area__inner-blocks .wp-block-categories-list li + li,
+.wp-block-widget-area__inner-blocks .wp-block-latest-posts li + li {
+	margin-top: -1px;
+}
+
+.wp-block-widget-area__inner-blocks .wp-block-categories-list li ul {
+	margin-bottom: -1px;
+}
+
+.wp-block-widget-area__inner-blocks .wp-block-categories-list li li {
+	border: 0;
+	padding-left: 1.5rem;
+}
+
+.wp-block-widget-area__inner-blocks .wp-block-latest-comments li {
+	border-top: none;
+}
+
 /* Latest Comments */
 
 .wp-block-latest-comments article {
