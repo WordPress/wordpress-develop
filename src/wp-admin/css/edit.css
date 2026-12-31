@@ -1047,12 +1047,7 @@ form#tags-filter {
 }
 
 .privacy-settings-accordion-actions .success {
-	display: none;
 	color: #007017;
-}
-
-.privacy-settings-accordion-actions .success.visible {
-	display: inline-block;
 }
 
 /* Suggested text for privacy policy */
