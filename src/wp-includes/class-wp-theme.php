@@ -622,6 +622,10 @@ final class WP_Theme implements ArrayAccess {
 	/**
 	 * __get() magic method for properties formerly returned by current_theme_info()
 	 *
+	 * For 'Author' and 'Description', this will return values with markup.
+	 * To get the raw, unformatted values, use the get() method.
+	 * To get the values for display, use the display() method.
+	 *
 	 * @since 3.4.0
 	 *
 	 * @param string $offset Property to get.
