@@ -820,8 +820,13 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 				$raw_content = $request['content']['raw'];
 			}
 
-			$emoji_key = trim( wp_strip_all_tags( $raw_content ) );
+			$emoji_key = trim( $raw_content );
 
+			/*
+			 * An exact match against the fixed list is the only validation. If the
+			 * set widens (any code point, grapheme clusters, slugs), parse and
+			 * validate the key here.
+			 */
 			if ( ! in_array( $emoji_key, self::get_note_reaction_keys(), true ) ) {
 				return new WP_Error(
 					'rest_comment_invalid_reaction',
@@ -863,7 +868,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			);
 
 			foreach ( $existing as $existing_reaction ) {
-				if ( wp_strip_all_tags( $existing_reaction->comment_content ) === $emoji_key ) {
+				if ( $existing_reaction->comment_content === $emoji_key ) {
 					return new WP_Error(
 						'rest_comment_duplicate_reaction',
 						__( 'You have already reacted with this emoji.' ),
@@ -885,7 +890,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		/*
 		 * Persist the validated, canonical reaction key rather than the raw
 		 * request content, so stored values stay consistent for grouping and
-		 * counting (e.g. "<b>2764</b>" is stored as "2764").
+		 * counting (e.g. " 2764" is stored as "2764").
 		 */
 		if ( null !== $reaction_key ) {
 			$prepared_comment['comment_content'] = $reaction_key;
@@ -1056,7 +1061,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			);
 			$duplicates = array();
 			foreach ( $matching as $candidate ) {
-				if ( wp_strip_all_tags( $candidate->comment_content ) === $reaction_key ) {
+				if ( $candidate->comment_content === $reaction_key ) {
 					$duplicates[] = (int) $candidate->comment_ID;
 				}
 			}
@@ -2431,8 +2436,11 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 			...$note_ids
 		);
 
-		// Query 1: Get aggregated counts per emoji per note.
-		$query = "SELECT r.comment_parent, r.comment_content, COUNT(*) AS reaction_count $from $where GROUP BY r.comment_parent, r.comment_content";
+		/*
+		 * Query 1: Get aggregated counts per emoji per note. Group on a hash, as
+		 * the column's collation can treat "1F44D" or "1f44d " as "1f44d".
+		 */
+		$query = "SELECT r.comment_parent, MIN(r.comment_content) AS comment_content, COUNT(*) AS reaction_count $from $where GROUP BY r.comment_parent, MD5(r.comment_content)";
 		/** @var list<object{ comment_parent: decimal-int-string, comment_content: string, reaction_count: decimal-int-string }&stdClass>|null $counts */
 		$counts = $wpdb->get_results( $query ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- It is prepared above.
 
@@ -2446,7 +2454,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 
 			if ( $user_rows ) {
 				foreach ( $user_rows as $row ) {
-					$key                  = (int) $row->comment_parent . ':' . wp_strip_all_tags( $row->comment_content );
+					$key                  = (int) $row->comment_parent . ':' . $row->comment_content;
 					$my_reactions[ $key ] = (int) $row->comment_ID;
 				}
 			}
@@ -2465,23 +2473,22 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 
 		foreach ( $counts as $row ) {
 			$note_id   = (int) $row->comment_parent;
-			$emoji_key = wp_strip_all_tags( $row->comment_content );
+			$emoji_key = $row->comment_content;
 			$key       = $note_id . ':' . $emoji_key;
 
-			// Only curated emoji keys are summarized.
+			/*
+			 * Only curated emoji keys are summarized. The exact match is also the
+			 * only check on stored content, so a wider set needs the key parsed
+			 * and validated here.
+			 */
 			if ( ! in_array( $emoji_key, $allowed_keys, true ) ) {
 				continue;
 			}
 
-			// Rows are grouped on the raw content, so several groups can strip to one key.
-			if ( ! isset( $this->reaction_summaries[ $note_id ][ $emoji_key ] ) ) {
-				$this->reaction_summaries[ $note_id ][ $emoji_key ] = array(
-					'count'                 => 0,
-					'current_user_reaction' => $my_reactions[ $key ] ?? 0,
-				);
-			}
-
-			$this->reaction_summaries[ $note_id ][ $emoji_key ]['count'] += (int) $row->reaction_count;
+			$this->reaction_summaries[ $note_id ][ $emoji_key ] = array(
+				'count'                 => (int) $row->reaction_count,
+				'current_user_reaction' => $my_reactions[ $key ] ?? 0,
+			);
 		}
 	}
 
@@ -2787,7 +2794,7 @@ class WP_REST_Comments_Controller extends WP_REST_Controller {
 		if (
 			! $parent ||
 			'note' !== $parent->comment_type ||
-			( $post_id && $post_id !== (int) $parent->comment_post_ID )
+			$post_id !== (int) $parent->comment_post_ID
 		) {
 			return new WP_Error(
 				'rest_comment_invalid_parent',
