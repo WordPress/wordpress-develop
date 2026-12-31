@@ -976,6 +976,22 @@ function wp_start_template_enhancement_output_buffer(): bool {
 }
 
 /**
+ * Adds Unicode normalization to the template enhancement output buffer.
+ *
+ * This runs once the output buffer has started, so that normalizing the output does
+ * not by itself cause a response to be buffered instead of streamed. The filter is
+ * added at a late priority so that it sees the output of other enhancements.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @see wp_normalize_html_unicode()
+ */
+function _wp_add_template_output_unicode_normalization(): void {
+	add_filter( 'wp_template_enhancement_output_buffer', 'wp_normalize_html_unicode', 1000 );
+}
+
+/**
  * Finalizes the template enhancement output buffer.
  *
  * Checks to see if the output buffer is complete and contains HTML. If so, runs the content through
