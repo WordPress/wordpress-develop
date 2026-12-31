@@ -123,11 +123,39 @@ class WP_Media_List_Table extends WP_List_Table {
 
 		$this->is_trash = isset( $_REQUEST['attachment-filter'] ) && 'trash' === $_REQUEST['attachment-filter'];
 
+		$total_items = $wp_query->found_posts;
+		$total_pages = $wp_query->max_num_pages;
+		$per_page    = (int) $wp_query->query_vars['posts_per_page'];
+
+		/*
+		 * WP_Query doesn't count the matching attachments when the requested page has none,
+		 * for example after every item on the last page was deleted. Count them, with the
+		 * same filters, so that set_pagination_args() can redirect to the last page instead
+		 * of showing an empty list without pagination.
+		 */
+		if ( ! $total_items && $per_page > 0 && $this->get_pagenum() > 1 ) {
+			$count_query = new WP_Query(
+				array_merge(
+					wp_edit_attachments_query_vars( $_REQUEST ),
+					array(
+						'paged'                  => 1,
+						'posts_per_page'         => 1,
+						'fields'                 => 'ids',
+						'update_post_meta_cache' => false,
+						'update_post_term_cache' => false,
+					)
+				)
+			);
+
+			$total_items = $count_query->found_posts;
+			$total_pages = (int) ceil( $total_items / $per_page );
+		}
+
 		$this->set_pagination_args(
 			array(
-				'total_items' => $wp_query->found_posts,
-				'total_pages' => $wp_query->max_num_pages,
-				'per_page'    => $wp_query->query_vars['posts_per_page'],
+				'total_items' => $total_items,
+				'total_pages' => $total_pages,
+				'per_page'    => $per_page,
 			)
 		);
 		if ( $wp_query->posts ) {

@@ -108,13 +108,161 @@ class Tests_Admin_wpMediaListTable extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The original value of `$_REQUEST`.
+	 *
+	 * @var array|null
+	 */
+	private $request_original;
+
+	/**
 	 * Restores reflections to their original values.
 	 */
 	public function tear_down() {
 		self::set_is_trash( self::$is_trash_original );
 		self::set_detached( self::$detached_original );
 
+		if ( null !== $this->request_original ) {
+			$_REQUEST = $this->request_original;
+		}
+
 		parent::tear_down();
+	}
+
+	/**
+	 * Tests that WP_Media_List_Table::prepare_items() counts the attachments matching the
+	 * current filters when the requested page is past the last one, so that the list table
+	 * can redirect to the last page instead of showing an empty list without pagination.
+	 *
+	 * @ticket 34467
+	 *
+	 * @covers WP_Media_List_Table::prepare_items
+	 *
+	 * @dataProvider data_prepare_items_counts_attachments_past_the_last_page
+	 *
+	 * @param array $request        Request arguments.
+	 * @param int   $expected_items The expected total number of items.
+	 * @param int   $expected_pages The expected total number of pages.
+	 */
+	public function test_prepare_items_counts_attachments_past_the_last_page( $request, $expected_items, $expected_pages ) {
+		wp_set_current_user( self::$admin );
+
+		/*
+		 * With the shared image attachment, this makes 12 attachments: 10 images
+		 * (3 of them attached to a post) and 2 audio files.
+		 */
+		self::factory()->attachment->create_many(
+			4,
+			array(
+				'file'           => 'detached.jpg',
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		self::factory()->attachment->create_many(
+			3,
+			array(
+				'file'           => 'attached.jpg',
+				'post_mime_type' => 'image/jpeg',
+				'post_parent'    => self::$post->ID,
+			)
+		);
+		self::factory()->attachment->create_many(
+			2,
+			array(
+				'file'           => 'audio.mp3',
+				'post_mime_type' => 'audio/mpeg',
+			)
+		);
+		// Only these two match a search for "ticket-34467", and only by their file names.
+		foreach ( array( 'ticket-34467-a.jpg', 'ticket-34467-b.jpg' ) as $file ) {
+			self::factory()->attachment->create(
+				array(
+					'file'           => $file,
+					'post_mime_type' => 'image/jpeg',
+				)
+			);
+		}
+
+		add_filter(
+			'upload_per_page',
+			static function () {
+				return 3;
+			}
+		);
+
+		$this->request_original = $_REQUEST;
+		$_REQUEST               = $request;
+
+		$mock = $this->getMockBuilder( WP_Media_List_Table::class )
+			->disableOriginalConstructor()
+			->disallowMockingUnknownTypes()
+			->setMethods( array( 'set_pagination_args' ) )
+			->getMock();
+
+		$mock->expects( $this->once() )
+			->method( 'set_pagination_args' )
+			->with(
+				$this->equalTo(
+					array(
+						'total_items' => $expected_items,
+						'total_pages' => $expected_pages,
+						'per_page'    => 3,
+					)
+				)
+			);
+
+		$mock->prepare_items();
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_prepare_items_counts_attachments_past_the_last_page() {
+		return array(
+			'no filter'                 => array(
+				'request'        => array( 'paged' => 9 ),
+				'expected_items' => 12,
+				'expected_pages' => 4,
+			),
+			'media type filter'         => array(
+				'request'        => array(
+					'paged'             => 9,
+					'attachment-filter' => 'post_mime_type:audio',
+				),
+				'expected_items' => 2,
+				'expected_pages' => 1,
+			),
+			'unattached filter'         => array(
+				'request'        => array(
+					'paged'             => 9,
+					'attachment-filter' => 'detached',
+				),
+				'expected_items' => 9,
+				'expected_pages' => 3,
+			),
+			'search by file name'       => array(
+				'request'        => array(
+					'paged' => 9,
+					's'     => 'ticket-34467',
+				),
+				'expected_items' => 2,
+				'expected_pages' => 1,
+			),
+			'page within range'         => array(
+				'request'        => array( 'paged' => 2 ),
+				'expected_items' => 12,
+				'expected_pages' => 4,
+			),
+			'search without any result' => array(
+				'request'        => array(
+					'paged' => 9,
+					's'     => 'no-attachment-matches-this',
+				),
+				'expected_items' => 0,
+				'expected_pages' => 0,
+			),
+		);
 	}
 
 	/**
