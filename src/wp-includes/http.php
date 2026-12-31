@@ -741,6 +741,31 @@ function send_origin_headers() {
  * @phpstan-return ( $url is numeric|'' ? false : string|false )
  */
 function wp_http_validate_url( $url ) {
+	return _wp_http_validate_url( $url );
+}
+
+/**
+ * Validates a URL for safe use in the HTTP API and optionally returns its resolved IP addresses.
+ *
+ * @internal
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @see wp_http_validate_url()
+ *
+ * @param string        $url          Request URL.
+ * @param string[]|null $resolved_ips Optional. Populated by reference with validated IP addresses
+ *                                    resolved for the URL host. Empty array when validation fails
+ *                                    or when DNS resolution is skipped for a same-host URL.
+ * @param-out string[]  $resolved_ips
+ * @return string|false Returns false if the URL is not safe, or the original URL if it is safe.
+ *
+ * @phpstan-return ( $url is numeric|'' ? false : string|false )
+ */
+function _wp_http_validate_url( $url, &$resolved_ips = null ) {
+	$resolved_ips = array();
+
 	if ( ! is_string( $url ) || '' === $url || is_numeric( $url ) ) {
 		return false;
 	}
@@ -768,62 +793,21 @@ function wp_http_validate_url( $url ) {
 	$same_host   = isset( $parsed_home['host'] ) && strtolower( $parsed_home['host'] ) === strtolower( $parsed_url['host'] );
 	$host        = trim( $parsed_url['host'], '.' );
 
-	if ( ! $same_host ) {
-		if ( preg_match( '#^(([1-9]?\d|1\d\d|25[0-5]|2[0-4]\d)\.){3}([1-9]?\d|1\d\d|25[0-5]|2[0-4]\d)$#', $host ) ) {
-			$ip = $host;
-		} else {
-			$ip = gethostbyname( $host );
-			if ( $ip === $host ) { // Error condition for gethostbyname().
-				return false;
-			}
-		}
-		if ( $ip ) {
-			$parts = array_map( 'intval', explode( '.', $ip ) );
+	if ( '' === $host ) {
+		return false;
+	}
 
-			/*
-			 * These IP address ranges are not considered valid external hosts for HTTP requests.
-			 *
-			 * If the host resolves to an IP address in these ranges, the request will be rejected unless the 'http_request_host_is_external' filter allows it.
-			 *
-			 * References:
-			 *
-			 * - IPv4 Special-Purpose Address Space: https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml
-			 * - IPv4 Multicast Address Assignments: https://www.rfc-editor.org/rfc/rfc5771.html
-			 */
-			if ( 127 === $parts[0] || 10 === $parts[0] || 0 === $parts[0]          // 127.0.0.0/8 (loopback), 10.0.0.0/8 (private), 0.0.0.0/8 (this network).
-				|| ( 172 === $parts[0] && 16 <= $parts[1] && 31 >= $parts[1] )     // 172.16.0.0/12 (private).
-				|| ( 192 === $parts[0] && 168 === $parts[1] )                      // 192.168.0.0/16 (private).
-				|| ( 192 === $parts[0] && 0 === $parts[1] && 0 === $parts[2] )     // 192.0.0.0/24 (IETF protocol assignments).
-				|| ( 192 === $parts[0] && 0 === $parts[1] && 2 === $parts[2] )     // 192.0.2.0/24 (TEST-NET-1).
-				|| ( 192 === $parts[0] && 88 === $parts[1] && 99 === $parts[2] )   // 192.88.99.0/24 (6to4 relay anycast).
-				|| ( 198 === $parts[0] && 51 === $parts[1] && 100 === $parts[2] )  // 198.51.100.0/24 (TEST-NET-2).
-				|| ( 203 === $parts[0] && 0 === $parts[1] && 113 === $parts[2] )   // 203.0.113.0/24 (TEST-NET-3).
-				|| ( 169 === $parts[0] && 254 === $parts[1] )                      // 169.254.0.0/16 (link-local and cloud metadata).
-				|| ( 100 === $parts[0] && 64 <= $parts[1] && 127 >= $parts[1] )    // 100.64.0.0/10 (CGNAT).
-				|| ( 198 === $parts[0] && 18 <= $parts[1] && 19 >= $parts[1] )     // 198.18.0.0/15 (benchmarking).
-				|| ( 224 <= $parts[0] && 239 >= $parts[0] )                        // 224.0.0.0/4 (multicast).
-				|| 240 <= $parts[0]                                                // 240.0.0.0/4 (reserved, includes 255.255.255.255 broadcast).
-			) {
-				// If host appears local, reject unless specifically allowed.
-				/**
-				 * Checks if HTTP request is external or not.
-				 *
-				 * Allows to change and allow external requests for the HTTP request.
-				 *
-				 * @since 3.6.0
-				 *
-				 * @param bool   $external Whether HTTP request is external or not.
-				 * @param string $host     Host name of the requested URL.
-				 * @param string $url      Requested URL.
-				 */
-				if ( ! apply_filters( 'http_request_host_is_external', false, $host, $url ) ) {
-					return false;
-				}
-			}
+	$candidate_ips = array();
+
+	if ( ! $same_host ) {
+		$candidate_ips = _wp_http_resolve_host_ips( $host );
+		if ( ! _wp_http_validate_resolved_ips( $candidate_ips, $host, $url ) ) {
+			return false;
 		}
 	}
 
 	if ( empty( $parsed_url['port'] ) ) {
+		$resolved_ips = $candidate_ips;
 		return $url;
 	}
 
@@ -843,14 +827,399 @@ function wp_http_validate_url( $url ) {
 	 */
 	$allowed_ports = apply_filters( 'http_allowed_safe_ports', array( 80, 443, 8080 ), $host, $url );
 	if ( is_array( $allowed_ports ) && in_array( $port, $allowed_ports, true ) ) {
+		$resolved_ips = $candidate_ips;
 		return $url;
 	}
 
 	if ( $parsed_home && $same_host && isset( $parsed_home['port'] ) && $parsed_home['port'] === $port ) {
+		$resolved_ips = $candidate_ips;
 		return $url;
 	}
 
 	return false;
+}
+
+/**
+ * Resolves all IPv4 (A) and IPv6 (AAAA) records for a hostname or canonical IPv4 literal.
+ *
+ * Uses `dns_get_record()` for A and AAAA lookups separately so that an IPv6 lookup
+ * failure on IPv4-only environments does not discard valid IPv4 results, and falls
+ * back to `gethostbynamel()` when `dns_get_record()` is unavailable, returns false,
+ * or yields no DNS A records (for example, hosts defined only in `/etc/hosts`).
+ *
+ * @internal
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string $host Hostname or canonical dotted-quad IPv4 literal.
+ * @return string[] Unique resolved IPv4 and IPv6 address strings, or empty array on failure.
+ */
+function _wp_http_resolve_host_ips( string $host ): array {
+	$host = trim( $host, '.' );
+	if ( '' === $host ) {
+		return array();
+	}
+
+	if ( preg_match( '#^(([1-9]?\d|1\d\d|25[0-5]|2[0-4]\d)\.){3}([1-9]?\d|1\d\d|25[0-5]|2[0-4]\d)$#', $host ) ) {
+		return array( $host );
+	}
+
+	/*
+	 * Reject non-canonical numeric, octal, or hexadecimal IPv4 notations (such as
+	 * 0177.0.0.1, 0x7f000001, 2130706433, or 127.1) that HTTP clients parse directly
+	 * as IPv4 addresses without consulting DNS or CURLOPT_RESOLVE.
+	 */
+	if ( preg_match( '/^(?:0x[0-9a-f]+|\d+)(?:\.(?:0x[0-9a-f]+|\d+)){0,3}$/i', $host ) ) {
+		return array();
+	}
+
+	$ipv4 = array();
+	$ipv6 = array();
+
+	if ( function_exists( 'dns_get_record' ) && defined( 'DNS_A' ) ) {
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- DNS lookups may emit warnings on failure.
+		$a_records = @dns_get_record( $host, DNS_A );
+		if ( is_array( $a_records ) ) {
+			foreach ( $a_records as $record ) {
+				if ( ! empty( $record['ip'] ) && is_string( $record['ip'] ) ) {
+					$ipv4[] = $record['ip'];
+				}
+			}
+		}
+	}
+
+	if ( empty( $ipv4 ) && function_exists( 'gethostbynamel' ) ) {
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Host lookups may emit warnings on failure.
+		$fallback_ips = @gethostbynamel( $host );
+		if ( is_array( $fallback_ips ) ) {
+			foreach ( $fallback_ips as $ip ) {
+				if ( '' !== $ip ) {
+					$ipv4[] = $ip;
+				}
+			}
+		}
+	}
+
+	if ( function_exists( 'dns_get_record' ) && defined( 'DNS_AAAA' ) ) {
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- IPv6 DNS lookups may fail or emit warnings on IPv4-only systems.
+		$aaaa_records = @dns_get_record( $host, DNS_AAAA );
+		if ( is_array( $aaaa_records ) ) {
+			foreach ( $aaaa_records as $record ) {
+				if ( ! empty( $record['ipv6'] ) && is_string( $record['ipv6'] ) ) {
+					$ipv6[] = $record['ipv6'];
+				}
+			}
+		}
+	}
+
+	return array_values( array_unique( array_merge( $ipv4, $ipv6 ) ) );
+}
+
+/**
+ * Validates that a list of resolved IP addresses is non-empty and allowed for external HTTP requests.
+ *
+ * Rejects the host if any resolved address falls within a disallowed IPv4 or IPv6 range
+ * unless explicitly permitted by the {@see 'http_request_host_is_external'} filter.
+ *
+ * @internal
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string[] $ips  Resolved IPv4 and/or IPv6 addresses for the host.
+ * @param string   $host Host name of the requested URL.
+ * @param string   $url  Requested URL.
+ * @return bool True if all resolved addresses are allowed, false otherwise.
+ */
+function _wp_http_validate_resolved_ips( array $ips, $host, $url ) {
+	if ( empty( $ips ) ) {
+		return false;
+	}
+
+	$has_disallowed_ip = false;
+	foreach ( $ips as $ip ) {
+		if ( _wp_http_is_disallowed_ip( $ip ) ) {
+			$has_disallowed_ip = true;
+			break;
+		}
+	}
+
+	if ( $has_disallowed_ip ) {
+		// If host appears local, reject unless specifically allowed.
+		/**
+		 * Checks if HTTP request is external or not.
+		 *
+		 * Allows to change and allow external requests for the HTTP request.
+		 *
+		 * @since 3.6.0
+		 *
+		 * @param bool   $external Whether HTTP request is external or not.
+		 * @param string $host     Host name of the requested URL.
+		 * @param string $url      Requested URL.
+		 */
+		if ( ! apply_filters( 'http_request_host_is_external', false, $host, $url ) ) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/**
+ * Determines whether an IPv4 or IPv6 address literal is disallowed for external HTTP requests.
+ *
+ * Malformed or non-canonical address strings fail closed and return true.
+ *
+ * References:
+ *
+ * - IPv4 Special-Purpose Address Space: https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml
+ * - IPv4 Multicast Address Assignments: https://www.rfc-editor.org/rfc/rfc5771.html
+ * - IPv6 Special-Purpose Address Space: https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml
+ *
+ * @internal
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed $ip IPv4 or IPv6 address string.
+ * @return bool True if the IP address is disallowed or invalid, false if it is a valid external address.
+ */
+function _wp_http_is_disallowed_ip( $ip ) {
+	if ( ! is_string( $ip ) || '' === $ip ) {
+		return true;
+	}
+
+	if ( preg_match( '#^(([1-9]?\d|1\d\d|25[0-5]|2[0-4]\d)\.){3}([1-9]?\d|1\d\d|25[0-5]|2[0-4]\d)$#', $ip ) ) {
+		$parts = array_map( 'intval', explode( '.', $ip ) );
+		return _wp_http_is_disallowed_ipv4_parts( $parts );
+	}
+
+	if ( ! str_contains( $ip, ':' ) || ! function_exists( 'inet_pton' ) ) {
+		return true;
+	}
+
+	// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP < 8.0 emits a warning for unrecognized IP addresses.
+	$packed = @inet_pton( $ip );
+	if ( false === $packed ) {
+		return true;
+	}
+
+	$hextets = unpack( 'n8', $packed );
+	if ( ! is_array( $hextets ) || 8 !== count( $hextets ) ) {
+		return true;
+	}
+
+	// ::ffff:0:0/96 (IPv4-mapped IPv6) - unwrap and check embedded IPv4 address.
+	if ( 0 === $hextets[1] && 0 === $hextets[2] && 0 === $hextets[3] && 0 === $hextets[4] && 0 === $hextets[5] && 0xffff === $hextets[6] ) {
+		return _wp_http_is_disallowed_ipv4_parts(
+			array(
+				( $hextets[7] >> 8 ) & 0xff,
+				$hextets[7] & 0xff,
+				( $hextets[8] >> 8 ) & 0xff,
+				$hextets[8] & 0xff,
+			)
+		);
+	}
+
+	// ::/128 (unspecified), ::1/128 (loopback), and ::/96 (deprecated IPv4-compatible).
+	if ( 0 === $hextets[1] && 0 === $hextets[2] && 0 === $hextets[3] && 0 === $hextets[4] && 0 === $hextets[5] && 0 === $hextets[6] ) {
+		return true;
+	}
+
+	// 64:ff9b::/96 (NAT64 Well-Known Prefix, RFC 6052) - check embedded IPv4 address.
+	if ( 0x0064 === $hextets[1] && 0xff9b === $hextets[2] && 0 === $hextets[3] && 0 === $hextets[4] && 0 === $hextets[5] && 0 === $hextets[6] ) {
+		return _wp_http_is_disallowed_ipv4_parts(
+			array(
+				( $hextets[7] >> 8 ) & 0xff,
+				$hextets[7] & 0xff,
+				( $hextets[8] >> 8 ) & 0xff,
+				$hextets[8] & 0xff,
+			)
+		);
+	}
+
+	// 64:ff9b:1::/48 (Local-Use IPv4/IPv6 Translation, RFC 8215).
+	if ( 0x0064 === $hextets[1] && 0xff9b === $hextets[2] && 0x0001 === $hextets[3] ) {
+		return true;
+	}
+
+	// 100::/64 (Discard-Only Address Block, RFC 6666).
+	if ( 0x0100 === $hextets[1] && 0 === $hextets[2] && 0 === $hextets[3] && 0 === $hextets[4] ) {
+		return true;
+	}
+
+	// 2001:db8::/32 (Documentation, RFC 3849).
+	if ( 0x2001 === $hextets[1] && 0x0db8 === $hextets[2] ) {
+		return true;
+	}
+
+	// 2002::/16 (6to4, RFC 3056) - check embedded IPv4 address in bits 16-47.
+	if ( 0x2002 === $hextets[1] ) {
+		return _wp_http_is_disallowed_ipv4_parts(
+			array(
+				( $hextets[2] >> 8 ) & 0xff,
+				$hextets[2] & 0xff,
+				( $hextets[3] >> 8 ) & 0xff,
+				$hextets[3] & 0xff,
+			)
+		);
+	}
+
+	// fc00::/7 (Unique-Local, RFC 4193).
+	if ( 0xfc00 === ( $hextets[1] & 0xfe00 ) ) {
+		return true;
+	}
+
+	// fe80::/10 (Link-Local Unicast, RFC 4291) and fec0::/10 (Deprecated Site-Local, RFC 3879).
+	if ( 0xfe80 === ( $hextets[1] & 0xffc0 ) || 0xfec0 === ( $hextets[1] & 0xffc0 ) ) {
+		return true;
+	}
+
+	// ff00::/8 (Multicast, RFC 4291).
+	if ( 0xff00 === ( $hextets[1] & 0xff00 ) ) {
+		return true;
+	}
+
+	return false;
+}
+
+/**
+ * Checks whether four IPv4 octets fall within a special-purpose or non-external range.
+ *
+ * @internal
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param int[] $parts Four IPv4 octets (0-255).
+ * @return bool True if the IPv4 address is disallowed, false otherwise.
+ */
+function _wp_http_is_disallowed_ipv4_parts( array $parts ) {
+	return (
+		127 === $parts[0] || 10 === $parts[0] || 0 === $parts[0]          // 127.0.0.0/8 (loopback), 10.0.0.0/8 (private), 0.0.0.0/8 (this network).
+		|| ( 172 === $parts[0] && 16 <= $parts[1] && 31 >= $parts[1] )     // 172.16.0.0/12 (private).
+		|| ( 192 === $parts[0] && 168 === $parts[1] )                      // 192.168.0.0/16 (private).
+		|| ( 192 === $parts[0] && 0 === $parts[1] && 0 === $parts[2] )     // 192.0.0.0/24 (IETF protocol assignments).
+		|| ( 192 === $parts[0] && 0 === $parts[1] && 2 === $parts[2] )     // 192.0.2.0/24 (TEST-NET-1).
+		|| ( 192 === $parts[0] && 88 === $parts[1] && 99 === $parts[2] )   // 192.88.99.0/24 (6to4 relay anycast).
+		|| ( 198 === $parts[0] && 51 === $parts[1] && 100 === $parts[2] )  // 198.51.100.0/24 (TEST-NET-2).
+		|| ( 203 === $parts[0] && 0 === $parts[1] && 113 === $parts[2] )   // 203.0.113.0/24 (TEST-NET-3).
+		|| ( 169 === $parts[0] && 254 === $parts[1] )                      // 169.254.0.0/16 (link-local and cloud metadata).
+		|| ( 100 === $parts[0] && 64 <= $parts[1] && 127 >= $parts[1] )    // 100.64.0.0/10 (CGNAT).
+		|| ( 198 === $parts[0] && 18 <= $parts[1] && 19 >= $parts[1] )     // 198.18.0.0/15 (benchmarking).
+		|| ( 224 <= $parts[0] && 239 >= $parts[0] )                        // 224.0.0.0/4 (multicast).
+		|| 240 <= $parts[0]                                                // 240.0.0.0/4 (reserved, includes 255.255.255.255 broadcast).
+	);
+}
+
+/**
+ * Formats a `CURLOPT_RESOLVE` entry (`host:port:address[,address...]`) for a validated URL and IP list.
+ *
+ * Skips formatting and returns false when `$ips` is empty, when the URL is not HTTP(S),
+ * or when the URL host is already an IPv4 or IPv6 literal. IPv6 addresses are enclosed
+ * in square brackets as required by libcurl's `CURLOPT_RESOLVE` syntax.
+ *
+ * @internal
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param string    $url      Validated HTTP or HTTPS URL.
+ * @param string[]  $ips      Validated IPv4 and/or IPv6 addresses resolved for the host.
+ * @param bool|null $multi_ip Optional. Whether to include comma-separated multiple addresses
+ *                            (supported by libcurl >= 7.57.0). Default null (auto-detect).
+ * @return string|false Formatted `CURLOPT_RESOLVE` entry, or false when pinning does not apply.
+ */
+function _wp_http_format_curl_resolve_entry( string $url, array $ips, ?bool $multi_ip = null ) {
+	if ( empty( $ips ) || '' === $url ) {
+		return false;
+	}
+
+	$parsed_url = parse_url( $url );
+	if ( ! is_array( $parsed_url ) || empty( $parsed_url['host'] ) || empty( $parsed_url['scheme'] ) ) {
+		return false;
+	}
+
+	$scheme = strtolower( $parsed_url['scheme'] );
+	if ( 'http' !== $scheme && 'https' !== $scheme ) {
+		return false;
+	}
+
+	$raw_host         = $parsed_url['host'];
+	$unbracketed_host = trim( $raw_host, '[]' );
+
+	if ( false !== WP_Http::is_ip_address( $raw_host ) || false !== WP_Http::is_ip_address( $unbracketed_host ) ) {
+		return false;
+	}
+
+	if ( function_exists( 'inet_pton' ) ) {
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP < 8.0 emits a warning for unrecognized IP addresses.
+		if ( false !== @inet_pton( $unbracketed_host ) ) {
+			return false;
+		}
+	}
+
+	/*
+	 * Preserve any trailing dot on the hostname because libcurl keys its DNS cache
+	 * using the exact trailing-dot form present in CURLOPT_URL.
+	 */
+	$resolve_host = strtolower( $raw_host );
+	if ( '' === trim( $resolve_host, '.' ) || false !== strpbrk( $resolve_host, ":,[] \t\r\n\0" ) ) {
+		return false;
+	}
+
+	if ( ! empty( $parsed_url['port'] ) ) {
+		$port = (int) $parsed_url['port'];
+	} else {
+		$port = ( 'https' === $scheme ) ? 443 : 80;
+	}
+
+	if ( $port < 1 || $port > 65535 ) {
+		return false;
+	}
+
+	$formatted_ips = array();
+	foreach ( $ips as $ip ) {
+		if ( ! is_string( $ip ) || '' === $ip ) {
+			continue;
+		}
+
+		if ( preg_match( '#^(([1-9]?\d|1\d\d|25[0-5]|2[0-4]\d)\.){3}([1-9]?\d|1\d\d|25[0-5]|2[0-4]\d)$#', $ip ) ) {
+			$formatted_ips[] = $ip;
+			continue;
+		}
+
+		$clean_ipv6 = trim( $ip, '[]' );
+		if ( str_contains( $clean_ipv6, ':' ) && function_exists( 'inet_pton' ) ) {
+			// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- PHP < 8.0 emits a warning for unrecognized IP addresses.
+			if ( false !== @inet_pton( $clean_ipv6 ) ) {
+				$formatted_ips[] = '[' . $clean_ipv6 . ']';
+			}
+		}
+	}
+
+	$formatted_ips = array_values( array_unique( $formatted_ips ) );
+	if ( empty( $formatted_ips ) ) {
+		return false;
+	}
+
+	if ( null === $multi_ip ) {
+		$multi_ip = true;
+		if ( function_exists( 'curl_version' ) ) {
+			$curl_info = curl_version();
+			// Comma-separated addresses in CURLOPT_RESOLVE require libcurl >= 7.57.0 (0x073900).
+			if ( isset( $curl_info['version_number'] ) && (int) $curl_info['version_number'] < 0x073900 ) {
+				$multi_ip = false;
+			}
+		}
+	}
+
+	if ( ! $multi_ip ) {
+		$formatted_ips = array_slice( $formatted_ips, 0, 1 );
+	}
+
+	return sprintf( '%s:%d:%s', $resolve_host, $port, implode( ',', $formatted_ips ) );
 }
 
 /**
