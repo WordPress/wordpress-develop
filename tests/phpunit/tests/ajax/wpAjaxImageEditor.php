@@ -190,6 +190,56 @@ class Tests_Ajax_wpAjaxImageEditor extends WP_Ajax_UnitTestCase {
 	}
 
 	/**
+	 * Scaling an edited image must keep the sub-sizes it does not regenerate.
+	 *
+	 * @ticket 67250
+	 *
+	 * @covers ::wp_save_image
+	 */
+	public function test_overwrite_scale_preserves_edited_sizes() {
+		if ( ! defined( 'IMAGE_EDIT_OVERWRITE' ) ) {
+			define( 'IMAGE_EDIT_OVERWRITE', true );
+		}
+
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+
+		$id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+
+		$_REQUEST['action']  = 'image-editor';
+		$_REQUEST['postid']  = $id;
+		$_REQUEST['target']  = 'all';
+		$_REQUEST['do']      = 'save';
+		$_REQUEST['history'] = '[{"f":2}]';
+
+		$result = wp_save_image( $id );
+		$this->assertObjectNotHasProperty( 'error', $result );
+		$before = wp_get_attachment_metadata( $id );
+		$this->assertArrayHasKey( 'thumbnail', $before['sizes'] );
+		$this->assertArrayHasKey( 'medium', $before['sizes'] );
+
+		$directory = dirname( get_attached_file( $id ) );
+		foreach ( $before['sizes'] as $size ) {
+			$this->assertFileExists( path_join( $directory, $size['file'] ) );
+		}
+
+		// The editor sends no target or edit history when scaling.
+		unset( $_REQUEST['target'], $_REQUEST['history'] );
+		$_REQUEST['do']      = 'scale';
+		$_REQUEST['fwidth']  = 500;
+		$_REQUEST['fheight'] = 375;
+
+		$result = wp_save_image( $id );
+		$this->assertObjectNotHasProperty( 'error', $result );
+		$after = wp_get_attachment_metadata( $id );
+		$this->assertSame( 500, $after['width'] );
+		$this->assertSame( 375, $after['height'] );
+		$this->assertSame( $before['sizes'], $after['sizes'] );
+		foreach ( $after['sizes'] as $size ) {
+			$this->assertFileExists( path_join( $directory, $size['file'] ) );
+		}
+	}
+
+	/**
 	 * Ensure the filesize is updated after editing an image.
 	 *
 	 * Tests that the image meta data file size is updated after editing an image,
