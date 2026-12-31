@@ -1973,6 +1973,26 @@ EOF;
 				'css'      => 'anchor-name: --tooltip;anchor-scope: all;position-anchor: --tooltip;position-area: top;position-try: flip-block;position-try-fallbacks: --fallback;position-try-order: most-height;position-visibility: anchors-visible',
 				'expected' => 'anchor-name: --tooltip;anchor-scope: all;position-anchor: --tooltip;position-area: top;position-try: flip-block;position-try-fallbacks: --fallback;position-try-order: most-height;position-visibility: anchors-visible',
 			),
+			// `inset` shorthand and the logical inset properties are allowed.
+			array(
+				'css'      => 'inset: 0;inset-block: 1px 2px;inset-block-start: 3px;inset-block-end: 4px;inset-inline: 5px 6px;inset-inline-start: 7px;inset-inline-end: 8px',
+				'expected' => 'inset: 0;inset-block: 1px 2px;inset-block-start: 3px;inset-block-end: 4px;inset-inline: 5px 6px;inset-inline-start: 7px;inset-inline-end: 8px',
+			),
+			// `inset` accepts multiple values, percentages, negative values and `auto`.
+			array(
+				'css'      => 'inset: 10px 5% -2em auto',
+				'expected' => 'inset: 10px 5% -2em auto',
+			),
+			// `inset` properties accept `calc()` and `var()`.
+			array(
+				'css'      => 'inset: calc(100% - 10px) var(--gap, 1rem);inset-inline-start: var(--offset)',
+				'expected' => 'inset: calc(100% - 10px) var(--gap, 1rem);inset-inline-start: var(--offset)',
+			),
+			// Unsupported functions in `inset` properties are still removed.
+			array(
+				'css'      => 'inset: expression(alert(1));inset-block: url(https://example.com/a.png);color: red',
+				'expected' => 'color: red',
+			),
 		);
 	}
 
@@ -3178,5 +3198,22 @@ HTML;
 		} finally {
 			remove_shortcode( 'kses_code_test' );
 		}
+	}
+
+	/**
+	 * Ensures `inset` styles are kept when a user without `unfiltered_html` saves a post.
+	 */
+	public function test_inset_styles_are_kept_when_author_saves_post() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		kses_init();
+
+		$content = '<div style="position:relative">'
+			. '<div style="position:absolute;inset:0"></div>'
+			. '<p style="position:absolute;inset-inline-start:16px;inset-block-end:16px">Summer sale</p>'
+			. '</div>';
+
+		$post_id = self::factory()->post->create( array( 'post_content' => $content ) );
+
+		$this->assertSame( $content, get_post( $post_id )->post_content );
 	}
 }
