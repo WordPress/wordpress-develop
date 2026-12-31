@@ -498,6 +498,46 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 67287
+	 *
+	 * @covers ::render_duotone_support
+	 */
+	public function test_render_duotone_support_global_styles_refs() {
+		list( , $footer, $used_presets ) = $this->render_with_user_global_styles(
+			array(
+				'blocks' => array(
+					'core/cover'               => array(
+						'filter' => array( 'duotone' => 'var:preset|duotone|blue-orange' ),
+					),
+					'core/post-featured-image' => array(
+						'filter' => array( 'duotone' => 'var:preset|duotone|midnight' ),
+					),
+					'core/image'               => array(
+						'filter'     => array(
+							'duotone' => array( 'ref' => 'styles.blocks.core/cover.filter.duotone' ),
+						),
+						'variations' => array(
+							'rounded' => array(
+								'filter' => array(
+									'duotone' => array( 'ref' => 'styles.blocks.core/post-featured-image.filter.duotone' ),
+								),
+							),
+						),
+					),
+				),
+			),
+			array(
+				'blockName' => 'core/image',
+				'attrs'     => array(),
+			)
+		);
+
+		$this->assertStringContainsString( '<filter id="wp-duotone-blue-orange">', $footer );
+		$this->assertStringContainsString( '<filter id="wp-duotone-midnight">', $footer );
+		$this->assertEqualSets( array( 'wp-duotone-blue-orange', 'wp-duotone-midnight' ), $used_presets );
+	}
+
+	/**
 	 * Data provider.
 	 *
 	 * @return array[]
