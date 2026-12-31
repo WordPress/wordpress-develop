@@ -720,4 +720,77 @@ class Tests_Admin_wpPostsListTable extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Select (no title) Hello world example excerpt.', $output );
 	}
+
+	/**
+	 * Returns the inline edit markup for a post type registered with the given arguments.
+	 *
+	 * @param array $args Arguments for register_post_type().
+	 * @return string The inline edit markup.
+	 */
+	private function get_inline_edit_markup_for_post_type( array $args ) {
+		register_post_type( 'wptests_29320', $args );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$GLOBALS['post'] = self::factory()->post->create_and_get( array( 'post_type' => 'wptests_29320' ) );
+
+		$table  = _get_list_table( 'WP_Posts_List_Table', array( 'screen' => 'edit-wptests_29320' ) );
+		$markup = get_echo( array( $table, 'inline_edit' ) );
+
+		_unregister_post_type( 'wptests_29320' );
+
+		return $markup;
+	}
+
+	/**
+	 * @ticket 29320
+	 *
+	 * @covers WP_Posts_List_Table::inline_edit
+	 */
+	public function test_inline_edit_should_output_bulk_titles_for_post_type_without_title_support() {
+		$markup = $this->get_inline_edit_markup_for_post_type(
+			array(
+				'public'   => true,
+				'show_ui'  => true,
+				'supports' => array( 'editor' ),
+			)
+		);
+
+		$this->assertStringContainsString( 'id="bulk-titles"', $markup );
+	}
+
+	/**
+	 * @ticket 29320
+	 *
+	 * @covers WP_Posts_List_Table::inline_edit
+	 */
+	public function test_inline_edit_should_not_output_quick_edit_title_for_post_type_without_title_support() {
+		$markup = $this->get_inline_edit_markup_for_post_type(
+			array(
+				'public'   => true,
+				'show_ui'  => true,
+				'supports' => array( 'editor' ),
+			)
+		);
+
+		$this->assertStringNotContainsString( 'name="post_title"', $markup );
+		$this->assertStringNotContainsString( 'name="post_name"', $markup );
+	}
+
+	/**
+	 * @ticket 29320
+	 *
+	 * @covers WP_Posts_List_Table::inline_edit
+	 */
+	public function test_inline_edit_should_output_bulk_titles_and_quick_edit_title_for_post_type_with_title_support() {
+		$markup = $this->get_inline_edit_markup_for_post_type(
+			array(
+				'public'   => true,
+				'show_ui'  => true,
+				'supports' => array( 'title', 'editor' ),
+			)
+		);
+
+		$this->assertStringContainsString( 'id="bulk-titles"', $markup );
+		$this->assertStringContainsString( 'name="post_title"', $markup );
+		$this->assertStringContainsString( 'name="post_name"', $markup );
+	}
 }

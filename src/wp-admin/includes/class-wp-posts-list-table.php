@@ -1778,33 +1778,29 @@ class WP_Posts_List_Table extends WP_List_Table {
 				<legend class="inline-edit-legend" id="<?php echo $bulk ? 'bulk' : 'quick'; ?>-edit-legend"><?php echo $bulk ? __( 'Bulk Edit' ) : __( 'Quick Edit' ); ?></legend>
 				<div class="inline-edit-col">
 
-				<?php if ( post_type_supports( $screen->post_type, 'title' ) ) : ?>
+				<?php if ( $bulk ) : ?>
 
-					<?php if ( $bulk ) : ?>
+					<div id="bulk-title-div">
+						<div id="bulk-titles"></div>
+					</div>
 
-						<div id="bulk-title-div">
-							<div id="bulk-titles"></div>
-						</div>
+				<?php elseif ( post_type_supports( $screen->post_type, 'title' ) ) : ?>
 
-					<?php else : // $bulk ?>
+					<label>
+						<span class="title"><?php _e( 'Title' ); ?></span>
+						<span class="input-text-wrap"><input type="text" name="post_title" class="ptitle" value="" /></span>
+					</label>
+
+					<?php if ( is_post_type_viewable( $screen->post_type ) ) : ?>
 
 						<label>
-							<span class="title"><?php _e( 'Title' ); ?></span>
-							<span class="input-text-wrap"><input type="text" name="post_title" class="ptitle" value="" /></span>
+							<span class="title"><?php _e( 'Slug' ); ?></span>
+							<span class="input-text-wrap"><input type="text" name="post_name" value="" autocomplete="off" spellcheck="false" /></span>
 						</label>
 
-						<?php if ( is_post_type_viewable( $screen->post_type ) ) : ?>
+					<?php endif; // is_post_type_viewable() ?>
 
-							<label>
-								<span class="title"><?php _e( 'Slug' ); ?></span>
-								<span class="input-text-wrap"><input type="text" name="post_name" value="" autocomplete="off" spellcheck="false" /></span>
-							</label>
-
-						<?php endif; // is_post_type_viewable() ?>
-
-					<?php endif; // $bulk ?>
-
-				<?php endif; // post_type_supports( ... 'title' ) ?>
+				<?php endif; // $bulk ?>
 
 				<?php if ( ! $bulk ) : ?>
 					<fieldset class="inline-edit-date">
