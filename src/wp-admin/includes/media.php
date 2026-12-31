@@ -210,8 +210,10 @@ function image_add_caption( $html, $id, $caption, $title, $align, $url, $size, $
 	 *
 	 * @since 2.6.0
 	 *
-	 * @param bool $bool Whether to disable appending captions. Returning true from the filter
-	 *                   will disable captions. Default empty string.
+	 * @param bool|string $bool Whether to disable appending captions. Returning true from the filter
+	 *                          will disable captions. Default empty string.
+	 *
+	 * @phpstan-param bool|'' $bool
 	 */
 	if ( empty( $caption ) || apply_filters( 'disable_captions', '' ) ) {
 		return $html;
@@ -1353,6 +1355,7 @@ function image_link_input_fields( $post, $url_type = '' ) {
  * @param WP_Post $edit_post Attachment WP_Post object.
  * @return string HTML markup for the textarea element.
  *
+ * @phpstan-pure
  * @phpstan-return non-falsy-string
  */
 function wp_caption_input_textarea( $edit_post ) {
