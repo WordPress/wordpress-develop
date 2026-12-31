@@ -393,7 +393,10 @@ function _wp_connectors_register_default_ai_providers( WP_Connector_Registry $re
  *
  * @phpstan-pure
  */
-function _wp_connectors_mask_api_key( string $key ): string {
+function _wp_connectors_mask_api_key(
+	#[\SensitiveParameter]
+	string $key
+): string {
 	if ( strlen( $key ) <= 4 ) {
 		return $key;
 	}
@@ -457,7 +460,10 @@ function _wp_connectors_get_api_key_source( string $setting_name, string $env_va
  *
  * @phpstan-pure
  */
-function wp_connectors_parse_application_password_credentials( string $value ): array {
+function wp_connectors_parse_application_password_credentials(
+	#[\SensitiveParameter]
+	string $value
+): array {
 	$separator = strpos( $value, ':' );
 	// Trim so surrounding whitespace or a trailing newline (common when the
 	// value comes from a file or `.env`) does not become part of the credentials.
@@ -565,7 +571,11 @@ function wp_connectors_get_application_password_credentials( array $auth ): arra
  * @param string $provider_id The WP AI client provider ID.
  * @return bool|null True if valid, false if invalid, null if unable to determine.
  */
-function _wp_connectors_is_ai_api_key_valid( string $key, string $provider_id ): ?bool {
+function _wp_connectors_is_ai_api_key_valid(
+	#[\SensitiveParameter]
+	string $key,
+	string $provider_id
+): ?bool {
 	try {
 		$registry = AiClient::defaultRegistry();
 
@@ -615,7 +625,11 @@ function _wp_connectors_is_ai_api_key_valid( string $key, string $provider_id ):
  *                       `sanitize_option_{$option}` filter name when omitted.
  * @return array{username: string, password: string} Sanitized credentials.
  */
-function wp_connectors_sanitize_application_password_credentials( $value, string $option = '' ): array {
+function wp_connectors_sanitize_application_password_credentials(
+	#[\SensitiveParameter]
+	$value,
+	string $option = ''
+): array {
 	if ( ! is_array( $value ) ) {
 		$value = array();
 	}
@@ -817,7 +831,10 @@ function _wp_register_default_connector_settings(): void {
 							'additionalProperties' => false,
 						),
 					),
-					'sanitize_callback' => static function ( $value ) use ( $setting_name ) {
+					'sanitize_callback' => static function (
+						#[\SensitiveParameter]
+						$value
+					) use ( $setting_name ) {
 						return wp_connectors_sanitize_application_password_credentials( $value, $setting_name );
 					},
 				)
