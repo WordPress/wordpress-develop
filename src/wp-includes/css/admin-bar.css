@@ -1098,7 +1098,7 @@ html:lang(he-il) .rtl #wpadminbar * {
 	}
 
 	#wpadminbar .ab-top-secondary .menupop .menupop > .ab-item .wp-admin-bar-arrow::before {
-		top: 10px;
+		top: 9px;
 		left: 0;
 	}
 }
