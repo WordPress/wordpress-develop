@@ -27,4 +27,19 @@ class Ai_Client_WpSupportsAi_Test extends WP_UnitTestCase {
 		add_filter( 'wp_supports_ai', '__return_true' );
 		$this->assertTrue( wp_supports_ai() );
 	}
+
+	/**
+	 * Tests that the environment can disable AI features regardless of the filter.
+	 *
+	 * @ticket 67117
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_environment_can_disable_ai_features(): void {
+		define( 'WP_AI_SUPPORT', false );
+		add_filter( 'wp_supports_ai', '__return_true' );
+
+		$this->assertFalse( wp_supports_ai() );
+	}
 }
