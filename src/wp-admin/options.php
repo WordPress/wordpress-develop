@@ -407,40 +407,19 @@ require_once ABSPATH . 'wp-admin/admin-header.php';
  */
 global $wpdb;
 
-$options = $wpdb->get_results( "SELECT * FROM $wpdb->options ORDER BY option_name" );
+$options           = $wpdb->get_results( "SELECT * FROM $wpdb->options ORDER BY option_name" );
+$options_to_update = array();
 
 foreach ( (array) $options as $option ) :
-	$disabled = false;
-
 	if ( '' === $option->option_name ) {
 		continue;
 	}
 
-	if ( 'home' === $option->option_name && defined( 'WP_HOME' ) ) {
-		$disabled = true;
-	}
+	$field    = _wp_prepare_all_options_field( $option );
+	$value    = $field['value'];
+	$disabled = $field['disabled'];
 
-	if ( 'siteurl' === $option->option_name && defined( 'WP_SITEURL' ) ) {
-		$disabled = true;
-	}
-
-	if ( is_serialized( $option->option_value ) ) {
-		if ( is_serialized_string( $option->option_value ) ) {
-			// This is a serialized string, so we should display it.
-			$value               = maybe_unserialize( $option->option_value );
-			$options_to_update[] = $option->option_name;
-		} else {
-			$value    = 'SERIALIZED DATA';
-			$disabled = true;
-		}
-	} elseif ( str_starts_with( $option->option_name, 'connectors_' )
-		&& str_ends_with( $option->option_name, '_api_key' )
-	) {
-		// Mask connector API keys and prevent updates from this screen.
-		$value    = _wp_connectors_mask_api_key( $option->option_value );
-		$disabled = true;
-	} else {
-		$value               = $option->option_value;
+	if ( ! $disabled ) {
 		$options_to_update[] = $option->option_name;
 	}
 
@@ -456,7 +435,7 @@ foreach ( (array) $options as $option ) :
 	<th scope="row"><label for="<?php echo $name; ?>"><?php echo esc_html( $option->option_name ); ?></label></th>
 <td>
 	<?php if ( str_contains( $value, "\n" ) ) : ?>
-		<textarea class="<?php echo $class; ?>" name="<?php echo $name; ?>" id="<?php echo $name; ?>" cols="30" rows="5"><?php echo esc_textarea( $value ); ?></textarea>
+		<textarea class="<?php echo $class; ?>" name="<?php echo $name; ?>" id="<?php echo $name; ?>" cols="30" rows="5"<?php disabled( $disabled, true ); ?>><?php echo esc_textarea( $value ); ?></textarea>
 	<?php else : ?>
 		<input class="regular-text <?php echo $class; ?>" type="text" name="<?php echo $name; ?>" id="<?php echo $name; ?>" value="<?php echo esc_attr( $value ); ?>"<?php disabled( $disabled, true ); ?> />
 	<?php endif; ?></td>
