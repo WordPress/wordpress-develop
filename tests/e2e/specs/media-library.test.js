@@ -247,12 +247,7 @@ test.describe( 'Media library', () => {
 		expect( updated.description.raw ).toBe( description );
 	} );
 
-	test( 'keeps crop dimensions after rotating an image 180 degrees', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		// The fixture is 640 by 480, so swapping its dimensions limits crop width.
+	async function openCrop( admin, page, requestUtils, rotation ) {
 		const id = await upload( requestUtils, 'rotate', 'images/canola.jpg' );
 		await admin.visitAdminPage( '/post.php', `post=${ id }&action=edit` );
 		await page.locator( `#imgedit-open-btn-${ id }` ).click();
@@ -268,19 +263,56 @@ test.describe( 'Media library', () => {
 		const previousSrc = await preview.getAttribute( 'src' );
 
 		await page.getByRole( 'button', { name: 'Image Rotation' } ).click();
-		await page
-			.getByRole( 'button', { name: 'Rotate 180°' } )
-			.press( 'Enter' );
+		await page.getByRole( 'button', { name: rotation } ).press( 'Enter' );
 		await expect( preview ).not.toHaveAttribute( 'src', previousSrc );
 		await expect( page.locator( `#imgedit-wait-${ id }` ) ).toBeHidden();
 
 		await page.getByRole( 'button', { name: 'Crop', exact: true } ).click();
-		const width = page.locator( `#imgedit-sel-width-${ id }` );
-		const height = page.locator( `#imgedit-sel-height-${ id }` );
-		await height.fill( '300' );
-		await width.fill( '700' );
-		await width.press( 'Tab' );
-		await expect( width ).toHaveValue( '640' );
-		await expect( height ).toHaveValue( '300' );
+		return id;
+	}
+
+	// The 640 × 480 fixture only changes dimensions on quarter turns.
+	for ( const { rotation, width, height } of [
+		{ rotation: 'Rotate 90° left', width: '480', height: '640' },
+		{ rotation: 'Rotate 90° right', width: '480', height: '640' },
+		{ rotation: 'Rotate 180°', width: '640', height: '480' },
+	] ) {
+		test( `limits the crop to the image dimensions after ${ rotation }`, async ( {
+			admin,
+			page,
+			requestUtils,
+		} ) => {
+			await openCrop( admin, page, requestUtils, rotation );
+
+			const cropWidth = page.getByLabel( 'selection width' );
+			const cropHeight = page.getByLabel( 'selection height' );
+			await cropWidth.fill( '700' );
+			await cropHeight.fill( '700' );
+			await cropHeight.press( 'Tab' );
+			await expect( cropWidth ).toHaveValue( width );
+			await expect( cropHeight ).toHaveValue( height );
+		} );
+	}
+
+	test( 'keeps a crop near the right edge in place after a 180° rotation', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const id = await openCrop( admin, page, requestUtils, 'Rotate 180°' );
+
+		await page.getByLabel( 'horizontal start position' ).fill( '384' );
+		await page.getByLabel( 'vertical start position' ).fill( '96' );
+		await page.getByLabel( 'selection width' ).fill( '243' );
+		const height = page.getByLabel( 'selection height' );
+		await height.fill( '240' );
+		await height.press( 'Tab' );
+
+		// Apply Crop reads the stored selection, which can differ from the inputs.
+		const selection = page.locator( `#imgedit-selection-${ id }` );
+		expect( JSON.parse( await selection.inputValue() ) ).toMatchObject( {
+			x: 384,
+			y: 96,
+		} );
 	} );
 } );
