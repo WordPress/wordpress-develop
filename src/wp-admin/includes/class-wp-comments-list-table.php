@@ -798,8 +798,8 @@ class WP_Comments_List_Table extends WP_List_Table {
 			'delete'    => '',
 		);
 
-		// Not looking at all comments.
-		if ( $comment_status && 'all' !== $comment_status ) {
+		// Not looking at all or mine comments.
+		if ( $comment_status && ! in_array( $comment_status, array( 'all', 'mine' ), true ) ) {
 			if ( 'approved' === $the_comment_status ) {
 				$actions['unapprove'] = sprintf(
 					'<a href="%s" data-wp-lists="%s" class="vim-u vim-destructive aria-button-if-js" aria-label="%s">%s</a>',
