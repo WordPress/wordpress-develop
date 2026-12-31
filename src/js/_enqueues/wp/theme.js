@@ -953,11 +953,20 @@ themes.view.Preview = themes.view.Details.extend({
 		var self = this,
 			currentPreviewDevice,
 			data = this.model.toJSON(),
-			$body = $( document.body );
+			$body = $( document.body ),
+			$installing = $( '.theme .theme-install.updating-message[data-slug="' + data.id + '"]' );
 
 		$body.attr( 'aria-busy', 'true' );
 
 		this.$el.removeClass( 'iframe-ready' ).html( this.html( data ) );
+
+		if ( $installing.length ) {
+			this.$el.find( '.theme-install' )
+				.addClass( 'updating-message' )
+				.data( 'originaltext', $installing.data( 'originaltext' ) )
+				.attr( 'aria-label', $installing.attr( 'aria-label' ) )
+				.text( $installing.text() );
+		}
 
 		currentPreviewDevice = this.$el.data( 'current-preview-device' );
 		if ( currentPreviewDevice ) {
@@ -1073,7 +1082,7 @@ themes.view.Preview = themes.view.Details.extend({
 		    $target = $( event.target );
 		event.preventDefault();
 
-		if ( $target.hasClass( 'disabled' ) ) {
+		if ( $target.is( '.disabled, .updating-message' ) ) {
 			return;
 		}
 
