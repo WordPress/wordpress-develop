@@ -294,6 +294,11 @@ var Attachments = Backbone.Collection.extend(/** @lends wp.media.model.Attachmen
 			silent: options && options.silent
 		};
 
+		// Do not add an attachment when it is removed from a non-mirrored collection.
+		if ( attachments !== this.mirroring && attachments && typeof attachments.get === 'function' && ! attachments.get( attachment.cid ) && ! this.get( attachment.cid ) ) {
+			return this;
+		}
+
 		return this.validate( attachment, options );
 	},
 	/**
