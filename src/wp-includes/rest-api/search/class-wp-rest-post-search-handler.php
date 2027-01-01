@@ -24,15 +24,12 @@ class WP_REST_Post_Search_Handler extends WP_REST_Search_Handler {
 	public function __construct() {
 		$this->type = 'post';
 
-		// Support all public post types except attachments.
+		// Support all public or front-end searchable post types except attachments.
 		$this->subtypes = array_diff(
-			array_values(
-				get_post_types(
-					array(
-						'public'       => true,
-						'show_in_rest' => true,
-					),
-					'names'
+			array_keys(
+				array_filter(
+					get_post_types( array( 'show_in_rest' => true ), 'objects' ),
+					fn( $post_type ) => $post_type->public || ( $post_type->publicly_queryable && ! $post_type->exclude_from_search )
 				)
 			),
 			array( 'attachment' )
