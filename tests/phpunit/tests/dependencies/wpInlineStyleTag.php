@@ -83,31 +83,20 @@ class Tests_Dependencies_wpInlineStyleTag extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Data provider.
+	 * Data provider for {@see self::test_inline_style_attributes_filter_cannot_change_id()}.
 	 *
-	 * @return array<non-falsy-string, array{ 0: Closure( array<string, string|bool> ): array<string, string|bool> }>
+	 * @return array<string, array{array<string, string>, array<string, string>}>
 	 */
-	public function data_inline_style_attributes_filter_changing_id(): array {
+	public static function data_inline_style_attributes_filter_changing_id(): array {
+		$original = array( 'id' => 'test-inline-css' );
+		$changed  = array( 'id' => 'changed-inline-css' );
+
 		return array(
-			'changed'           => array(
-				static function ( array $attributes ): array {
-					$attributes['id'] = 'changed-inline-css';
-					return $attributes;
-				},
-			),
-			'removed'           => array(
-				static function ( array $attributes ): array {
-					unset( $attributes['id'] );
-					return $attributes;
-				},
-			),
-			'lexical_variation' => array(
-				static function ( array $attributes ): array {
-					unset( $attributes['id'] );
-					$attributes['ID'] = 'changed-inline-css';
-					return $attributes;
-				},
-			),
+			'changed'            => array( $original, $changed ),
+			'removed'            => array( $original, array() ),
+			'lexical variation'  => array( $original, array( 'ID' => 'changed-inline-css' ) ),
+			'uppercase changed'  => array( array( 'ID' => 'test-inline-css' ), $changed ),
+			'mixed case removed' => array( array( 'Id' => 'test-inline-css' ), array() ),
 		);
 	}
 
@@ -118,12 +107,18 @@ class Tests_Dependencies_wpInlineStyleTag extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_inline_style_attributes_filter_changing_id
 	 *
-	 * @param Closure $filter Filter callback for the attributes.
+	 * @param array<string, string> $attributes          Caller-supplied attributes.
+	 * @param array<string, string> $filtered_attributes Attributes returned by the filter.
 	 */
-	public function test_inline_style_attributes_filter_cannot_change_id( Closure $filter ) {
+	public function test_inline_style_attributes_filter_cannot_change_id( array $attributes, array $filtered_attributes ): void {
 		$this->setExpectedIncorrectUsage( 'wp_get_inline_style_tag' );
 
-		add_filter( 'wp_inline_style_attributes', $filter );
+		add_filter(
+			'wp_inline_style_attributes',
+			static function () use ( $filtered_attributes ): array {
+				return $filtered_attributes;
+			}
+		);
 
 		$expected = <<<'HTML'
 			<style id="test-inline-css">
@@ -134,7 +129,7 @@ class Tests_Dependencies_wpInlineStyleTag extends WP_UnitTestCase {
 
 		$this->assertEqualHTML(
 			$expected,
-			wp_get_inline_style_tag( $this->get_test_css(), array( 'id' => 'test-inline-css' ) )
+			wp_get_inline_style_tag( $this->get_test_css(), $attributes )
 		);
 	}
 
@@ -163,7 +158,7 @@ class Tests_Dependencies_wpInlineStyleTag extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the attributes filter receives the CSS as printed, after any escaping.
+	 * Tests that the attributes filter receives the CSS as parsed by the browser after escaping and newline normalization.
 	 *
 	 * This allows a filter to compute a CSP hash which matches the printed STYLE contents.
 	 *
@@ -173,12 +168,13 @@ class Tests_Dependencies_wpInlineStyleTag extends WP_UnitTestCase {
 		$filter = new MockAction();
 		add_filter( 'wp_inline_style_attributes', array( $filter, 'filter' ), 10, 2 );
 
-		$processor = new WP_HTML_Tag_Processor( wp_get_inline_style_tag( 'a::after { content: "</style>"; }' ) );
+		$processor = new WP_HTML_Tag_Processor( wp_get_inline_style_tag( "a::after {\r\ncontent: \"</style>\"; }" ) );
 
 		$this->assertSame( 1, $filter->get_call_count(), 'Expected the filter to be called once.' );
 		$filtered_data = $filter->get_args()[0][1];
 		$this->assertIsString( $filtered_data, 'Expected the filtered data to be a string.' );
 		$this->assertTrue( $processor->next_tag( 'STYLE' ), 'Expected a STYLE tag.' );
+		$this->assertStringNotContainsString( "\r", $filtered_data, 'Expected line endings to be normalized.' );
 		$this->assertStringNotContainsString( '</style>', $filtered_data, 'Expected the filtered data to be escaped.' );
 		$this->assertSame( $processor->get_modifiable_text(), $filtered_data );
 	}
@@ -208,7 +204,7 @@ class Tests_Dependencies_wpInlineStyleTag extends WP_UnitTestCase {
 			$expected,
 			wp_get_inline_style_tag(
 				$this->get_test_css(),
-				array( // @phpstan-ignore argument.type
+				array( // @phpstan-ignore argument.type (Test how null and integer values outside the documented attribute types are handled.)
 					'true'         => true,
 					'false'        => false,
 					'null'         => null,
@@ -232,7 +228,7 @@ class Tests_Dependencies_wpInlineStyleTag extends WP_UnitTestCase {
 	 */
 	public function test_inline_style_tag_repeat_attributes() {
 		$expected = <<<'HTML'
-			<style test="test-a">
+			<style id="first" test="test-a">
 			body { color: #123456; }
 			</style>
 
@@ -243,6 +239,8 @@ class Tests_Dependencies_wpInlineStyleTag extends WP_UnitTestCase {
 			wp_get_inline_style_tag(
 				$this->get_test_css(),
 				array(
+					'ID'   => 'first',
+					'id'   => 'second',
 					'test' => 'test-a',
 					'tesT' => 'tesT-b',
 					'teST' => 'teST-c',
@@ -258,7 +256,7 @@ class Tests_Dependencies_wpInlineStyleTag extends WP_UnitTestCase {
 	 *
 	 * @return array<non-falsy-string, array{ 0: string|null, 1: non-empty-string }>
 	 */
-	public function data_inline_style_tag_whitespace(): array {
+	public static function data_inline_style_tag_whitespace(): array {
 		return array(
 			'no whitespace'            => array( 'a{}', "\na{}\n" ),
 			'newlines'                 => array( "\n\na{}\n\n", "\na{}\n" ),
@@ -282,7 +280,7 @@ class Tests_Dependencies_wpInlineStyleTag extends WP_UnitTestCase {
 	 * @param non-empty-string $expected Expected contents of the STYLE element.
 	 */
 	public function test_inline_style_tag_normalizes_whitespace( ?string $data, string $expected ): void {
-		$processor = new WP_HTML_Tag_Processor( wp_get_inline_style_tag( $data ) ); // @phpstan-ignore argument.type
+		$processor = new WP_HTML_Tag_Processor( wp_get_inline_style_tag( $data ) ); // @phpstan-ignore argument.type (A filter may return null instead of a CSS string.)
 
 		$this->assertTrue( $processor->next_tag( 'STYLE' ), 'Expected a STYLE tag.' );
 		$this->assertSame( $expected, $processor->get_modifiable_text() );

@@ -58,10 +58,10 @@ function wp_embed_unregister_handler( $id, $priority = 10 ) {
  *
  * @param string $url Optional. The URL that should be embedded. Default empty.
  * @return int[] {
- *     Indexed array of the embed width and height in pixels.
+ *     Associative array of the embed width and height in pixels.
  *
- *     @type int $0 The embed width.
- *     @type int $1 The embed height.
+ *     @type int $width  The embed width.
+ *     @type int $height The embed height.
  * }
  */
 function wp_embed_defaults( $url = '' ) {
@@ -81,10 +81,10 @@ function wp_embed_defaults( $url = '' ) {
 	 * @since 2.9.0
 	 *
 	 * @param int[]  $size {
-	 *     Indexed array of the embed width and height in pixels.
+	 *     Associative array of the embed width and height in pixels.
 	 *
-	 *     @type int $0 The embed width.
-	 *     @type int $1 The embed height.
+	 *     @type int $width  The embed width.
+	 *     @type int $height The embed height.
 	 * }
 	 * @param string $url  The URL that should be embedded.
 	 */
@@ -582,9 +582,11 @@ function get_oembed_response_data( $post, $width ) {
 	 * @param array $min_max_width {
 	 *     Minimum and maximum widths for the oEmbed response.
 	 *
-	 *     @type int $min Minimum width. Default 200.
-	 *     @type int $max Maximum width. Default 600.
+	 *     @type int $min Minimum width. Default 200. Required.
+	 *     @type int $max Maximum width. Default 600. Required.
 	 * }
+	 *
+	 * @phpstan-param array{ min: positive-int, max: positive-int } $min_max_width
 	 */
 	$min_max_width = apply_filters(
 		'oembed_min_max_width',
@@ -594,7 +596,6 @@ function get_oembed_response_data( $post, $width ) {
 		)
 	);
 
-	/** @var array{ min: positive-int, max: positive-int } $min_max_width */
 	$width  = clamp( $width, $min_max_width['min'], $min_max_width['max'] );
 	$height = max( (int) ceil( $width / 16 * 9 ), 200 );
 

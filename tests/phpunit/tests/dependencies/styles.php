@@ -9,19 +9,17 @@
  * @covers ::wp_add_inline_style
  */
 class Tests_Dependencies_Styles extends WP_UnitTestCase {
-	private ?WP_Styles $old_wp_styles;
-	private ?WP_Scripts $old_wp_scripts;
+	private ?WP_Styles $old_wp_styles = null;
 
-	/**
-	 * @global WP_Scripts|null $wp_scripts
-	 * @global WP_Styles|null  $wp_styles
-	 */
+	private ?WP_Scripts $old_wp_scripts = null;
+
 	public function set_up() {
-		global $wp_scripts, $wp_styles;
 		parent::set_up();
 
-		$this->old_wp_styles  = $wp_styles;
-		$this->old_wp_scripts = $wp_scripts;
+		$old_wp_styles        = $GLOBALS['wp_styles'] ?? null;
+		$old_wp_scripts       = $GLOBALS['wp_scripts'] ?? null;
+		$this->old_wp_styles  = $old_wp_styles instanceof WP_Styles ? $old_wp_styles : null;
+		$this->old_wp_scripts = $old_wp_scripts instanceof WP_Scripts ? $old_wp_scripts : null;
 
 		remove_action( 'wp_default_styles', 'wp_default_styles' );
 		remove_action( 'wp_print_styles', 'print_emoji_styles' );
@@ -33,14 +31,9 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 		$GLOBALS['wp_scripts']->default_version = get_bloginfo( 'version' );
 	}
 
-	/**
-	 * @global WP_Scripts|null $wp_scripts
-	 * @global WP_Styles|null  $wp_styles
-	 */
 	public function tear_down() {
-		global $wp_scripts, $wp_styles;
-		$wp_styles  = $this->old_wp_styles;
-		$wp_scripts = $this->old_wp_scripts;
+		$GLOBALS['wp_styles']  = $this->old_wp_styles;
+		$GLOBALS['wp_scripts'] = $this->old_wp_scripts;
 
 		add_action( 'wp_default_styles', 'wp_default_styles' );
 		add_action( 'wp_print_styles', 'print_emoji_styles' );
@@ -120,7 +113,7 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	 *
 	 * @return array<string, string[]>
 	 */
-	public function data_awkward_handles_are_supported_consistently() {
+	public static function data_awkward_handles_are_supported_consistently() {
 		return array(
 			'some spaces'       => array( 'with some spaces' ),
 			'snowman'           => array( 'with-☃-snowman' ),
@@ -199,16 +192,17 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test if inline styles work with concatenation
+	 * Tests that inline styles are printed right away when the deprecated `do_concat` property is set.
 	 *
 	 * @global WP_Styles $wp_styles
 	 * @ticket 24813
+	 * @ticket 57548
 	 */
 	public function test_inline_styles_concat() {
 		global $wp_styles;
 
-		$wp_styles->do_concat    = true;
-		$wp_styles->default_dirs = array( '/wp-admin/', '/wp-includes/css/' ); // Default dirs as in wp-includes/script-loader.php.
+		// The deprecated property is set as plugins may still do, to verify that it no longer has any effect.
+		$wp_styles->do_concat = true;
 
 		$style  = ".thing {\n";
 		$style .= "\tbackground: red;\n";
@@ -217,21 +211,66 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 		$expected  = "<link rel='stylesheet' id='handle-css' href='http://example.com?ver=1' media='all' />\n";
 		$expected .= "<style id='handle-inline-css'>\n";
 		$expected .= "$style\n";
+		$expected .= "/*# sourceURL=handle-inline-css */\n";
 		$expected .= "</style>\n";
 
 		wp_enqueue_style( 'handle', 'http://example.com', array(), 1 );
 		wp_add_inline_style( 'handle', $style );
 
-		wp_print_styles();
-		$this->assertEqualHTML( $expected, $wp_styles->print_html );
+		$this->assertEqualHTML( $expected, get_echo( 'wp_print_styles' ) );
+		$this->assertSame( '', $wp_styles->print_html );
 	}
 
 	/**
-	 * Tests that inline style attributes are filtered during normal style output.
+	 * Tests that the deprecated filters for printing styles no longer keep them from being printed.
+	 *
+	 * @ticket 57548
+	 *
+	 * @covers ::print_admin_styles
+	 * @covers ::print_late_styles
+	 *
+	 * @expectedDeprecated print_admin_styles
+	 * @expectedDeprecated print_late_styles
+	 */
+	public function test_print_styles_filters_are_deprecated(): void {
+		add_filter( 'print_admin_styles', '__return_false' );
+		add_filter( 'print_late_styles', '__return_false' );
+
+		wp_enqueue_style( 'admin', '/admin.css', array(), null );
+
+		$this->assertEqualHTML( "<link rel='stylesheet' id='admin-css' href='/admin.css' media='all' />\n", get_echo( 'print_admin_styles' ), '<body>', 'Expected the admin styles to be printed.' );
+
+		wp_enqueue_style( 'late', '/late.css', array(), null );
+
+		$this->assertEqualHTML( "<link rel='stylesheet' id='late-css' href='/late.css' media='all' />\n", get_echo( 'print_late_styles' ), '<body>', 'Expected the late styles to be printed.' );
+	}
+
+	/**
+	 * Tests that WP_Styles::in_default_dir() is deprecated but still works.
+	 *
+	 * @ticket 57548
+	 *
+	 * @covers WP_Styles::in_default_dir
+	 *
+	 * @expectedDeprecated WP_Styles::in_default_dir
+	 */
+	public function test_in_default_dir_is_deprecated(): void {
+		$wp_styles               = wp_styles();
+		$wp_styles->default_dirs = array( '/wp-includes/css/' );
+
+		$this->assertTrue( $wp_styles->in_default_dir( '/wp-includes/css/file' ) );
+	}
+
+	/**
+	 * Tests that inline style attributes are filtered for handles with and without a source.
 	 *
 	 * @ticket 51325
+	 * @dataProvider data_inline_style_attributes_filter
+	 *
+	 * @param string|false $src           Stylesheet URL or false for a handle without a source.
+	 * @param string       $expected_link Expected stylesheet link tag, if any.
 	 */
-	public function test_inline_style_attributes_filter() {
+	public function test_inline_style_attributes_filter( $src, string $expected_link ): void {
 		$mock_action = new MockAction();
 		add_filter( 'wp_inline_style_attributes', array( $mock_action, 'filter' ) );
 		add_filter(
@@ -242,11 +281,11 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 			}
 		);
 
-		wp_enqueue_style( 'handle', 'http://example.com', array(), '1' );
+		wp_register_style( 'handle', $src, array(), '1' );
+		wp_enqueue_style( 'handle' );
 		wp_add_inline_style( 'handle', 'body { color: #123456; }' );
 
 		$expected = <<<'HTML'
-			<link rel="stylesheet" id="handle-css" href="http://example.com?ver=1" media="all">
 			<style id="handle-inline-css" nonce="test-nonce">
 			body { color: #123456; }
 			/*# sourceURL=handle-inline-css */
@@ -254,87 +293,49 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 
 			HTML;
 
-		$this->assertEqualHTML( $expected, get_echo( 'wp_print_styles' ) );
+		$this->assertEqualHTML( $expected_link . $expected, get_echo( 'wp_print_styles' ) );
 		$this->assertSame( 1, $mock_action->get_call_count() );
 		$this->assertSame( array( 'id' => 'handle-inline-css' ), $mock_action->get_args()[0][0] );
 	}
 
 	/**
-	 * Tests that inline style attributes are filtered for a concatenated non-core stylesheet.
+	 * Data provider for test_inline_style_attributes_filter().
 	 *
-	 * @ticket 51325
+	 * @return array<string, array{string|false, string}>
 	 */
-	public function test_inline_style_attributes_filter_with_non_core_concat() {
-		wp_styles()->do_concat    = true;
-		wp_styles()->default_dirs = array( '/wp-admin/', '/wp-includes/css/' );
-
-		add_filter(
-			'wp_inline_style_attributes',
-			static function ( array $attributes ) {
-				$attributes['nonce'] = 'test-nonce';
-				return $attributes;
-			}
+	public static function data_inline_style_attributes_filter(): array {
+		return array(
+			'with source'    => array(
+				'http://example.com',
+				'<link rel="stylesheet" id="handle-css" href="http://example.com?ver=1" media="all">' . "\n",
+			),
+			'without source' => array( false, '' ),
 		);
-
-		wp_enqueue_style( 'handle', 'http://example.com', array(), '1' );
-		wp_add_inline_style( 'handle', 'body { color: #123456; }' );
-		wp_print_styles();
-
-		$expected = <<<'HTML'
-			<link rel="stylesheet" id="handle-css" href="http://example.com?ver=1" media="all">
-			<style id="handle-inline-css" nonce="test-nonce">
-			body { color: #123456; }
-			</style>
-
-			HTML;
-
-		$this->assertEqualHTML( $expected, wp_styles()->print_html );
 	}
 
 	/**
-	 * Tests that inline style attributes are filtered for concatenated core styles.
+	 * Tests that block support styles receive filtered attributes when printed.
 	 *
 	 * @ticket 51325
+	 * @covers ::wp_enqueue_block_support_styles
 	 */
-	public function test_inline_style_attributes_filter_with_core_concat() {
-		wp_styles()->do_concat    = true;
-		wp_styles()->default_dirs = array( '/wp-admin/' );
+	public function test_inline_style_attributes_filter_for_block_support_styles(): void {
+		$hook = wp_is_block_theme() ? 'wp_head' : 'wp_footer';
+		remove_all_actions( $hook );
 
+		wp_enqueue_block_support_styles( 'a { color: red; }' );
 		add_filter(
 			'wp_inline_style_attributes',
-			static function ( array $attributes ) {
+			static function ( array $attributes ): array {
 				$attributes['nonce'] = 'test-nonce';
 				return $attributes;
 			}
 		);
 
-		wp_enqueue_style( 'handle', '/wp-admin/example.css' );
-		wp_add_inline_style( 'handle', 'body { color: #123456; }' );
-		wp_print_styles();
-
-		$processor = new WP_HTML_Tag_Processor( get_echo( '_print_styles' ) );
-
-		$this->assertTrue( $processor->next_tag(), 'Expected the concatenated stylesheet LINK.' );
-		$this->assertSame( 'LINK', $processor->get_tag() );
-		$this->assertSame( 'stylesheet', $processor->get_attribute( 'rel' ) );
-		$href = $processor->get_attribute( 'href' );
-		$this->assertIsString( $href );
-		$this->assertStringContainsString( '/wp-admin/load-styles.php?', $href );
-
-		$this->assertTrue( $processor->next_tag(), 'Expected the concatenated inline STYLE.' );
-		$this->assertSame( 'STYLE', $processor->get_tag() );
-		$this->assertSame(
-			array( 'nonce' ),
-			$processor->get_attribute_names_with_prefix( '' ),
-			'Expected the filtered nonce to be the only attribute.'
+		$this->assertEqualHTML(
+			"<style nonce=\"test-nonce\">\na { color: red; }\n</style>\n",
+			get_echo( 'do_action', array( $hook ) )
 		);
-		$this->assertSame( 'test-nonce', $processor->get_attribute( 'nonce' ) );
-		$this->assertSame(
-			"\nbody { color: #123456; }\n/*# sourceURL=css-inline-concat-handle */\n",
-			$processor->get_modifiable_text()
-		);
-
-		$this->assertFalse( $processor->next_tag(), 'Expected no other tags.' );
 	}
 
 	/**
@@ -380,7 +381,7 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	 *
 	 * @return array
 	 */
-	public function data_normalize_relative_css_links() {
+	public static function data_normalize_relative_css_links() {
 		return array(
 			'Double quotes, same path'                     => array(
 				'css'      => 'p {background:url( "image0.svg" );}',
@@ -546,7 +547,7 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 		$this->assertStringContainsString( $expected, get_echo( 'wp_print_styles' ) );
 	}
 
-	public function data_styles_with_media() {
+	public static function data_styles_with_media() {
 		return array(
 			array(
 				"media='all'",
@@ -583,7 +584,9 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	 * @covers ::wp_enqueue_style
 	 */
 	public function test_block_styles_for_editing_without_theme_support() {
-		// Confirm we are without theme support by default.
+		remove_theme_support( 'wp-block-styles' );
+
+		// Confirm we are without theme support.
 		$this->assertFalse( current_theme_supports( 'wp-block-styles' ) );
 
 		wp_default_styles( $GLOBALS['wp_styles'] );
@@ -622,7 +625,9 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	 * @covers ::wp_enqueue_style
 	 */
 	public function test_no_block_styles_for_viewing_without_theme_support() {
-		// Confirm we are without theme support by default.
+		remove_theme_support( 'wp-block-styles' );
+
+		// Confirm we are without theme support.
 		$this->assertFalse( current_theme_supports( 'wp-block-styles' ) );
 
 		wp_default_styles( $GLOBALS['wp_styles'] );
@@ -733,6 +738,23 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 
 		$this->assertContains( 'wp-theme', $deps );
 		$this->assertSame( 0, array_search( 'wp-theme', $deps, true ) );
+	}
+
+	/**
+	 * Tests that wp-edit-post does not load the content styles outside the editor canvas.
+	 *
+	 * @ticket 66420
+	 *
+	 * @covers ::wp_default_styles
+	 */
+	public function test_wp_edit_post_does_not_depend_on_content_styles() {
+		wp_default_styles( $GLOBALS['wp_styles'] );
+
+		$deps = $GLOBALS['wp_styles']->registered['wp-edit-post']->deps;
+
+		$this->assertContains( 'wp-block-library-editor', $deps );
+		$this->assertNotContains( 'wp-edit-blocks', $deps );
+		$this->assertSame( array(), $GLOBALS['wp_styles']->registered['wp-block-library-editor']->deps );
 	}
 
 	/**
@@ -1027,49 +1049,15 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 		wp_add_inline_style( $handle, 'custom-el { content: "ok"; }' );
 
 		$expected = <<<HTML
-<link rel='stylesheet' href="/example.css?ver=0.0" id="# test/</style> #-css" media="all">
-<style id="# test/</style> #-inline-css">
-custom-el { content: "ok"; }
-/*# sourceURL=%23%20test%2F%3C%2Fstyle%3E%20%23-inline-css */
-</style>
+		<link rel='stylesheet' href="/example.css?ver=0.0" id="# test/</style> #-css" media="all">
+		<style id="# test/</style> #-inline-css">
+		custom-el { content: "ok"; }
+		/*# sourceURL=%23%20test%2F%3C%2Fstyle%3E%20%23-inline-css */
+		</style>
 
-HTML;
+		HTML;
 
 		$this->assertEqualHTML( $expected, get_echo( 'wp_print_styles' ) );
-	}
-
-	/**
-	 * @ticket 63887
-	 */
-	public function test_source_url_with_concat() {
-		global $wp_styles, $wp_version;
-		add_theme_support( 'html5', array( 'style' ) );
-
-		$wp_styles->do_concat    = true;
-		$wp_styles->default_dirs = array( '/wp-admin/' );
-
-		wp_enqueue_style( 'one', '/wp-admin/1.css' );
-		wp_enqueue_style( 'two', '/wp-admin/2.css' );
-		wp_add_inline_style( 'one', 'h1 { background: blue; }' );
-		wp_add_inline_style( 'two', 'h2 { color: green; }' );
-
-		wp_print_styles();
-		$printed = get_echo( '_print_styles' );
-
-		$expected = <<<HTML
-<link
-	rel="stylesheet"
-	href="/wp-admin/load-styles.php?c=0&dir=ltr&load%5Bchunk_0%5D=one,two&ver={$wp_version}"
-	media="all"
->
-<style>
-h1 { background: blue; }h2 { color: green; }
-/*# sourceURL=css-inline-concat-one%2Ctwo */
-</style>
-
-HTML;
-
-		$this->assertEqualHTML( $expected, $printed );
 	}
 
 	/**
@@ -1171,7 +1159,7 @@ HTML;
 	 *
 	 * @return array<string, array{src: string, ver: string|bool|null, expected_url: string, handle?: string}> Data provider.
 	 */
-	public function data_duplicate_query_vars_and_fragments_preserved_in_styles(): array {
+	public static function data_duplicate_query_vars_and_fragments_preserved_in_styles(): array {
 		$ver = get_bloginfo( 'version' );
 
 		return array(
@@ -1217,7 +1205,7 @@ HTML;
 	 *
 	 * @return array[] Data provider.
 	 */
-	public function data_varying_versions_handle_args() {
+	public static function data_varying_versions_handle_args() {
 		$default_version = get_bloginfo( 'version' );
 
 		return array(

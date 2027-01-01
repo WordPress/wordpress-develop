@@ -28,7 +28,7 @@ class Tests_Kses extends WP_UnitTestCase {
 	 *     @type string $expected Expected result after passing through kses.
 	 * }
 	 */
-	public function data_wp_filter_post_kses_address() {
+	public static function data_wp_filter_post_kses_address() {
 		$attributes = array(
 			'class' => 'classname',
 			'id'    => 'id',
@@ -76,7 +76,7 @@ class Tests_Kses extends WP_UnitTestCase {
 	 *     @type string $expected Expected result after passing through kses.
 	 * }
 	 */
-	public function data_wp_filter_post_kses_a() {
+	public static function data_wp_filter_post_kses_a() {
 		$attributes = array(
 			'class'    => 'classname',
 			'id'       => 'id',
@@ -150,6 +150,13 @@ class Tests_Kses extends WP_UnitTestCase {
 					),
 				),
 			),
+			array(
+				'<pre class="wp-block-code"><code>&#91;audio src="https://example.com/a.mp3"]</code></pre>',
+			),
+			array(
+				"<pre>\n\nHello</pre>",
+				array( 'pre' => array() ),
+			),
 		);
 	}
 
@@ -177,7 +184,7 @@ class Tests_Kses extends WP_UnitTestCase {
 	 *     @type string $expected Expected output following KSES parsing.
 	 * }
 	 */
-	public function data_wp_kses_video() {
+	public static function data_wp_kses_video() {
 		return array(
 			// Set 0: Valid post object params in post context.
 			array(
@@ -227,7 +234,7 @@ class Tests_Kses extends WP_UnitTestCase {
 	 *     @type string $expected Expected result after passing through kses.
 	 * }
 	 */
-	public function data_wp_filter_post_kses_abbr() {
+	public static function data_wp_filter_post_kses_abbr() {
 		$attributes = array(
 			'class' => 'classname',
 			'id'    => 'id',
@@ -903,7 +910,7 @@ EOF;
 		$this->assertSame( $expected, wp_kses( $content, $allowedposttags ) );
 	}
 
-	public function data_ctrl_removal() {
+	public static function data_ctrl_removal() {
 		return array(
 			array(
 				"\x00\x01\x02\x03\x04\x05\x06\x07\x08\x0B\x0C\x0E\x0F\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\X1C\x1D\x1E\x1F",
@@ -955,7 +962,7 @@ EOF;
 		return $this->assertEqualHTML( $expected, wp_kses( $content, $with_style ) );
 	}
 
-	public function data_slash_zero_removal() {
+	public static function data_slash_zero_removal() {
 		return array(
 			array(
 				'This \\0 should be no big deal.',
@@ -1005,7 +1012,7 @@ EOF;
 		return $this->assertSame( $output, wp_kses_hair_parse( $input ) );
 	}
 
-	public function data_hair_parse() {
+	public static function data_hair_parse() {
 		return array(
 			array(
 				'title="hello" href="#" id="my_id" ',
@@ -1071,7 +1078,7 @@ EOF;
 		return $this->assertSame( $output, wp_kses_attr_parse( $input ) );
 	}
 
-	public function data_attr_parse() {
+	public static function data_attr_parse() {
 		return array(
 			array(
 				'<a title="hello" href="#" id="my_id" >',
@@ -1129,7 +1136,7 @@ EOF;
 		return $this->assertSame( $output, wp_kses_one_attr( $input, $element ) );
 	}
 
-	public function data_one_attr() {
+	public static function data_one_attr() {
 		return array(
 			array(
 				'a',
@@ -1307,7 +1314,7 @@ EOF;
 	 *     }
 	 * }
 	 */
-	public function data_safecss_filter_attr() {
+	public static function data_safecss_filter_attr() {
 		return array(
 			// Empty input, empty output.
 			array(
@@ -2062,7 +2069,7 @@ EOF;
 	 *               [0] The prefix being tested.
 	 *               [1] The outcome of `wp_kses_attr_check` for the prefix.
 	 */
-	public function data_wildcard_attribute_prefixes() {
+	public static function data_wildcard_attribute_prefixes() {
 		return array(
 			// Ends correctly.
 			array( 'data-*', true ),
@@ -2101,7 +2108,7 @@ EOF;
 	 *
 	 * @return array[]
 	 */
-	public function data_wp_kses_style_attr_decodes_entities_before_css_filtering() {
+	public static function data_wp_kses_style_attr_decodes_entities_before_css_filtering() {
 		return array(
 			'background image URL with single quotes' => array(
 				'<div style="background-image: url(\'https://localhost/image.jpg\');"></div>',
@@ -2145,7 +2152,7 @@ EOF;
 	 *
 	 * @return array Nested array of input, expected pairs.
 	 */
-	public function data_kses_style_attr_with_url() {
+	public static function data_kses_style_attr_with_url() {
 		return array(
 			/*
 			 * Valid use cases.
@@ -2297,7 +2304,7 @@ EOF;
 	 *     }
 	 * }
 	 */
-	public function data_safecss_filter_attr_filtered() {
+	public static function data_safecss_filter_attr_filtered() {
 		return array(
 
 			// A single attribute name, with a single value.
@@ -2423,7 +2430,7 @@ EOF;
 	/**
 	 * Data provider for test_wp_kses_object_tag_allowed().
 	 */
-	public function data_wp_kses_object_tag_allowed() {
+	public static function data_wp_kses_object_tag_allowed() {
 		return array(
 			'valid value for type'                    => array(
 				'<object type="application/pdf" data="https://' . WP_TESTS_DOMAIN . '/foo.pdf" />',
@@ -2534,7 +2541,7 @@ EOF;
 	/**
 	 * Data provider for test_wp_kses_object_data_url_with_port_number_allowed().
 	 */
-	public function data_wp_kses_object_data_url_with_port_number_allowed() {
+	public static function data_wp_kses_object_data_url_with_port_number_allowed() {
 		return array(
 			'url with port number'                   => array(
 				'<object type="application/pdf" data="https://example.org:8888/cat/foo.pdf" />',
@@ -2665,7 +2672,7 @@ HTML;
 	/**
 	 * Data provider for test_wp_kses_allowed_values_list().
 	 */
-	public function data_wp_kses_allowed_values_list() {
+	public static function data_wp_kses_allowed_values_list() {
 		$data = array(
 			'valid dir attribute value'             => array(
 				'<p dir="ltr">foo</p>',
@@ -2723,7 +2730,7 @@ HTML;
 	/**
 	 * Data provider for test_wp_kses_required_attribute().
 	 */
-	public function data_wp_kses_required_attribute() {
+	public static function data_wp_kses_required_attribute() {
 		$data = array(
 			'valid dir attribute value'             => array(
 				'<p dir="ltr">foo</p>', // Test HTML.
@@ -2844,7 +2851,7 @@ HTML;
 	 *
 	 * @return array Nested array of input, expected pairs.
 	 */
-	public function data_wp_kses_xml_named_entities() {
+	public static function data_wp_kses_xml_named_entities() {
 		return array(
 			// Empty string value testing.
 			'empty string'       => array(
@@ -2913,7 +2920,7 @@ HTML;
 	 *
 	 * @return array
 	 */
-	public function data_kses_globals_are_defined() {
+	public static function data_kses_globals_are_defined() {
 		$required_kses_globals = array(
 			'allowedposttags',
 			'allowedtags',
@@ -2921,7 +2928,7 @@ HTML;
 			'allowedxmlentitynames',
 		);
 
-		return $this->text_array_to_dataprovider( $required_kses_globals );
+		return self::text_array_to_dataprovider( $required_kses_globals );
 	}
 
 	/**
@@ -2946,7 +2953,7 @@ HTML;
 	 *
 	 * @return array
 	 */
-	public function data_target_attribute_preserved_in_descriptions() {
+	public static function data_target_attribute_preserved_in_descriptions() {
 		return array(
 			array(
 				'user_description',
@@ -2983,7 +2990,7 @@ HTML;
 	 *
 	 * @return array
 	 */
-	public function data_allowed_attributes_in_descriptions() {
+	public static function data_allowed_attributes_in_descriptions() {
 		return array(
 			array(
 				'user_description',
@@ -2994,5 +3001,182 @@ HTML;
 				array( 'target', 'href', 'rel' ),
 			),
 		);
+	}
+
+	/**
+	 * Tests that the pre_kses filter receives its documented context arguments.
+	 *
+	 * @ticket 65819
+	 * @covers ::wp_kses_hook
+	 */
+	public function test_pre_kses_filter_receives_context_arguments() {
+		$received = null;
+		$filter   = static function ( $content, $allowed_html, $allowed_protocols ) use ( &$received ) {
+			$received = array( $content, $allowed_html, $allowed_protocols );
+			return $content;
+		};
+
+		// Run before the default priority-10 filters so the probe sees these exact inputs.
+		add_filter( 'pre_kses', $filter, 9, 3 );
+		try {
+			wp_kses_hook( 'content', 'data', array( 'http', 'https' ) );
+		} finally {
+			remove_filter( 'pre_kses', $filter, 9 );
+		}
+
+		$this->assertSame(
+			array( 'content', 'data', array( 'http', 'https' ) ),
+			$received
+		);
+	}
+
+	/**
+	 * Tests character reference handling in text nodes and attribute values.
+	 *
+	 * @ticket 66673
+	 *
+	 * @dataProvider data_wp_kses_preserves_escaped_character_references
+	 *
+	 * @param string     $input             HTML to sanitize.
+	 * @param string     $expected          Expected sanitized HTML.
+	 * @param array|null $allowed_html      Optional. Allowed HTML configuration. Defaults to the post context.
+	 * @param string[]   $allowed_protocols Optional. Allowed URL protocols. Empty uses wp_allowed_protocols().
+	 */
+	public function test_wp_kses_preserves_escaped_character_references( string $input, string $expected, ?array $allowed_html = null, array $allowed_protocols = array() ): void {
+		$this->assertSame(
+			$expected,
+			wp_kses( $input, $allowed_html ?? 'post', $allowed_protocols ),
+			'Should have preserved original text escaping where possible.'
+		);
+	}
+
+	/**
+	 * Data provider for test_wp_kses_preserves_escaped_character_references().
+	 *
+	 * @return array[]
+	 */
+	public static function data_wp_kses_preserves_escaped_character_references(): array {
+		return array(
+			'code block with decimal entity'               => array(
+				'<pre class="wp-block-code"><code>&#91;audio src="https://example.com/a.mp3"]</code></pre>',
+				'<pre class="wp-block-code"><code>&#91;audio src="https://example.com/a.mp3"]</code></pre>',
+			),
+			'code block with hexadecimal entity'           => array(
+				'<pre class="wp-block-code"><code>&#x5b;audio src="https://example.com/a.mp3"]</code></pre>',
+				'<pre class="wp-block-code"><code>&#x5B;audio src="https://example.com/a.mp3"]</code></pre>',
+			),
+			'code block with named entity'                 => array(
+				'<pre class="wp-block-code"><code>&lbrack;audio src="https://example.com/a.mp3"]</code></pre>',
+				'<pre class="wp-block-code"><code>&lbrack;audio src="https://example.com/a.mp3"]</code></pre>',
+			),
+			'leading zeros and missing semicolon'          => array(
+				'<code>&#0091;gallery]</code> and <p>&#91gallery]</p>',
+				'<code>&#91;gallery]</code> and <p>&#91;gallery]</p>',
+			),
+			'literal brackets remain unescaped'            => array(
+				'<code>[gallery]</code> and <p>[gallery]</p>',
+				'<code>[gallery]</code> and <p>[gallery]</p>',
+			),
+			'disallowed code element keeps entity'         => array(
+				'<code>&#91;gallery]</code>',
+				'&#91;gallery]',
+				array( 'p' => array() ),
+			),
+			'existing entities remain untouched'           => array(
+				'<p>&lt;tag&gt; &amp; &nbsp;&mdash;&#60;</p>',
+				'<p>&lt;tag&gt; &amp; &nbsp;&mdash;&#60;</p>',
+			),
+			'stray ampersand and angle brackets'           => array(
+				'<p>AT&T & 1 < 2 > 0</p>',
+				'<p>AT&amp;T &amp; 1 &lt; 2 &gt; 0</p>',
+			),
+			'pre leading newline preserved'                => array(
+				"<pre>\n\nHello</pre>",
+				"<pre>\n\nHello</pre>",
+			),
+			'pre leading escaped newline preserved'        => array(
+				"<pre>&NewLine;\nHello</pre>",
+				"<pre>&NewLine;\nHello</pre>",
+			),
+			'pre leading escaped newline preserved after skipped tags' => array(
+				"<pre><img>&NewLine;\nHello</pre>",
+				"<pre>\n&NewLine;\nHello</pre>",
+				array( 'pre' => true ),
+			),
+			'newline normalization after skipped tags'     => array(
+				"<p>A\r<drop></drop>\nB</p>",
+				"<p>A\n\nB</p>",
+				array( 'p' => true ),
+			),
+			'character references do not merge after skipped tags' => array(
+				'<p>&not<drop></drop>in;</p>',
+				'<p>&not;in;</p>',
+			),
+			'stripped pre consumes a leading LF reference' => array(
+				'<pre>&NewLine;Hello</pre>',
+				'Hello',
+				array(),
+			),
+			'leading NUL precedes LF in a stripped pre'    => array(
+				"<pre>\x00\nHello</pre>",
+				"\nHello",
+				array(),
+			),
+			'pre pads a referenced CR'                     => array(
+				'<pre>&#13;Hello</pre>',
+				"<pre>\n&#13;Hello</pre>",
+			),
+			'quoted attribute with whitespace around the equals sign' => array(
+				"<p title \t=  '&#65;'>x</p>",
+				'<p title="&#65;">x</p>',
+			),
+			'unquoted attribute ending in a quote'         => array(
+				'<p title=one"&#65;two">x</p>',
+				'<p title="one&quot;Atwo&quot;">x</p>',
+			),
+		);
+	}
+
+	/**
+	 * Tests that shortcodes inside Code blocks do not execute after wp_kses_post().
+	 *
+	 * @ticket 66673
+	 */
+	public function test_shortcode_in_code_block_does_not_run_after_wp_kses_post(): void {
+		$callback_calls = 0;
+
+		add_shortcode(
+			'kses_code_test',
+			static function () use ( &$callback_calls ) {
+				++$callback_calls;
+				return 'rendered-shortcode';
+			}
+		);
+
+		try {
+			$input     = '<pre class="wp-block-code"><code>&#91;kses_code_test]</code></pre><p>[kses_code_test]</p>';
+			$sanitized = wp_kses_post( $input );
+
+			$this->assertSame(
+				'<pre class="wp-block-code"><code>&#91;kses_code_test]</code></pre><p>[kses_code_test]</p>',
+				$sanitized,
+				'wp_kses_post() should keep &#91; encoded inside the Code block while preserving [ outside it.'
+			);
+
+			$rendered = do_shortcode( $sanitized );
+
+			$this->assertSame(
+				1,
+				$callback_calls,
+				'do_shortcode() should only execute the shortcode outside the Code block.'
+			);
+			$this->assertSame(
+				'<pre class="wp-block-code"><code>&#091;kses_code_test]</code></pre><p>rendered-shortcode</p>',
+				$rendered,
+				'Rendered output should leave the Code block shortcode example unexecuted.'
+			);
+		} finally {
+			remove_shortcode( 'kses_code_test' );
+		}
 	}
 }

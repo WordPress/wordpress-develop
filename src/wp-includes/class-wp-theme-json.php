@@ -24,6 +24,7 @@ class WP_Theme_JSON {
 	 *
 	 * @since 5.8.0
 	 * @var array
+	 * @phpstan-var array{ version?: int, settings?: array<string, mixed>, styles?: array<string, mixed>, ...<string, mixed> }
 	 */
 	protected $theme_json = null;
 
@@ -259,6 +260,7 @@ class WP_Theme_JSON {
 	 * @since 7.0.0 Added `dimensions.width` and `dimensions.height`.
 	 *              Added `text-indent` property.
 	 * @since 7.1.0 Added `min-width` and `text-shadow`.
+	 * @since 7.2.0 Added `background-clip`.
 	 * @var array
 	 */
 	const PROPERTIES_METADATA = array(
@@ -270,6 +272,7 @@ class WP_Theme_JSON {
 		'background-repeat'                 => array( 'background', 'backgroundRepeat' ),
 		'background-size'                   => array( 'background', 'backgroundSize' ),
 		'background-attachment'             => array( 'background', 'backgroundAttachment' ),
+		'background-clip'                   => array( 'background', 'backgroundClip' ),
 		'border-radius'                     => array( 'border', 'radius' ),
 		'border-top-left-radius'            => array( 'border', 'radius', 'topLeft' ),
 		'border-top-right-radius'           => array( 'border', 'radius', 'topRight' ),
@@ -428,6 +431,7 @@ class WP_Theme_JSON {
 	 *              Added support for `dimensions.width` and `dimensions.height`.
 	 *              Added support for `typography.textIndent`.
 	 * @since 7.1.0 Added `viewport` property.
+	 * @since 7.2.0 Added `background.backgroundClip` property.
 	 *              Added support for `background.gradient`, `dimensions.minWidth` and `blockVisibility.allowEditing`.
 	 * @since 7.2.0 Added support for `typography.textShadow`, `typography.textShadowPresets`,
 	 *              and `typography.defaultTextShadowPresets`.
@@ -437,6 +441,7 @@ class WP_Theme_JSON {
 		'appearanceTools'               => null,
 		'useRootPaddingAwareAlignments' => null,
 		'background'                    => array(
+			'backgroundClip'  => null,
 			'backgroundImage' => null,
 			'backgroundSize'  => null,
 			'gradient'        => null,
@@ -582,10 +587,12 @@ class WP_Theme_JSON {
 	 * @since 7.0.0 Added support for `dimensions.width` and `dimensions.height`.
 	 * @since 7.1.0 Added support for `background.gradient`,`dimensions.minWidth`,
 	 *              and `typography.textShadow`.
+	 * @since 7.2.0 Added support for `background.backgroundClip`.
 	 * @var array
 	 */
 	const VALID_STYLES = array(
 		'background' => array(
+			'backgroundClip'       => null,
 			'backgroundImage'      => null,
 			'backgroundPosition'   => null,
 			'backgroundRepeat'     => null,
@@ -651,10 +658,10 @@ class WP_Theme_JSON {
 	/**
 	 * Defines which pseudo selectors are enabled for which elements.
 	 *
-	 * The order of the selectors should be: link, any-link, visited, hover, focus, focus-visible, active.
-	 * This is to ensure the user action (hover, focus and active) styles have a higher
-	 * specificity than the visited styles, which in turn have a higher specificity than
-	 * the unvisited styles.
+	 * The selector order controls the cascade when multiple states match. Link and button
+	 * selectors follow the LVHA order, with focus-visible immediately after focus. Text input
+	 * validation states come before the focus states because an edited field can match both
+	 * at once, so user action styles must be output last to win.
 	 *
 	 * See https://core.trac.wordpress.org/ticket/56928.
 	 * Note: this will affect both top-level and block-level elements.
@@ -663,17 +670,22 @@ class WP_Theme_JSON {
 	 * @since 6.2.0 Added support for ':link' and ':any-link'.
 	 * @since 6.8.0 Added support for ':focus-visible'.
 	 * @since 6.9.0 Added `textInput` and `select` elements.
+	 * @since 7.2.0 Added ':required', ':user-valid', ':user-invalid', ':focus', ':focus-visible',
+	 *              and '::placeholder' support for the text input element.
+	 * @since 7.2.0 Added ':hover', ':focus', ':focus-visible', and ':active' support for the select element.
 	 * @var array
 	 */
 	const VALID_ELEMENT_PSEUDO_SELECTORS = array(
-		'link'   => array( ':link', ':any-link', ':visited', ':hover', ':focus', ':focus-visible', ':active' ),
-		'button' => array( ':link', ':any-link', ':visited', ':hover', ':focus', ':focus-visible', ':active' ),
+		'link'      => array( ':link', ':any-link', ':visited', ':hover', ':focus', ':focus-visible', ':active' ),
+		'button'    => array( ':link', ':any-link', ':visited', ':hover', ':focus', ':focus-visible', ':active' ),
+		'textInput' => array( ':required', ':user-valid', ':user-invalid', ':focus', ':focus-visible', '::placeholder' ),
+		'select'    => array( ':hover', ':focus', ':focus-visible', ':active' ),
 	);
 
 	/**
 	 * The valid pseudo-selectors that can be used for blocks.
 	 *
-	 * @since 7.0
+	 * @since 7.0.0
 	 * @var array
 	 */
 	const VALID_BLOCK_PSEUDO_SELECTORS = array(
@@ -730,10 +742,16 @@ class WP_Theme_JSON {
 	 *
 	 *     @type bool $include_desktop Whether to include the desktop media query. Default false.
 	 * }
-	 * @return array Responsive media queries.
+	 * @return array<string, string> Responsive media queries, keyed by style-state name.
+	 *
+	 * @phpstan-return array{
+	 *     '@mobile'?: non-falsy-string,
+	 *     '@tablet'?: non-falsy-string,
+	 *     '@desktop'?: non-falsy-string,
+	 * }
 	 */
 	public static function get_viewport_media_queries( $viewport_settings = null, $options = array() ) {
-		$breakpoints = self::sanitize_viewport_settings( $viewport_settings );
+		$breakpoints = WP_Theme_JSON_Sanitizer::sanitize_viewport_settings( $viewport_settings );
 
 		$responsive_media_queries = array();
 
@@ -766,118 +784,11 @@ class WP_Theme_JSON {
 	}
 
 	/**
-	 * Checks whether a viewport breakpoint value is a safe CSS length.
-	 *
-	 * Viewport breakpoints are limited to numeric `px`, `em`, and `rem` lengths.
-	 * CSS functions, percentages, and other units are rejected because breakpoint
-	 * values are interpolated into generated media queries.
-	 *
-	 * @since 7.1.0
-	 *
-	 * @param mixed $value Value to check.
-	 * @return bool Whether the value is valid.
-	 */
-	private static function is_valid_viewport_breakpoint_size( $value ) {
-		if ( ! is_string( $value ) ) {
-			return false;
-		}
-
-		$value = trim( $value );
-		if ( '' === $value ) {
-			return false;
-		}
-
-		return 1 === preg_match( '/^(?:\d+|\d*\.\d+)(?:px|em|rem)$/', $value );
-	}
-
-	/**
-	 * Converts a valid viewport breakpoint size to pixels for ordering checks.
-	 *
-	 * Generated media queries keep the original units. This method only
-	 * normalizes values so `mobile` and `tablet` can be compared safely. `em`
-	 * and `rem` lengths use a 16px base for comparison.
-	 *
-	 * @since 7.1.0
-	 *
-	 * @param mixed $value Viewport breakpoint size.
-	 * @return float|null Viewport breakpoint size in pixels, or null when invalid.
-	 */
-	private static function get_viewport_breakpoint_value_in_pixels( $value ) {
-		if ( ! self::is_valid_viewport_breakpoint_size( $value ) ) {
-			return null;
-		}
-
-		$value = trim( $value );
-		$unit  = substr( $value, -3 );
-		if ( 'rem' === $unit ) {
-			$number = (float) substr( $value, 0, -3 );
-		} else {
-			$unit   = substr( $value, -2 );
-			$number = (float) substr( $value, 0, -2 );
-		}
-
-		/*
-		 * Use the most common browser default font size as the base for em/rem
-		 * media query conversions. This pixel value is only used to compare
-		 * breakpoint order; generated media queries keep the original units.
-		 */
-		return 'px' === $unit ? $number : $number * 16;
-	}
-
-	/**
-	 * Sanitizes and normalizes viewport breakpoint settings.
-	 *
-	 * Keeps only supported breakpoint keys, trims valid CSS lengths, and returns
-	 * the default breakpoints when no valid custom breakpoint is provided. When
-	 * only one breakpoint is valid, it remains keyed by its configured state and
-	 * uses a single max-width media query. When `tablet` is not larger than
-	 * `mobile`, it is removed.
-	 *
-	 * @since 7.1.0
-	 *
-	 * @param mixed $viewport_settings Viewport settings from theme.json.
-	 * @return array Sanitized viewport breakpoint settings.
-	 */
-	private static function sanitize_viewport_settings( $viewport_settings ) {
-		if ( ! is_array( $viewport_settings ) ) {
-			return static::DEFAULT_VIEWPORT_BREAKPOINTS;
-		}
-
-		$breakpoints = array();
-		foreach ( array_keys( static::DEFAULT_VIEWPORT_BREAKPOINTS ) as $breakpoint ) {
-			$value = $viewport_settings[ $breakpoint ] ?? null;
-			$px    = self::get_viewport_breakpoint_value_in_pixels( $value );
-			if ( null !== $px ) {
-				$breakpoints[ $breakpoint ] = array(
-					'value' => trim( $value ),
-					'px'    => $px,
-				);
-			}
-		}
-
-		if ( empty( $breakpoints ) ) {
-			return static::DEFAULT_VIEWPORT_BREAKPOINTS;
-		}
-
-		if ( 1 === count( $breakpoints ) ) {
-			$breakpoint = key( $breakpoints );
-			return array( $breakpoint => $breakpoints[ $breakpoint ]['value'] );
-		}
-
-		$sanitized = array( 'mobile' => $breakpoints['mobile']['value'] );
-
-		if ( isset( $breakpoints['tablet'] ) && $breakpoints['mobile']['px'] < $breakpoints['tablet']['px'] ) {
-			$sanitized['tablet'] = $breakpoints['tablet']['value'];
-		}
-
-		return $sanitized;
-	}
-
-	/**
 	 * The valid elements that can be found under styles.
 	 *
 	 * @since 5.8.0
 	 * @since 6.1.0 Added `heading`, `button`, and `caption` elements.
+	 * @since 7.2.0 Added `label` element.
 	 * @var string[]
 	 */
 	const ELEMENTS = array(
@@ -894,6 +805,7 @@ class WP_Theme_JSON {
 		// The block classes are necessary to target older content that won't use the new class names.
 		'caption'   => '.wp-element-caption, .wp-block-audio figcaption, .wp-block-embed figcaption, .wp-block-gallery figcaption, .wp-block-image figcaption, .wp-block-table figcaption, .wp-block-video figcaption',
 		'cite'      => 'cite',
+		'label'     => 'label',
 		'textInput' => 'textarea, input:where([type=email],[type=number],[type=password],[type=search],[type=text],[type=tel],[type=url])',
 		'select'    => 'select',
 	);
@@ -920,49 +832,16 @@ class WP_Theme_JSON {
 	);
 
 	/**
-	 * Return the input schema at the root and per origin.
+	 * Calls WP_Theme_JSON_Sanitizer::schema_in_root_and_per_origin(), where the logic now lives.
 	 *
 	 * @since 6.5.0
+	 * @since 7.3.0 Moved to WP_Theme_JSON_Sanitizer.
 	 *
 	 * @param array $schema The base schema.
 	 * @return array The schema at the root and per origin.
-	 *
-	 * Example:
-	 * schema_in_root_and_per_origin(
-	 *   array(
-	 *    'fontFamily' => null,
-	 *    'slug' => null,
-	 *   )
-	 * )
-	 *
-	 * Returns:
-	 * array(
-	 *  'fontFamily' => null,
-	 *  'slug' => null,
-	 *  'default' => array(
-	 *    'fontFamily' => null,
-	 *    'slug' => null,
-	 *  ),
-	 *  'blocks' => array(
-	 *    'fontFamily' => null,
-	 *    'slug' => null,
-	 *  ),
-	 *  'theme' => array(
-	 *     'fontFamily' => null,
-	 *     'slug' => null,
-	 *  ),
-	 *  'custom' => array(
-	 *     'fontFamily' => null,
-	 *     'slug' => null,
-	 *  ),
-	 * )
 	 */
 	protected static function schema_in_root_and_per_origin( $schema ) {
-		$schema_in_root_and_per_origin = $schema;
-		foreach ( static::VALID_ORIGINS as $origin ) {
-			$schema_in_root_and_per_origin[ $origin ] = $schema;
-		}
-		return $schema_in_root_and_per_origin;
+		return WP_Theme_JSON_Sanitizer::schema_in_root_and_per_origin( $schema );
 	}
 
 
@@ -1000,6 +879,15 @@ class WP_Theme_JSON {
 			return $pseudo_declarations;
 		}
 
+		// Nearest first: this node, then its variation's block.
+		$base_styles = array( $node );
+		foreach ( array( $style_variation['path'] ?? null, $block_metadata['path'] ?? null ) as $path ) {
+			$layer = $path ? _wp_array_get( $this->theme_json, $path ) : null;
+			if ( is_array( $layer ) ) {
+				$base_styles[] = $layer;
+			}
+		}
+
 		foreach ( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block_name ] as $pseudo_selector ) {
 			if ( isset( $node[ $pseudo_selector ] ) ) {
 				$pseudo_node = $node[ $pseudo_selector ];
@@ -1021,6 +909,7 @@ class WP_Theme_JSON {
 
 				$combined_selector = static::append_to_selector( $base_selector, $pseudo_selector );
 				$declarations      = static::compute_style_properties( $pseudo_node, $settings, null, null );
+				$declarations      = self::get_state_declarations_with_text_clip_escapes( $declarations, $pseudo_node, $base_styles );
 				$add_declarations( $combined_selector, $declarations );
 			}
 		}
@@ -1203,12 +1092,27 @@ class WP_Theme_JSON {
 	 * @return array Theme json data with shared variation definitions unwrapped under appropriate block types.
 	 */
 	private static function unwrap_shared_block_style_variations( $theme_json, $valid_variations ) {
-		if ( empty( $theme_json['styles']['variations'] ) || empty( $valid_variations ) ) {
+		if ( ! isset( $theme_json['styles'] ) || ! is_array( $theme_json['styles'] ) || ! array_key_exists( 'variations', $theme_json['styles'] ) ) {
 			return $theme_json;
 		}
 
 		$new_theme_json = $theme_json;
 		$variations     = $new_theme_json['styles']['variations'];
+
+		if ( WP_Theme_JSON_Sanitizer::is_collecting() ) {
+			if ( ! is_array( $variations ) ) {
+				WP_Theme_JSON_Sanitizer::add_diagnostic( 'theme_json_expected_object', array( 'styles', 'variations' ) );
+			} else {
+				$registered_variations = array_merge( array(), ...array_values( $valid_variations ) );
+				foreach ( $variations as $variation_name => $variation_data ) {
+					if ( ! in_array( $variation_name, $registered_variations, true ) ) {
+						WP_Theme_JSON_Sanitizer::add_diagnostic( 'theme_json_unregistered_variation', array( 'styles', 'variations', $variation_name ) );
+					} elseif ( ! is_array( $variation_data ) ) {
+						WP_Theme_JSON_Sanitizer::add_diagnostic( 'theme_json_expected_object', array( 'styles', 'variations', $variation_name ) );
+					}
+				}
+			}
+		}
 
 		foreach ( $valid_variations as $block_type => $registered_variations ) {
 			foreach ( $registered_variations as $variation_name ) {
@@ -1280,7 +1184,7 @@ class WP_Theme_JSON {
 	}
 
 	/**
-	 * Sanitizes the input according to the schemas.
+	 * Calls WP_Theme_JSON_Sanitizer::sanitize(), where the logic now lives.
 	 *
 	 * @since 5.8.0
 	 * @since 5.9.0 Added the `$valid_block_names` and `$valid_element_name` parameters.
@@ -1288,6 +1192,7 @@ class WP_Theme_JSON {
 	 * @since 6.6.0 Updated schema to allow extended block style variations.
 	 * @since 7.1.1 Updated schema to allow responsive breakpoint states and pseudo-selectors
 	 *              at the top level of `styles` for block style variation partials.
+	 * @since 7.3.0 Moved to WP_Theme_JSON_Sanitizer.
 	 *
 	 * @param array $input               Structure to sanitize.
 	 * @param array $valid_block_names   List of valid block names.
@@ -1296,254 +1201,45 @@ class WP_Theme_JSON {
 	 * @return array The sanitized output.
 	 */
 	protected static function sanitize( $input, $valid_block_names, $valid_element_names, $valid_variations ) {
-		$output = array();
+		return WP_Theme_JSON_Sanitizer::sanitize( $input, $valid_block_names, $valid_element_names, $valid_variations );
+	}
 
-		if ( ! is_array( $input ) ) {
-			return $output;
+	/**
+	 * Determines whether a pseudo selector is a pseudo-element, e.g. '::placeholder'.
+	 *
+	 * Pseudo-elements are not valid inside `:where()`, so rules that target them
+	 * cannot use the `:root :where()` specificity wrapper.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param string|null $pseudo_selector Pseudo selector to check, e.g. ':hover' or '::placeholder'.
+	 * @return bool True if the pseudo selector is a pseudo-element.
+	 */
+	protected static function is_pseudo_element( $pseudo_selector ) {
+		return is_string( $pseudo_selector ) && str_starts_with( $pseudo_selector, '::' );
+	}
+
+	/**
+	 * Builds the specificity-capped selector for a pseudo selector rule.
+	 *
+	 * Pseudo-classes are appended to each part of the base selector inside the
+	 * `:root :where()` wrapper, e.g. `:root :where(a:hover)`. Pseudo-elements are
+	 * not valid inside `:where()`, so they are appended after the wrapper instead,
+	 * e.g. `:root :where(textarea, input)::placeholder`, which keeps the same
+	 * specificity regardless of where the element styles are defined.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param string $base_selector   Selector without the pseudo selector, e.g. 'textarea, input'.
+	 * @param string $pseudo_selector Pseudo selector to apply, e.g. ':hover' or '::placeholder'.
+	 * @return string The selector to use for the rule.
+	 */
+	protected static function get_pseudo_rule_selector( $base_selector, $pseudo_selector ) {
+		if ( static::is_pseudo_element( $pseudo_selector ) ) {
+			return ':root :where(' . $base_selector . ')' . $pseudo_selector;
 		}
 
-		// Preserve only the top most level keys.
-		$output = array_intersect_key( $input, array_flip( static::VALID_TOP_LEVEL_KEYS ) );
-
-		/*
-		 * Remove any rules that are annotated as "top" in VALID_STYLES constant.
-		 * Some styles are only meant to be available at the top-level (e.g.: blockGap),
-		 * hence, the schema for blocks & elements should not have them.
-		 */
-		$styles_non_top_level = static::VALID_STYLES;
-		foreach ( array_keys( $styles_non_top_level ) as $section ) {
-			// array_key_exists() needs to be used instead of isset() because the value can be null.
-			if ( array_key_exists( $section, $styles_non_top_level ) && is_array( $styles_non_top_level[ $section ] ) ) {
-				foreach ( array_keys( $styles_non_top_level[ $section ] ) as $prop ) {
-					if ( 'top' === $styles_non_top_level[ $section ][ $prop ] ) {
-						unset( $styles_non_top_level[ $section ][ $prop ] );
-					}
-				}
-			}
-		}
-
-		// Build the schema based on valid block & element names.
-		$schema                   = array();
-		$schema_styles_elements   = array();
-		$responsive_media_queries = static::get_viewport_media_queries( $input['settings']['viewport'] ?? null );
-
-		/*
-		 * Set allowed element pseudo selectors and responsive breakpoint states.
-		 * Target data structure in schema:
-		 * e.g.
-		 * - top level elements: `$schema['styles']['elements']['link'][':hover']`.
-		 * - block level elements: `$schema['styles']['blocks']['core/button']['elements']['link'][':hover']`.
-		 * - block responsive elements: `$schema['styles']['blocks']['core/button']['@tablet']['elements']['link'][':hover']`.
-		 */
-		foreach ( $valid_element_names as $element ) {
-			$schema_styles_elements[ $element ] = $styles_non_top_level;
-
-			if ( isset( static::VALID_ELEMENT_PSEUDO_SELECTORS[ $element ] ) ) {
-				foreach ( static::VALID_ELEMENT_PSEUDO_SELECTORS[ $element ] as $pseudo_selector ) {
-					$schema_styles_elements[ $element ][ $pseudo_selector ] = $styles_non_top_level;
-				}
-			}
-
-			// Add responsive breakpoint states for elements.
-			foreach ( array_keys( $responsive_media_queries ) as $breakpoint_state ) {
-				$schema_styles_elements[ $element ][ $breakpoint_state ] = $styles_non_top_level;
-			}
-		}
-
-		$schema_styles_blocks   = array();
-		$schema_settings_blocks = array();
-		$breakpoint_states      = array_keys( $responsive_media_queries );
-
-		$common_block_settings = static::VALID_SETTINGS;
-		// `viewport` and `blockVisibility` are global-only settings and cannot be set per block for now.
-		unset(
-			$common_block_settings['viewport'],
-			$common_block_settings['blockVisibility']
-		);
-
-		/*
-		 * Generate a schema for blocks.
-		 * - Block styles can contain `elements`, `variations`, and responsive breakpoint state definitions.
-		 * - Variations definitions cannot be nested.
-		 * - Variations can contain styles for inner `blocks`, `elements`, and responsive breakpoint states.
-		 * - Variation inner `blocks` styles can contain `elements` and responsive breakpoint states.
-		 *
-		 * As each variation needs both a `blocks` schema and responsive `blocks` schemas
-		 * for further nested inner `blocks`, the overall schema is generated in multiple passes.
-		 *
-		 * All blocks start with the same style schema. Build that common schema
-		 * once, then add block-specific pseudo and custom states below.
-		 */
-		$responsive_block_schema             = $styles_non_top_level;
-		$responsive_block_schema['elements'] = $schema_styles_elements;
-
-		$common_block_schema             = $styles_non_top_level;
-		$common_block_schema['elements'] = $schema_styles_elements;
-
-		foreach ( $breakpoint_states as $breakpoint_state ) {
-			$common_block_schema[ $breakpoint_state ] = $responsive_block_schema;
-		}
-
-		foreach ( $valid_block_names as $block ) {
-			$schema_settings_blocks[ $block ] = $common_block_settings;
-			$schema_styles_blocks[ $block ]   = $common_block_schema;
-
-			// Add responsive pseudo-selectors only to blocks that support them.
-			if ( isset( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] ) ) {
-				foreach ( $breakpoint_states as $breakpoint_state ) {
-					foreach ( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] as $pseudo_selector ) {
-						$schema_styles_blocks[ $block ][ $breakpoint_state ][ $pseudo_selector ] = $styles_non_top_level;
-					}
-				}
-			}
-
-			// Add pseudo-selectors for blocks that support them
-			if ( isset( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] ) ) {
-				foreach ( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] as $pseudo_selector ) {
-					$schema_styles_blocks[ $block ][ $pseudo_selector ] = $styles_non_top_level;
-				}
-			}
-
-			// Add custom states for blocks that support them (e.g. '-current' for navigation).
-			if ( isset( static::VALID_BLOCK_CUSTOM_STATES[ $block ] ) ) {
-				foreach ( static::VALID_BLOCK_CUSTOM_STATES[ $block ] as $custom_state ) {
-					$custom_state_schema = $styles_non_top_level;
-					/*
-					 * The same pseudo-selectors valid for the block at the top level
-					 * are also valid within each custom state.
-					 */
-					if ( isset( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] ) ) {
-						foreach ( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] as $pseudo ) {
-							$custom_state_schema[ $pseudo ] = $styles_non_top_level;
-						}
-					}
-					$schema_styles_blocks[ $block ][ $custom_state ] = $custom_state_schema;
-				}
-			}
-		}
-
-		$block_style_variation_styles             = static::VALID_STYLES;
-		$block_style_variation_styles['blocks']   = $schema_styles_blocks;
-		$block_style_variation_styles['elements'] = $schema_styles_elements;
-
-		foreach ( $valid_block_names as $block ) {
-			// Build the schema for each block style variation.
-			$style_variation_names = array();
-			if (
-				! empty( $input['styles']['blocks'][ $block ]['variations'] ) &&
-				is_array( $input['styles']['blocks'][ $block ]['variations'] ) &&
-				isset( $valid_variations[ $block ] )
-			) {
-				$style_variation_names = array_intersect(
-					array_keys( $input['styles']['blocks'][ $block ]['variations'] ),
-					$valid_variations[ $block ]
-				);
-			}
-
-			$schema_styles_variations = array();
-			if ( ! empty( $style_variation_names ) ) {
-				foreach ( $style_variation_names as $variation_name ) {
-					$variation_schema = $block_style_variation_styles;
-
-					// Add responsive breakpoint states to block style variations.
-					foreach ( array_keys( $responsive_media_queries ) as $breakpoint_state ) {
-						$variation_schema[ $breakpoint_state ]             = $styles_non_top_level;
-						$variation_schema[ $breakpoint_state ]['elements'] = $schema_styles_elements;
-
-						if ( isset( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] ) ) {
-							foreach ( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] as $pseudo_selector ) {
-								$variation_schema[ $breakpoint_state ][ $pseudo_selector ] = $styles_non_top_level;
-							}
-						}
-					}
-
-					// Add pseudo-selectors to variations for blocks that support them
-					if ( isset( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] ) ) {
-						foreach ( static::VALID_BLOCK_PSEUDO_SELECTORS[ $block ] as $pseudo_selector ) {
-							$variation_schema[ $pseudo_selector ] = $styles_non_top_level;
-						}
-					}
-
-					$schema_styles_variations[ $variation_name ] = $variation_schema;
-				}
-			}
-
-			$schema_styles_blocks[ $block ]['variations'] = $schema_styles_variations;
-		}
-
-		$schema['styles']                                 = static::VALID_STYLES;
-		$schema['styles']['blocks']                       = $schema_styles_blocks;
-		$schema['styles']['elements']                     = $schema_styles_elements;
-		$schema['settings']                               = static::VALID_SETTINGS;
-		$schema['settings']['blocks']                     = $schema_settings_blocks;
-		$schema['settings']['typography']['fontFamilies'] = static::schema_in_root_and_per_origin( static::FONT_FAMILY_SCHEMA );
-
-		/*
-		 * Add block style variation states to the top-level styles schema.
-		 *
-		 * Block style variations defined in a standalone JSON partial within a
-		 * theme's `styles` directory declare their styles at the root of the
-		 * `styles` object, so they are sanitized against the top-level schema.
-		 * It needs to allow the same states that are allowed for variations
-		 * declared inline in theme.json, otherwise those states are silently
-		 * removed as unknown keys.
-		 *
-		 * The `blockTypes` property is only present on block style variation
-		 * partials, so it both identifies the config as a variation and
-		 * determines which pseudo-selectors are valid for it. Regular
-		 * theme.json files are unaffected.
-		 */
-		if ( ! empty( $input['blockTypes'] ) && is_array( $input['blockTypes'] ) ) {
-			$variation_pseudo_selectors = array();
-			foreach ( $input['blockTypes'] as $variation_block_type ) {
-				if ( is_string( $variation_block_type ) && isset( static::VALID_BLOCK_PSEUDO_SELECTORS[ $variation_block_type ] ) ) {
-					$variation_pseudo_selectors = array_merge(
-						$variation_pseudo_selectors,
-						static::VALID_BLOCK_PSEUDO_SELECTORS[ $variation_block_type ]
-					);
-				}
-			}
-			$variation_pseudo_selectors = array_unique( $variation_pseudo_selectors );
-
-			foreach ( array_keys( $responsive_media_queries ) as $breakpoint_state ) {
-				$schema['styles'][ $breakpoint_state ]             = $styles_non_top_level;
-				$schema['styles'][ $breakpoint_state ]['elements'] = $schema_styles_elements;
-
-				foreach ( $variation_pseudo_selectors as $pseudo_selector ) {
-					$schema['styles'][ $breakpoint_state ][ $pseudo_selector ] = $styles_non_top_level;
-				}
-			}
-
-			foreach ( $variation_pseudo_selectors as $pseudo_selector ) {
-				$schema['styles'][ $pseudo_selector ] = $styles_non_top_level;
-			}
-		}
-
-		// Remove anything that's not present in the schema.
-		foreach ( array( 'styles', 'settings' ) as $subtree ) {
-			if ( ! isset( $input[ $subtree ] ) ) {
-				continue;
-			}
-
-			if ( ! is_array( $input[ $subtree ] ) ) {
-				unset( $output[ $subtree ] );
-				continue;
-			}
-
-			$result = static::remove_keys_not_in_schema( $input[ $subtree ], $schema[ $subtree ] );
-
-			if ( 'settings' === $subtree && array_key_exists( 'viewport', $input[ $subtree ] ) ) {
-				$result['viewport'] = self::sanitize_viewport_settings( $input[ $subtree ]['viewport'] );
-			}
-
-			if ( empty( $result ) ) {
-				unset( $output[ $subtree ] );
-			} else {
-				$output[ $subtree ] = self::resolve_custom_css_format( $result );
-			}
-		}
-
-		return $output;
+		return ':root :where(' . static::append_to_selector( $base_selector, $pseudo_selector ) . ')';
 	}
 
 	/**
@@ -1855,9 +1551,7 @@ class WP_Theme_JSON {
 					$style_selectors = $block_metadata['styleVariations'] ?? array();
 
 					foreach ( $registered_styles[ $block_name ] as $block_style ) {
-						if ( ! isset( $style_selectors[ $block_style['name'] ] ) ) {
-							$style_selectors[ $block_style['name'] ] = static::get_block_style_variation_selector( $block_style['name'], $block_metadata['selector'] );
-						}
+						$style_selectors[ $block_style['name'] ] ??= static::get_block_style_variation_selector( $block_style['name'], $block_metadata['selector'] );
 					}
 
 					static::$blocks_metadata[ $block_name ]['styleVariations'] = $style_selectors;
@@ -1922,64 +1616,18 @@ class WP_Theme_JSON {
 	}
 
 	/**
-	 * Given a tree, removes the keys that are not present in the schema.
-	 *
-	 * It is recursive and modifies the input in-place.
+	 * Calls WP_Theme_JSON_Sanitizer::remove_keys_not_in_schema(), where the logic now lives.
 	 *
 	 * @since 5.8.0
 	 * @since 7.0.0 Added type validation for boolean values.
+	 * @since 7.3.0 Moved to WP_Theme_JSON_Sanitizer.
 	 *
 	 * @param array $tree   Input to process.
 	 * @param array $schema Schema to adhere to.
 	 * @return array The modified $tree.
 	 */
 	protected static function remove_keys_not_in_schema( $tree, $schema ) {
-		if ( ! is_array( $tree ) ) {
-			return $tree;
-		}
-
-		foreach ( $tree as $key => $value ) {
-			// Remove keys not in the schema or with null/empty values.
-			if ( ! array_key_exists( $key, $schema ) ) {
-				unset( $tree[ $key ] );
-				continue;
-			}
-
-			// Validate type if schema specifies a boolean marker.
-			if ( is_bool( $schema[ $key ] ) ) {
-				// Schema expects a boolean value - validate the input matches.
-				if ( ! is_bool( $value ) ) {
-					unset( $tree[ $key ] );
-					continue;
-				}
-				// Type matches, keep the value and continue to next key.
-				continue;
-			}
-
-			if ( is_array( $schema[ $key ] ) ) {
-				if ( ! is_array( $value ) ) {
-					unset( $tree[ $key ] );
-				} elseif ( wp_is_numeric_array( $value ) ) {
-					// If indexed, process each item in the array.
-					foreach ( $value as $item_key => $item_value ) {
-						if ( isset( $schema[ $key ][0] ) && is_array( $schema[ $key ][0] ) ) {
-							$tree[ $key ][ $item_key ] = self::remove_keys_not_in_schema( $item_value, $schema[ $key ][0] );
-						} else {
-							// If the schema does not define a further structure, keep the value as is.
-							$tree[ $key ][ $item_key ] = $item_value;
-						}
-					}
-				} else {
-					// If associative, process as a single object.
-					$tree[ $key ] = self::remove_keys_not_in_schema( $value, $schema[ $key ] );
-
-					if ( empty( $tree[ $key ] ) ) {
-						unset( $tree[ $key ] );
-					}
-				}
-			}
-		}
-		return $tree;
+		return WP_Theme_JSON_Sanitizer::remove_keys_not_in_schema( $tree, $schema );
 	}
 
 	/**
@@ -2191,7 +1839,7 @@ class WP_Theme_JSON {
 				$custom_block_css = $this->theme_json['styles']['blocks'][ $name ]['css'] ?? null;
 				if ( $custom_block_css ) {
 					$selector    = static::$blocks_metadata[ $name ]['selector'];
-					$stylesheet .= $this->process_blocks_custom_css( $custom_block_css, $selector );
+					$stylesheet .= static::process_blocks_custom_css( $custom_block_css, $selector );
 				}
 			}
 		}
@@ -2605,9 +2253,7 @@ class WP_Theme_JSON {
 
 				$target = self::get_feature_selector( $feature_selectors, $preset_metadata['path'][0], $selector );
 
-				if ( ! isset( $vars_by_selector[ $target ] ) ) {
-					$vars_by_selector[ $target ] = array();
-				}
+				$vars_by_selector[ $target ] ??= array();
 
 				foreach ( $values_by_slug as $slug => $value ) {
 					$vars_by_selector[ $target ][] = array(
@@ -3096,6 +2742,8 @@ class WP_Theme_JSON {
 	 * @param string $selector         The style block selector.
 	 * @param bool   $use_root_padding Whether to add custom properties at root level.
 	 * @return array Returns the modified $declarations.
+	 *
+	 * @phpstan-return list<array{ name: non-falsy-string, value: scalar }>
 	 */
 	protected static function compute_style_properties( $styles, $settings = array(), $properties = null, $theme_json = null, $selector = null, $use_root_padding = null ) {
 		if ( empty( $styles ) ) {
@@ -3198,6 +2846,34 @@ class WP_Theme_JSON {
 				'name'  => $css_property,
 				'value' => $value,
 			);
+
+			/*
+			 * Background clipping needs vendor prefixed properties for
+			 * cross-browser support. The `text` value clips the background to
+			 * the text and makes it visible through a transparent fill. The box
+			 * values only reset the fill color, to cancel any inherited text
+			 * clipping. `-webkit-background-clip` is an alias of
+			 * `background-clip` in Chromium, so resetting it would discard the
+			 * value set above. Values outside the set the style engine accepts
+			 * get neither, so a typo cannot reset the fill color.
+			 */
+			if ( 'background-clip' === $css_property ) {
+				if ( 'text' === $value ) {
+					$declarations[] = array(
+						'name'  => '-webkit-background-clip',
+						'value' => 'text',
+					);
+					$declarations[] = array(
+						'name'  => '-webkit-text-fill-color',
+						'value' => 'transparent',
+					);
+				} elseif ( in_array( $value, array( 'border-box', 'padding-box', 'content-box' ), true ) ) {
+					$declarations[] = array(
+						'name'  => '-webkit-text-fill-color',
+						'value' => 'currentColor',
+					);
+				}
+			}
 		}
 
 		// If a variable value is added to the root, the corresponding property should be removed.
@@ -3896,6 +3572,108 @@ class WP_Theme_JSON {
 	}
 
 	/**
+	 * Returns the node keys that hold a state's styles: a breakpoint, a pseudo
+	 * state or a custom state.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param array<string, mixed> $settings Settings from theme.json.
+	 * @return string[] Style-state keys.
+	 *
+	 * @phpstan-return list<non-falsy-string>
+	 */
+	private static function get_style_state_keys( array $settings ): array {
+		$keys = array_keys( static::get_viewport_media_queries( $settings['viewport'] ?? null ) );
+
+		foreach ( static::VALID_BLOCK_PSEUDO_SELECTORS as $pseudo_selectors ) {
+			$keys = array_merge( $keys, $pseudo_selectors );
+		}
+
+		foreach ( static::VALID_ELEMENT_PSEUDO_SELECTORS as $pseudo_selectors ) {
+			$keys = array_merge( $keys, $pseudo_selectors );
+		}
+
+		foreach ( static::VALID_BLOCK_CUSTOM_STATES as $custom_states ) {
+			$keys = array_merge( $keys, $custom_states );
+		}
+
+		return array_values( array_unique( $keys ) );
+	}
+
+	/**
+	 * Returns the style objects a state node layers over, nearest first.
+	 *
+	 * Drops the path's state keys (e.g. `@mobile`) from the innermost outward.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param string[]             $path     Path to the node within the theme.json tree.
+	 * @param array<string, mixed> $tree     The theme.json tree to read from.
+	 * @param array<string, mixed> $settings Settings from theme.json.
+	 * @return array[] Style objects, nearest first.
+	 */
+	private static function get_state_base_styles( array $path, array $tree, array $settings ): array {
+		$state_keys  = self::get_style_state_keys( $settings );
+		$base_path   = $path;
+		$base_styles = array();
+
+		foreach ( array_reverse( array_keys( $path ) ) as $index ) {
+			if ( ! in_array( $path[ $index ], $state_keys, true ) ) {
+				continue;
+			}
+
+			unset( $base_path[ $index ] );
+			$layer = _wp_array_get( $tree, array_values( $base_path ) );
+			if ( is_array( $layer ) ) {
+				$base_styles[] = $layer;
+			}
+		}
+
+		return $base_styles;
+	}
+
+	/**
+	 * Adds the declarations a state needs to escape a text clip set below it.
+	 *
+	 * @since 7.2.0
+	 *
+	 * @param array[]              $declarations Declarations generated for the state.
+	 * @param array<string, mixed> $state_style  State style object.
+	 * @param array[]              $base_styles  Style objects the state layers over, nearest first.
+	 * @return array[] Declarations with the escapes applied where needed.
+	 *
+	 * @phpstan-param list<array{ name: non-falsy-string, value: scalar }> $declarations
+	 * @phpstan-return list<array{ name: non-falsy-string, value: scalar }>
+	 */
+	private static function get_state_declarations_with_text_clip_escapes( array $declarations, array $state_style, array $base_styles ): array {
+		$base_clip = '';
+		foreach ( $base_styles as $base_style ) {
+			if ( ! empty( $base_style['background']['backgroundClip'] ) ) {
+				$base_clip = is_string( $base_style['background']['backgroundClip'] ) ? $base_style['background']['backgroundClip'] : '';
+				break;
+			}
+		}
+
+		if ( 'text' !== $base_clip ) {
+			return $declarations;
+		}
+
+		$escapes = array_merge(
+			wp_get_state_text_clip_escape( $state_style, $base_clip ),
+			wp_get_state_text_fill_reset( $state_style )
+		);
+
+		foreach ( $escapes as $name => $value ) {
+			$declarations[] = array(
+				'name'  => $name,
+				'value' => $value,
+			);
+		}
+
+		return $declarations;
+	}
+
+	/**
 	 * Gets the CSS rules for a particular block from theme.json.
 	 *
 	 * @since 6.1.0
@@ -3980,7 +3758,7 @@ class WP_Theme_JSON {
 
 				// Store custom CSS for the style variation.
 				if ( isset( $style_variation_node['css'] ) ) {
-					$style_variation_custom_css[ $style_variation['selector'] ] = $this->process_blocks_custom_css( $style_variation_node['css'], $variation_css_selector );
+					$style_variation_custom_css[ $style_variation['selector'] ] = static::process_blocks_custom_css( $style_variation_node['css'], $variation_css_selector );
 				}
 
 				// Store variation metadata and node for layout styles generation.
@@ -4030,6 +3808,11 @@ class WP_Theme_JSON {
 
 					// Process base properties for this breakpoint.
 					$breakpoint_declarations = static::compute_style_properties( $breakpoint_node, $settings, null, $this->theme_json );
+					$breakpoint_declarations = self::get_state_declarations_with_text_clip_escapes(
+						$breakpoint_declarations,
+						$breakpoint_node,
+						array( $style_variation_node, $node )
+					);
 					if ( ! empty( $breakpoint_declarations ) ) {
 						$base_ruleset              = static::to_ruleset( ':root :where(' . $style_variation['selector'] . ')', $breakpoint_declarations );
 						$variation_responsive_css .= $breakpoint_media . '{' . $base_ruleset . '}';
@@ -4098,7 +3881,7 @@ class WP_Theme_JSON {
 										continue;
 									}
 
-									$pseudo_selector_ruleset          = static::to_ruleset( ':root :where(' . static::append_to_selector( $variation_element_selector, $pseudo_selector ) . ')', $pseudo_declarations );
+									$pseudo_selector_ruleset          = static::to_ruleset( static::get_pseudo_rule_selector( $variation_element_selector, $pseudo_selector ), $pseudo_declarations );
 									$variation_responsive_pseudo_css .= $breakpoint_media . '{' . $pseudo_selector_ruleset . '}';
 								}
 							}
@@ -4154,11 +3937,18 @@ class WP_Theme_JSON {
 		 * element then compute the style properties for it.
 		 * Otherwise just compute the styles for the default selector as normal.
 		 */
+		$base_styles = self::get_state_base_styles( $block_metadata['path'] ?? array(), $this->theme_json, $settings );
+
 		if ( $pseudo_selector && isset( $node[ $pseudo_selector ] ) &&
 			isset( static::VALID_ELEMENT_PSEUDO_SELECTORS[ $current_element ] )
 			&& in_array( $pseudo_selector, static::VALID_ELEMENT_PSEUDO_SELECTORS[ $current_element ], true )
 		) {
 			$declarations = static::compute_style_properties( $node[ $pseudo_selector ], $settings, null, $this->theme_json, $selector, $use_root_padding );
+			$declarations = self::get_state_declarations_with_text_clip_escapes(
+				$declarations,
+				$node[ $pseudo_selector ],
+				array_merge( array( $node ), $base_styles )
+			);
 		} else {
 			/*
 			 * For block pseudo-selector nodes (e.g. ':hover'), $node has already had any
@@ -4166,6 +3956,7 @@ class WP_Theme_JSON {
 			 * so those properties are not output twice.
 			 */
 			$declarations = static::compute_style_properties( $node, $settings, null, $this->theme_json, $selector, $use_root_padding );
+			$declarations = self::get_state_declarations_with_text_clip_escapes( $declarations, $node, $base_styles );
 		}
 
 		$block_rules = '';
@@ -4235,6 +4026,9 @@ class WP_Theme_JSON {
 		 * Pseudo classes, e.g. :hover, :focus etc., are a class-level selector so
 		 * still need to be wrapped in `:root :where` to cap specificity for nested
 		 * variations etc. Pseudo selectors won't match the ELEMENTS selector exactly.
+		 *
+		 * Pseudo-elements, e.g. ::placeholder, are not valid inside `:where()`, so
+		 * they are appended after the wrapper instead.
 		 */
 		$element_only_selector = $is_root_selector || (
 			$current_element &&
@@ -4245,8 +4039,13 @@ class WP_Theme_JSON {
 		);
 
 		// 2. Generate and append the rules that use the general selector.
-		$general_selector = $element_only_selector ? $selector : ":root :where($selector)";
-		$block_rules     .= static::to_ruleset( $general_selector, $declarations );
+		if ( static::is_pseudo_element( $pseudo_selector ) ) {
+			// The node selector already carries the pseudo-element on each part, so strip it to get the base selector.
+			$general_selector = static::get_pseudo_rule_selector( str_replace( $pseudo_selector, '', $selector ), $pseudo_selector );
+		} else {
+			$general_selector = $element_only_selector ? $selector : ":root :where($selector)";
+		}
+		$block_rules .= static::to_ruleset( $general_selector, $declarations );
 
 		// 3. Generate and append the rules that use the duotone selector.
 		if ( isset( $block_metadata['duotone'] ) && ! empty( $declarations_duotone ) ) {
@@ -4291,7 +4090,7 @@ class WP_Theme_JSON {
 		// 7. Generate and append any custom CSS rules.
 		if ( isset( $node['css'] ) && ! $is_root_selector ) {
 			$css_selector = $css_feature_selector ?? $selector;
-			$block_rules .= $this->process_blocks_custom_css( $node['css'], $css_selector );
+			$block_rules .= static::process_blocks_custom_css( $node['css'], $css_selector );
 		}
 
 		// 8. Wrap the entire block output in a media query if this is a responsive node.
@@ -5133,7 +4932,7 @@ class WP_Theme_JSON {
 		self::preserve_valid_typed_settings( $input, $output, static::VALID_SETTINGS );
 
 		if ( $is_root && array_key_exists( 'viewport', $input ) ) {
-			$output['viewport'] = self::sanitize_viewport_settings( $input['viewport'] );
+			$output['viewport'] = WP_Theme_JSON_Sanitizer::sanitize_viewport_settings( $input['viewport'] );
 		}
 
 		return $output;
@@ -5577,7 +5376,8 @@ class WP_Theme_JSON {
 	private static function compute_spacing_sizes( $spacing_scale ) {
 		/*
 		 * This condition is intentionally missing some checks on ranges for the values in order to
-		 * keep backwards compatibility with the previous implementation.
+		 * keep backwards compatibility with the previous implementation. A zero multiplier is
+		 * rejected because some sizes are computed by dividing by it.
 		 */
 		if (
 			! isset( $spacing_scale['steps'] ) ||
@@ -5590,7 +5390,8 @@ class WP_Theme_JSON {
 			! isset( $spacing_scale['operator'] ) ||
 			( '+' !== $spacing_scale['operator'] && '*' !== $spacing_scale['operator'] ) ||
 			! isset( $spacing_scale['increment'] ) ||
-			! is_numeric( $spacing_scale['increment'] )
+			! is_numeric( $spacing_scale['increment'] ) ||
+			( '*' === $spacing_scale['operator'] && 0.0 === (float) $spacing_scale['increment'] )
 		) {
 			return array();
 		}
@@ -5617,9 +5418,18 @@ class WP_Theme_JSON {
 				break;
 			}
 
+			if ( $below_midpoint_count === $steps_mid_point - 1 ) {
+				$name = __( 'Small' );
+			} else {
+				$name = sprintf(
+					/* translators: %s: Digit to indicate multiple of sizing, eg. 2X-Small. */
+					__( '%sX-Small' ),
+					(string) $x_small_count
+				);
+			}
+
 			$below_sizes[] = array(
-				/* translators: %s: Digit to indicate multiple of sizing, eg. 2X-Small. */
-				'name' => $below_midpoint_count === $steps_mid_point - 1 ? __( 'Small' ) : sprintf( __( '%sX-Small' ), (string) $x_small_count ),
+				'name' => $name,
 				'slug' => (string) $slug,
 				'size' => round( $current_step, 2 ) . $unit,
 			);
@@ -5654,9 +5464,18 @@ class WP_Theme_JSON {
 				? $current_step + $spacing_scale['increment']
 				: ( $spacing_scale['increment'] >= 1 ? $current_step * $spacing_scale['increment'] : $current_step / $spacing_scale['increment'] );
 
+			if ( 0 === $above_midpoint_count ) {
+				$name = __( 'Large' );
+			} else {
+				$name = sprintf(
+					/* translators: %s: Digit to indicate multiple of sizing, eg. 2X-Large. */
+					__( '%sX-Large' ),
+					(string) $x_large_count
+				);
+			}
+
 			$above_sizes[] = array(
-				/* translators: %s: Digit to indicate multiple of sizing, eg. 2X-Large. */
-				'name' => 0 === $above_midpoint_count ? __( 'Large' ) : sprintf( __( '%sX-Large' ), (string) $x_large_count ),
+				'name' => $name,
 				'slug' => (string) $slug,
 				'size' => round( $current_step, 2 ) . $unit,
 			);
@@ -5681,95 +5500,30 @@ class WP_Theme_JSON {
 	}
 
 	/**
-	 * This is used to convert the internal representation of variables to the CSS representation.
-	 * For example, `var:preset|color|vivid-green-cyan` becomes `var(--wp--preset--color--vivid-green-cyan)`.
-	 *
-	 * @since 6.3.0
-	 * @since 7.2.0 Preset reference slugs are kebab-cased to match the generated custom properties.
-	 *
-	 * @param string $value The variable such as var:preset|color|vivid-green-cyan to convert.
-	 * @return string The converted variable.
-	 */
-	private static function convert_custom_properties( $value ) {
-		$prefix     = 'var:';
-		$prefix_len = strlen( $prefix );
-		$token_in   = '|';
-		$token_out  = '--';
-		if ( str_starts_with( $value, $prefix ) ) {
-			$parts = explode( $token_in, substr( $value, $prefix_len ) );
-
-			/*
-			 * The slug of a preset reference is kebab-cased so the resulting
-			 * custom property matches the one generated from the preset,
-			 * whose slug is also kebab-cased (see `get_settings_values_by_slug()`).
-			 * For slugs that are not already kebab-cased (e.g. `n27`), a verbatim
-			 * conversion produces a reference to a custom property that does
-			 * not exist (`--wp--preset--font-family--n27` instead of the
-			 * generated `--wp--preset--font-family--n-27`).
-			 *
-			 * Duotone is the exception: its custom properties are generated by
-			 * `WP_Duotone` from the presets it registers in
-			 * `get_all_global_styles_presets()`. Duotone references are
-			 * kebab-cased all the same: the editor and the JS style engine
-			 * kebab-case the references of every preset type, and
-			 * `WP_Duotone` looks up presets by kebab-cased filter ID.
-			 */
-			if ( 3 === count( $parts ) && 'preset' === $parts[0] ) {
-				$parts[2] = _wp_to_kebab_case( $parts[2] );
-			}
-
-			$value = 'var(--wp--' . implode( $token_out, $parts ) . ')';
-		}
-
-		return $value;
-	}
-
-	/**
-	 * Given a tree, converts the internal representation of variables to the CSS representation.
-	 * It is recursive and modifies the input in-place.
-	 *
-	 * @since 6.3.0
-	 *
-	 * @param array $tree Input to process.
-	 * @return array The modified $tree.
-	 */
-	private static function resolve_custom_css_format( $tree ) {
-		$prefix = 'var:';
-
-		foreach ( $tree as $key => $data ) {
-			if ( is_string( $data ) && str_starts_with( $data, $prefix ) ) {
-				$tree[ $key ] = self::convert_custom_properties( $data );
-			} elseif ( is_array( $data ) ) {
-				$tree[ $key ] = self::resolve_custom_css_format( $data );
-			}
-		}
-
-		return $tree;
-	}
-
-	/**
 	 * Returns the selectors metadata for a block.
 	 *
 	 * @since 6.3.0
 	 *
-	 * @param object $block_type    The block type.
-	 * @param string $root_selector The block's root selector.
-	 * @return array The custom selectors set by the block.
+	 * @param WP_Block_Type $block_type    The block type.
+	 * @param string        $root_selector The block's root selector.
+	 * @return array<string, string|array<string, string>> The custom selectors set by the block.
+	 *
+	 * @phpstan-return array{ root?: string, ...<string, string|array<string, string>> }
 	 */
 	protected static function get_block_selectors( $block_type, $root_selector ) {
 		if ( ! empty( $block_type->selectors ) ) {
 			return $block_type->selectors;
 		}
 
-		$selectors = array( 'root' => $root_selector );
+		$feature_selectors = array();
 		foreach ( static::BLOCK_SUPPORT_FEATURE_LEVEL_SELECTORS as $key => $feature ) {
 			$feature_selector = wp_get_block_css_selector( $block_type, $key );
 			if ( null !== $feature_selector ) {
-				$selectors[ $feature ] = array( 'root' => $feature_selector );
+				$feature_selectors[ $feature ] = array( 'root' => $feature_selector );
 			}
 		}
 
-		return $selectors;
+		return array( 'root' => $root_selector ) + $feature_selectors;
 	}
 
 	/**
@@ -5810,11 +5564,14 @@ class WP_Theme_JSON {
 	 *
 	 * @since 6.3.0
 	 *
-	 * @param array $metadata The related block metadata containing selectors.
-	 * @param array $node     A merged theme.json node for block or variation. Features
-	 *                        promoted to their own selector are removed from it.
-	 * @return array The style declarations for the node's features with custom
-	 *               selectors.
+	 * @param array<string, mixed> $metadata The related block metadata containing selectors.
+	 * @param array<string, mixed> $node     A merged theme.json node for block or variation. Features
+	 *                                       promoted to their own selector are removed from it.
+	 * @return array<string, array[]> The style declarations for the node's features with custom
+	 *                                selectors, keyed by selector.
+	 *
+	 * @phpstan-param array{ selectors?: array{ root?: string, ...<string, string|array<string, string>> } } $metadata
+	 * @phpstan-return array<string, list<array{ name: non-falsy-string, value: scalar }>>
 	 */
 	protected function get_feature_declarations_for_node( $metadata, &$node ) {
 		$declarations = array();
@@ -5834,9 +5591,10 @@ class WP_Theme_JSON {
 				continue;
 			}
 
-			if ( is_array( $feature_selectors ) ) {
+			if ( is_array( $feature_selectors ) && is_array( $node[ $feature ] ) ) {
+				$feature_styles = $node[ $feature ];
 				foreach ( $feature_selectors as $subfeature => $subfeature_selector ) {
-					if ( 'root' === $subfeature || empty( $node[ $feature ][ $subfeature ] ) ) {
+					if ( 'root' === $subfeature || empty( $feature_styles[ $subfeature ] ) ) {
 						continue;
 					}
 
@@ -5846,7 +5604,7 @@ class WP_Theme_JSON {
 					 */
 					$subfeature_node = array(
 						$feature => array(
-							$subfeature => $node[ $feature ][ $subfeature ],
+							$subfeature => $feature_styles[ $subfeature ],
 						),
 					);
 
@@ -5867,8 +5625,9 @@ class WP_Theme_JSON {
 					 * styles will be included under its own selector not the
 					 * block's.
 					 */
-					unset( $node[ $feature ][ $subfeature ] );
+					unset( $feature_styles[ $subfeature ] );
 				}
+				$node[ $feature ] = $feature_styles;
 			}
 
 			/*

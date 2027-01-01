@@ -609,23 +609,31 @@ function get_comment_class( $css_class = '', $comment_id = null, $post = null ) 
  * @param string         $format     Optional. PHP date format. Defaults to the 'date_format' option.
  * @param int|WP_Comment $comment_id Optional. WP_Comment or ID of the comment for which to get the date.
  *                                   Default current comment.
- * @return string The comment's date.
+ * @return string|int|false The comment's date. Integer if `$format` is 'U' or 'G', string otherwise.
+ *                          False on failure.
+ *
+ * @phpstan-return ( $format is 'U'|'G' ? int|false : string|false )
  */
 function get_comment_date( $format = '', $comment_id = 0 ) {
 	$comment = get_comment( $comment_id );
 
-	$_format = ! empty( $format ) ? $format : get_option( 'date_format' );
+	if ( null === $comment ) {
+		// For backward compatibility, failures go through the filter below.
+		$comment_date = false;
+	} else {
+		$_format = ! empty( $format ) ? $format : get_option( 'date_format' );
 
-	$comment_date = mysql2date( $_format, $comment->comment_date );
+		$comment_date = mysql2date( $_format, $comment->comment_date );
+	}
 
 	/**
 	 * Filters the returned comment date.
 	 *
 	 * @since 1.5.0
 	 *
-	 * @param string|int $comment_date Formatted date string or Unix timestamp.
-	 * @param string     $format       PHP date format.
-	 * @param WP_Comment $comment      The comment object.
+	 * @param string|int|false $comment_date Formatted date string or Unix timestamp. False on failure.
+	 * @param string           $format       PHP date format.
+	 * @param WP_Comment|null  $comment      The comment object, or null if it does not exist.
 	 */
 	return apply_filters( 'get_comment_date', $comment_date, $format, $comment );
 }
@@ -1106,7 +1114,10 @@ function comment_text( $comment_id = 0, $args = array() ) {
  *                                   Default true.
  * @param int|WP_Comment $comment_id Optional. WP_Comment or ID of the comment for which to get the time.
  *                                   Default current comment.
- * @return string The formatted time.
+ * @return string|int|false The formatted time. Integer if `$format` is 'U' or 'G', string otherwise.
+ *                          False on failure, or an empty string if the comment does not exist.
+ *
+ * @phpstan-return ( $format is 'U'|'G' ? int|false|'' : string|false )
  */
 function get_comment_time( $format = '', $gmt = false, $translate = true, $comment_id = 0 ) {
 	$comment = get_comment( $comment_id );
@@ -1126,11 +1137,12 @@ function get_comment_time( $format = '', $gmt = false, $translate = true, $comme
 	 *
 	 * @since 1.5.0
 	 *
-	 * @param string|int $comment_time The comment time, formatted as a date string or Unix timestamp.
-	 * @param string     $format       PHP date format.
-	 * @param bool       $gmt          Whether the GMT date is in use.
-	 * @param bool       $translate    Whether the time is translated.
-	 * @param WP_Comment $comment      The comment object.
+	 * @param string|int|false $comment_time The comment time, formatted as a date string or Unix timestamp.
+	 *                                       False on failure.
+	 * @param string           $format       PHP date format.
+	 * @param bool             $gmt          Whether the GMT date is in use.
+	 * @param bool             $translate    Whether the time is translated.
+	 * @param WP_Comment       $comment      The comment object.
 	 */
 	return apply_filters( 'get_comment_time', $comment_time, $format, $gmt, $translate, $comment );
 }
@@ -1183,12 +1195,16 @@ function get_comment_type( $comment_id = 0 ) {
  * Displays the comment type of the current comment.
  *
  * @since 0.71
+ * @since 7.3.0 The default output for a registered comment type other than 'comment',
+ *              such as 'note', falls back to the type's singular name label.
  *
  * @param string|false $comment_text   Optional. String to display for comment type. Default false.
  * @param string|false $trackback_text Optional. String to display for trackback type. Default false.
  * @param string|false $pingback_text  Optional. String to display for pingback type. Default false.
  */
 function comment_type( $comment_text = false, $trackback_text = false, $pingback_text = false ) {
+	$comment_text_overridden = ( false !== $comment_text );
+
 	if ( false === $comment_text ) {
 		$comment_text = _x( 'Comment', 'noun' );
 	}
@@ -1207,7 +1223,14 @@ function comment_type( $comment_text = false, $trackback_text = false, $pingback
 			echo $pingback_text;
 			break;
 		default:
-			echo $comment_text;
+			// Other registered types fall back to their singular label.
+			$comment_type_object = ( $comment_text_overridden || 'comment' === $type ) ? null : get_comment_type_object( $type );
+
+			if ( $comment_type_object ) {
+				echo esc_html( $comment_type_object->labels->singular_name );
+			} else {
+				echo $comment_text;
+			}
 	}
 }
 
@@ -1527,10 +1550,14 @@ function comments_template( $file = '/comments.php', $separate_comments = false 
 			 * @param array $top_level_args {
 			 *     The top level query arguments for the comments template.
 			 *
-			 *     @type bool         $count   Whether to return a comment count.
-			 *     @type string|array $orderby The field(s) to order by.
-			 *     @type int          $post_id The post ID.
-			 *     @type string|array $status  The comment status to limit results by.
+			 *     @type bool               $count              Whether to return a comment count.
+			 *     @type string|array|false $orderby            The field(s) to order by, or false for no order.
+			 *     @type int                $post_id            The post ID.
+			 *     @type string|array       $status             The comment status to limit results by.
+			 *     @type int                $parent             Optional. Parent ID to limit results to, 0 for
+			 *                                                  top-level comments when comments are threaded.
+			 *     @type array<int|string>  $include_unapproved Optional. IDs or email addresses of users whose
+			 *                                                  unapproved comments are included.
 			 * }
 			 */
 			$top_level_args = apply_filters( 'comments_template_top_level_query_args', $top_level_args );

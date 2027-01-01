@@ -116,6 +116,8 @@ $GLOBALS['_wp_deprecated_widgets_callbacks'] = array(
  * @global WP_Widget_Factory $wp_widget_factory
  *
  * @param string|WP_Widget $widget Either the name of a `WP_Widget` subclass or an instance of a `WP_Widget` subclass.
+ *
+ * @phpstan-param class-string<WP_Widget>|WP_Widget $widget
  */
 function register_widget( $widget ) {
 	global $wp_widget_factory;
@@ -138,6 +140,8 @@ function register_widget( $widget ) {
  * @global WP_Widget_Factory $wp_widget_factory
  *
  * @param string|WP_Widget $widget Either the name of a `WP_Widget` subclass or an instance of a `WP_Widget` subclass.
+ *
+ * @phpstan-param class-string<WP_Widget>|WP_Widget $widget
  */
 function unregister_widget( $widget ) {
 	global $wp_widget_factory;
@@ -702,10 +706,13 @@ function dynamic_sidebar( $index = 1 ) {
 		$index = "sidebar-$index";
 	} else {
 		$index = sanitize_title( $index );
-		foreach ( (array) $wp_registered_sidebars as $key => $value ) {
-			if ( sanitize_title( $value['name'] ) === $index ) {
-				$index = $key;
-				break;
+
+		if ( empty( $wp_registered_sidebars[ $index ] ) ) {
+			foreach ( (array) $wp_registered_sidebars as $key => $value ) {
+				if ( sanitize_title( $value['name'] ) === $index ) {
+					$index = $key;
+					break;
+				}
 			}
 		}
 	}
@@ -1714,6 +1721,25 @@ function wp_widget_rss_output( $rss, $args = array() ) {
  *
  * @param array|string $args   Values for input fields.
  * @param array        $inputs Override default display options.
+ *
+ * @phpstan-param array{
+ *     number: int|string,
+ *     error?: string|false,
+ *     title?: string,
+ *     url?: string,
+ *     items?: int,
+ *     show_summary?: int,
+ *     show_author?: int,
+ *     show_date?: int,
+ * } $args
+ * @phpstan-param array{
+ *     title?: bool|'hidden',
+ *     url?: bool|'hidden',
+ *     items?: bool|'hidden',
+ *     show_summary?: bool|'hidden',
+ *     show_author?: bool|'hidden',
+ *     show_date?: bool|'hidden',
+ * } $inputs
  */
 function wp_widget_rss_form( $args, $inputs = null ) {
 	$default_inputs = array(
@@ -1799,6 +1825,17 @@ foreach ( array_keys( $default_inputs ) as $input ) :
  * @param array $widget_rss RSS widget feed data. Expects unescaped data.
  * @param bool  $check_feed Optional. Whether to check feed for errors. Default true.
  * @return array
+ *
+ * @phpstan-return array{
+ *     title: string,
+ *     url: string,
+ *     link: string,
+ *     items: int<1, 20>,
+ *     error: string|false,
+ *     show_summary: int,
+ *     show_author: int,
+ *     show_date: int,
+ * }
  */
 function wp_widget_rss_process( $widget_rss, $check_feed = true ) {
 	$items = (int) $widget_rss['items'];

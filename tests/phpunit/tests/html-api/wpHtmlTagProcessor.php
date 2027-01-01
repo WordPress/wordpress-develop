@@ -320,6 +320,7 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 	 * attribute with an invalid name and thus break syntax.
 	 *
 	 * @ticket 63863
+	 * @ticket 66753
 	 *
 	 * @expectedIncorrectUsage WP_HTML_Tag_Processor::set_attribute
 	 *
@@ -327,7 +328,7 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 	 *
 	 * @param string $invalid_name Invalid attribute name.
 	 */
-	public function test_set_attribute_rejects_invalid_names( $invalid_name ) {
+	public function test_set_attribute_rejects_invalid_names( string $invalid_name ): void {
 		$processor = new WP_HTML_Tag_Processor( '<div>' );
 		$processor->next_tag();
 
@@ -340,9 +341,9 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array[]
+	 * @return array<string, array{0: string}>
 	 */
-	public static function data_invalid_attribute_names() {
+	public static function data_invalid_attribute_names(): array {
 		$invalid_names = array(
 			'Empty' => array( '' ),
 		);
@@ -356,6 +357,15 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 		for ( $i = 0; $i <= 0x1F; $i++ ) {
 			$c                                    = chr( $i );
 			$invalid_names[ "C0 Controls: {$i}" ] = array( "shut{$c}down" );
+		}
+
+		// DEL and C1 controls.
+		for ( $i = 0x7F; $i <= 0x9F; $i++ ) {
+			$h = strtoupper( dechex( $i ) );
+			$c = mb_chr( $i );
+
+			$invalid_names[ "Control: U+00{$h}" ]       = array( "shut{$c}down" );
+			$invalid_names[ "Control alone: U+00{$h}" ] = array( $c );
 		}
 
 		// Noncharacters.
@@ -670,6 +680,112 @@ class Tests_HtmlApi_WpHtmlTagProcessor extends WP_UnitTestCase {
 				"get_attribute_names_with_prefix() reported '{$name}' but get_attribute() did not agree."
 			);
 		}
+	}
+
+	/**
+	 * Ensures that get_attribute_names_with_prefix() reflects class name updates
+	 * which follow an enqueued update to the `class` attribute.
+	 *
+	 * @ticket 65967
+	 *
+	 * @covers WP_HTML_Tag_Processor::get_attribute_names_with_prefix
+	 *
+	 * @dataProvider data_class_name_updates_after_class_attribute_updates
+	 *
+	 * @param string   $html           HTML containing a DIV tag.
+	 * @param Closure  $update         Enqueues updates to the DIV tag.
+	 * @param string[] $expected_names Attribute names on the DIV tag after the updates.
+	 * @param string   $expected_html  HTML after the updates.
+	 */
+	public function test_get_attribute_names_with_prefix_reflects_class_name_updates_after_class_attribute_updates( string $html, Closure $update, array $expected_names, string $expected_html ): void {
+		$processor = new WP_HTML_Tag_Processor( $html );
+		$processor->next_tag();
+		$update( $processor );
+
+		$this->assertSame(
+			$expected_names,
+			$processor->get_attribute_names_with_prefix( '' ),
+			'Failed to report the attribute names resulting from the enqueued updates.'
+		);
+
+		$this->assertSame(
+			$expected_html,
+			$processor->get_updated_html(),
+			'Failed to apply the enqueued updates.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: Closure(WP_HTML_Tag_Processor): void, 2: list<string>, 3: string}>
+	 */
+	public static function data_class_name_updates_after_class_attribute_updates(): array {
+		return array(
+			'Class added after removing class attribute' => array(
+				'<div class="a">',
+				static function ( WP_HTML_Tag_Processor $processor ): void {
+					$processor->remove_attribute( 'class' );
+					$processor->add_class( 'b' );
+				},
+				array( 'class' ),
+				'<div class="b">',
+			),
+			'Class added after setting class attribute false' => array(
+				'<div class="a">',
+				static function ( WP_HTML_Tag_Processor $processor ): void {
+					$processor->set_attribute( 'class', false );
+					$processor->add_class( 'b' );
+				},
+				array( 'class' ),
+				'<div class="b">',
+			),
+			'Class added after removing empty class attribute' => array(
+				'<div class="">',
+				static function ( WP_HTML_Tag_Processor $processor ): void {
+					$processor->remove_attribute( 'class' );
+					$processor->add_class( 'b' );
+				},
+				array( 'class' ),
+				'<div class="b">',
+			),
+			'Class added after removing boolean class attribute' => array(
+				'<div class>',
+				static function ( WP_HTML_Tag_Processor $processor ): void {
+					$processor->remove_attribute( 'class' );
+					$processor->add_class( 'b' );
+				},
+				array( 'class' ),
+				'<div class="b">',
+			),
+			'Class added after removing duplicated class attribute' => array(
+				'<div class="a" class="b">',
+				static function ( WP_HTML_Tag_Processor $processor ): void {
+					$processor->remove_attribute( 'class' );
+					$processor->add_class( 'c' );
+				},
+				array( 'class' ),
+				'<div class="c" >',
+			),
+			'Class added after removing class attribute, with other attributes' => array(
+				'<div id="x" class="a" title="y">',
+				static function ( WP_HTML_Tag_Processor $processor ): void {
+					$processor->remove_attribute( 'class' );
+					$processor->add_class( 'b' );
+				},
+				array( 'id', 'class', 'title' ),
+				'<div id="x" class="b" title="y">',
+			),
+			'Only class removed after adding class attribute' => array(
+				'<div>',
+				static function ( WP_HTML_Tag_Processor $processor ): void {
+					$processor->set_attribute( 'class', 'a' );
+					$processor->remove_class( 'a' );
+				},
+				array(),
+				'<div>',
+			),
+		);
 	}
 
 	/**
@@ -2686,6 +2802,63 @@ HTML;
 		$found_classes = iterator_to_array( $processor->class_list() );
 
 		$this->assertSame( array( 'a', "\u{FFFD}", "b\u{FFFD}", "\u{FFFD}c\u{FFFD}" ), $found_classes );
+	}
+
+	/**
+	 * @ticket 59209
+	 * @ticket 65846
+	 *
+	 * @covers WP_HTML_Tag_Processor::class_list
+	 *
+	 * @dataProvider data_class_list
+	 *
+	 * @param string   $html                 HTML containing a DIV with a class attribute.
+	 * @param string[] $expected_class_names Class names class_list() should yield.
+	 */
+	public function test_class_list( string $html, array $expected_class_names ): void {
+		$processor = new WP_HTML_Tag_Processor( $html );
+		$this->assertTrue( $processor->next_tag(), 'Should have found the DIV tag.' );
+
+		$this->assertSame(
+			$expected_class_names,
+			iterator_to_array( $processor->class_list() ),
+			'Should have yielded the expected class names.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string, 1: string[]}>
+	 */
+	public static function data_class_list(): array {
+		return array(
+			'Leading whitespace'                      => array( "<div class='  foo'>", array( 'foo' ) ),
+			'Trailing whitespace'                     => array( "<div class='foo  '>", array( 'foo' ) ),
+			'Only spaces'                             => array( "<div class='   '>", array() ),
+			'Only mixed whitespace'                   => array( "<div class=' \t\n'>", array() ),
+			'Form feed separator'                     => array( "<div class='a\fb'>", array( 'a', 'b' ) ),
+			'Encoded carriage return separator'       => array( "<div class='a&#13;b'>", array( 'a', 'b' ) ),
+			'Encoded space separator'                 => array( "<div class='a&#x20;b'>", array( 'a', 'b' ) ),
+			'Encoded leading and trailing whitespace' => array( "<div class='&#x20;a&#9;'>", array( 'a' ) ),
+			'Vertical tab is not a separator'         => array( "<div class='a\vb'>", array( "a\vb" ) ),
+			'No-break space is not a separator'       => array( "<div class='a\u{A0}b'>", array( "a\u{A0}b" ) ),
+			'Legacy reference at end'                 => array( "<div class='&amp'>", array( '&' ) ),
+			'Legacy reference before space'           => array( "<div class='&amp x'>", array( '&', 'x' ) ),
+			'Legacy reference before hyphen'          => array( "<div class='&amp-x'>", array( '&-x' ) ),
+			'Legacy reference before ampersand'       => array( "<div class='&lt&gt'>", array( '<>' ) ),
+			'Uppercase legacy reference'              => array( "<div class='&AMP'>", array( '&' ) ),
+			'Legacy reference before letter'          => array( "<div class='&ampx'>", array( '&ampx' ) ),
+			'Legacy reference before digit'           => array( "<div class='&copy2026'>", array( '&copy2026' ) ),
+			'Legacy reference before equals sign'     => array( "<div class='&amp='>", array( '&amp=' ) ),
+			'Legacy prefix of a longer reference'     => array( "<div class='&notin'>", array( '&notin' ) ),
+			'Legacy and full forms are duplicates'    => array( "<div class='&amp &amp;'>", array( '&' ) ),
+			'Non-legacy reference without semicolon'  => array( "<div class='&hellip'>", array( '&hellip' ) ),
+			'Unknown reference'                       => array( "<div class='&foo;'>", array( '&foo;' ) ),
+			'Decimal reference without semicolon'     => array( "<div class='a&#32b'>", array( 'a', 'b' ) ),
+			'Hex reference without semicolon'         => array( "<div class='a&#x20g'>", array( 'a', 'g' ) ),
+			'Bare ampersand'                          => array( "<div class='&'>", array( '&' ) ),
+		);
 	}
 
 	/**

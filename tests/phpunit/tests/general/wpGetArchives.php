@@ -171,4 +171,47 @@ class Tests_General_wpGetArchives extends WP_UnitTestCase {
 		$this->assertSame( $time1, wp_cache_get( 'last_changed', 'posts' ) );
 		$this->assertSame( $num_queries, get_num_queries() );
 	}
+
+	/**
+	 * @ticket 67246
+	 *
+	 * @dataProvider data_post_count_types
+	 *
+	 * @param string $type Archive type.
+	 */
+	public function test_post_count_is_formatted_for_the_locale( $type ) {
+		self::factory()->post->create();
+
+		// Report a large count without creating that many posts.
+		add_filter(
+			'query',
+			static function ( $query ) {
+				return preg_replace( '/count\(\s*`?ID`?\s*\) as `?posts`?/i', '1234 as posts', $query );
+			}
+		);
+
+		$archives = wp_get_archives(
+			array(
+				'type'            => $type,
+				'show_post_count' => true,
+				'echo'            => false,
+			)
+		);
+
+		$this->assertStringContainsString( '&nbsp;(1,234)', $archives );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_post_count_types() {
+		return array(
+			'yearly'  => array( 'yearly' ),
+			'monthly' => array( 'monthly' ),
+			'daily'   => array( 'daily' ),
+			'weekly'  => array( 'weekly' ),
+		);
+	}
 }
