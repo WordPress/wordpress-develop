@@ -1973,6 +1973,21 @@ EOF;
 				'css'      => 'anchor-name: --tooltip;anchor-scope: all;position-anchor: --tooltip;position-area: top;position-try: flip-block;position-try-fallbacks: --fallback;position-try-order: most-height;position-visibility: anchors-visible',
 				'expected' => 'anchor-name: --tooltip;anchor-scope: all;position-anchor: --tooltip;position-area: top;position-try: flip-block;position-try-fallbacks: --fallback;position-try-order: most-height;position-visibility: anchors-visible',
 			),
+			// `overflow-x` and `overflow-y` are allowed.
+			array(
+				'css'      => 'overflow-x: auto;overflow-y: hidden',
+				'expected' => 'overflow-x: auto;overflow-y: hidden',
+			),
+			// `overflow-x` and `overflow-y` accept `var()`.
+			array(
+				'css'      => 'overflow-x: var(--overflow);overflow-y: var(--overflow, scroll)',
+				'expected' => 'overflow-x: var(--overflow);overflow-y: var(--overflow, scroll)',
+			),
+			// Unsupported functions in `overflow-x` and `overflow-y` are still removed.
+			array(
+				'css'      => 'overflow-x: expression(alert(1));overflow-y: url(https://example.com/a.png);color: red',
+				'expected' => 'color: red',
+			),
 		);
 	}
 
@@ -3178,5 +3193,21 @@ HTML;
 		} finally {
 			remove_shortcode( 'kses_code_test' );
 		}
+	}
+
+	/**
+	 * Ensures a scrollable table wrapper is kept when a user without `unfiltered_html` saves a post.
+	 */
+	public function test_overflow_axis_styles_are_kept_when_author_saves_post() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+		kses_init();
+
+		$content = '<div style="overflow-x:auto;overflow-y:hidden">'
+			. '<table style="min-width:700px"><tr><td>Plan</td></tr></table>'
+			. '</div>';
+
+		$post_id = self::factory()->post->create( array( 'post_content' => $content ) );
+
+		$this->assertSame( $content, get_post( $post_id )->post_content );
 	}
 }
