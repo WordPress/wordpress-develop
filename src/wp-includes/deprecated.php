@@ -6713,3 +6713,19 @@ function wp_add_crossorigin_attributes( string $html ): string {
 
 	return $html;
 }
+
+/**
+ * Sets the HTTP headers for caching for 10 days with JavaScript content type.
+ *
+ * @since 2.1.0
+ * @deprecated 7.3.0 This function has not been used by WordPress since version 2.5.
+ */
+function cache_javascript_headers() {
+	_deprecated_function( __FUNCTION__, '7.3.0' );
+
+	$expires_offset = 10 * DAY_IN_SECONDS;
+
+	header( 'Content-Type: text/javascript; charset=' . get_bloginfo( 'charset' ) );
+	header( 'Vary: Accept-Encoding' ); // Handle proxies.
+	header( 'Expires: ' . gmdate( 'D, d M Y H:i:s', time() + $expires_offset ) . ' GMT' );
+}
