@@ -212,8 +212,10 @@ class WP_Automatic_Updater {
 			do {
 				$check_dirs[] = $context_dir;
 
-				// Once we've hit '/' or 'C:\', we need to stop. dirname will keep returning the input here.
-				if ( dirname( $context_dir ) === $context_dir ) {
+				// Once we've hit '/', 'C:\' or '\\server\share', we need to stop. dirname will keep returning the input for the first two.
+				if ( dirname( $context_dir ) === $context_dir
+					|| ( '\\' === DIRECTORY_SEPARATOR && preg_match( '#^[\\\\/]{2}[^\\\\/]+[\\\\/]+[^\\\\/]+$#', $context_dir ) )
+				) {
 					break;
 				}
 
