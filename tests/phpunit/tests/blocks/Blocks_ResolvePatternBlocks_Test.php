@@ -87,6 +87,13 @@ class Blocks_ResolvePatternBlocks_Test extends WP_UnitTestCase {
 				'categories'  => array( 'test' ),
 			)
 		);
+		register_block_pattern(
+			'core/with-non-array-metadata',
+			array(
+				'title'   => 'Pattern With Non-Array Metadata',
+				'content' => '<!-- wp:paragraph {"metadata":"text"} -->Content<!-- /wp:paragraph -->',
+			)
+		);
 	}
 
 	public function tear_down() {
@@ -98,6 +105,7 @@ class Blocks_ResolvePatternBlocks_Test extends WP_UnitTestCase {
 		unregister_block_pattern( 'core/nested-single' );
 		unregister_block_pattern( 'core/existing-metadata' );
 		unregister_block_pattern( 'core/with-custom-metadata' );
+		unregister_block_pattern( 'core/with-non-array-metadata' );
 		parent::tear_down();
 	}
 
@@ -105,6 +113,7 @@ class Blocks_ResolvePatternBlocks_Test extends WP_UnitTestCase {
 	 * @dataProvider data_should_resolve_pattern_blocks_as_expected
 	 *
 	 * @ticket 61228
+	 * @ticket 67274
 	 *
 	 * @param string $blocks   A string representing blocks that need resolving.
 	 * @param string $expected Expected result.
@@ -125,6 +134,11 @@ class Blocks_ResolvePatternBlocks_Test extends WP_UnitTestCase {
 			'pattern with no slug attribute' => array(
 				'<!-- wp:pattern /-->',
 				'<!-- wp:pattern /-->',
+			),
+			// Leaves the block as is when the slug is not a string.
+			'pattern with non-string slug'   => array(
+				'<!-- wp:pattern {"slug":{"object":"value"}} /-->',
+				'<!-- wp:pattern {"slug":{"object":"value"}} /-->',
 			),
 			// Resolves the pattern.
 			'test pattern'                   => array(
@@ -165,6 +179,11 @@ class Blocks_ResolvePatternBlocks_Test extends WP_UnitTestCase {
 			'existing metadata preserved'    => array(
 				'<!-- wp:pattern {"slug":"core/existing-metadata"} /-->',
 				'<!-- wp:paragraph {"metadata":{"patternName":"core/existing-metadata","description":"A existing metadata pattern.","categories":["cake"],"name":"Existing Metadata Pattern"}} -->Existing metadata content<!-- /wp:paragraph -->',
+			),
+			// Replaces metadata that is not an array.
+			'non-array metadata replaced'    => array(
+				'<!-- wp:pattern {"slug":"core/with-non-array-metadata"} /-->',
+				'<!-- wp:paragraph {"metadata":{"patternName":"core/with-non-array-metadata","name":"Pattern With Non-Array Metadata"}} -->Content<!-- /wp:paragraph -->',
 			),
 			// Custom metadata keys are preserved when resolving patterns.
 			'custom metadata preserved'      => array(

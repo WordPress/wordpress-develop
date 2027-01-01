@@ -273,6 +273,23 @@ class Tests_HtmlApi_WpHtmlTagProcessorModifiableText extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Ensures that the ignored leading newline in a PRE element remains ignored
+	 * after applying an attribute update that shifts its position.
+	 *
+	 * @ticket 66753
+	 */
+	public function test_attribute_edits_preserve_ignored_newline(): void {
+		$processor = new WP_HTML_Tag_Processor( "<pre>\nx</pre>" );
+		$processor->next_tag();
+		$processor->set_attribute( 'id', 'test' );
+		$processor->next_token();
+		$this->assertSame( 'x', $processor->get_modifiable_text() );
+
+		$processor->get_updated_html();
+		$this->assertSame( 'x', $processor->get_modifiable_text() );
+	}
+
+	/**
 	 * Ensures that when ignoring a newline after LISTING and PRE tags, that this
 	 * happens appropriately after seeking.
 	 */
