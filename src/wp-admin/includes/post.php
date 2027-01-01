@@ -2270,7 +2270,7 @@ function redirect_post( $post_id = 0 ) {
  * @return int[] Array of sanitized term IDs.
  */
 function taxonomy_meta_box_sanitize_cb_checkboxes( $taxonomy, $terms ) {
-	return array_map( 'intval', $terms );
+	return array_map( 'intval', (array) $terms );
 }
 
 /**
