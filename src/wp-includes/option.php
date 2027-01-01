@@ -1458,19 +1458,17 @@ function get_transient( $transient ) {
 		$value = wp_cache_get( $transient, 'transient' );
 	} else {
 		$transient_option = '_transient_' . $transient;
-		if ( ! wp_installing() ) {
-			// If option is not in alloptions, it is not autoloaded and thus has a timeout.
-			$alloptions = wp_load_alloptions();
+		// If option is not in alloptions, it is not autoloaded and thus has a timeout.
+		$alloptions = wp_load_alloptions();
 
-			if ( ! isset( $alloptions[ $transient_option ] ) ) {
-				$transient_timeout = '_transient_timeout_' . $transient;
-				wp_prime_option_caches( array( $transient_option, $transient_timeout ) );
-				$timeout = get_option( $transient_timeout );
-				if ( false !== $timeout && $timeout < time() ) {
-					delete_option( $transient_option );
-					delete_option( $transient_timeout );
-					$value = false;
-				}
+		if ( ! isset( $alloptions[ $transient_option ] ) ) {
+			$transient_timeout = '_transient_timeout_' . $transient;
+			wp_prime_option_caches( array( $transient_option, $transient_timeout ) );
+			$timeout = get_option( $transient_timeout );
+			if ( false !== $timeout && $timeout < time() ) {
+				delete_option( $transient_option );
+				delete_option( $transient_timeout );
+				$value = false;
 			}
 		}
 
