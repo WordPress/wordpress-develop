@@ -379,6 +379,10 @@ var Attachments = Backbone.Collection.extend(/** @lends wp.media.model.Attachmen
 
 			// Used for the search results.
 			attachments.trigger( 'attachments:received', this );
+		}).fail( function() {
+			if ( this === attachments.mirroring ) {
+				deferred.rejectWith( this, arguments );
+			}
 		});
 
 		return deferred.promise();
