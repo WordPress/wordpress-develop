@@ -103,12 +103,8 @@ jQuery( function($) {
 			var t = $($(this).text());
 			t.find( 'label' ).each( function() {
 				var th = $(this),
-					val = th.find('input').val(),
-					id = th.find('input')[0].id,
-					name = th.text().trim(),
-					o;
+					id = th.find('input')[0].id;
 				$('#' + id).on( 'change', syncChecks );
-				o = $( '<option value="' +  parseInt( val, 10 ) + '"></option>' ).text( name );
 			} );
 		} );
 	};
