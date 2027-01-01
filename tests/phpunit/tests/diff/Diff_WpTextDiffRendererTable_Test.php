@@ -103,6 +103,50 @@ class Diff_WpTextDiffRendererTable_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 48973
+	 * @covers WP_Text_Diff_Renderer_Table::interleave_changed_lines
+	 */
+	public function test_interleave_changed_lines_bounds_rows_for_crossing_matches() {
+		$old = array( 'alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot', 'golf', 'hotel', 'india', 'juliet' );
+		// The same lines, edited and reversed, so every match lies above the one before it.
+		$new = array( 'juliet!', 'india!', 'hotel!', 'golf!', 'foxtrot!', 'echo!', 'delta!', 'charlie!', 'bravo!', 'alpha!' );
+
+		list( $orig_matches, , $orig_rows, $final_rows ) = $this->diff_renderer_table->interleave_changed_lines( $old, $new );
+
+		$this->assertSame( range( 9, 0 ), $orig_matches, 'Each line should match its edited copy.' );
+		$this->assertLessThanOrEqual( count( $old ) + count( $new ), count( $orig_rows ), 'Each column should have at most one row per line.' );
+		$this->assertSame( count( $orig_rows ), count( $final_rows ), 'Both columns should have the same number of rows.' );
+	}
+
+	/**
+	 * @ticket 48973
+	 * @covers WP_Text_Diff_Renderer_Table::interleave_changed_lines
+	 */
+	public function test_interleave_changed_lines_pairs_rows_correctly_after_a_crossing_match() {
+		$old = array( 'alpha', 'bravo', 'charlie' );
+		// The match for bravo lies above the match for alpha, and charlie lines up again after it.
+		$new = array( 'bravo!', 'alpha!', 'charlie!' );
+
+		list( , , $orig_rows, $final_rows ) = $this->diff_renderer_table->interleave_changed_lines( $old, $new );
+
+		// Rows as _changed() renders them: negative values are blanks, and rows blank in both columns are skipped.
+		$rows = array();
+		foreach ( $orig_rows as $row => $orig_row ) {
+			if ( $orig_row >= 0 || $final_rows[ $row ] >= 0 ) {
+				$rows[] = array( $old[ $orig_row ] ?? '', $new[ $final_rows[ $row ] ] ?? '' );
+			}
+		}
+
+		$expected = array(
+			array( '', 'bravo!' ),
+			array( 'alpha', 'alpha!' ),
+			array( 'bravo', '' ),
+			array( 'charlie', 'charlie!' ),
+		);
+		$this->assertSame( $expected, $rows );
+	}
+
+	/**
 	 * @dataProvider data_compat_fields
 	 * @ticket 58898
 	 *
