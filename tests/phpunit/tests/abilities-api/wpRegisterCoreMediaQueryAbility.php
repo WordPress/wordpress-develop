@@ -1714,12 +1714,12 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 	}
 
 	/**
-	 * For a large image stored with a scaled copy, the file name and the file size both
-	 * describe the original upload, not the scaled copy.
+	 * For a large image stored with a scaled copy, the file name is the original upload's,
+	 * and the file size is the stored one, the scaled copy's, without checking a file.
 	 *
 	 * @ticket 66719
 	 */
-	public function test_file_name_and_size_of_a_scaled_image_describe_the_original(): void {
+	public function test_file_size_of_a_scaled_image_is_the_stored_one(): void {
 		add_filter(
 			'big_image_size_threshold',
 			static function () {
@@ -1740,10 +1740,43 @@ class Tests_Abilities_API_WpRegisterCoreMediaQueryAbility extends WP_Abilities_M
 		$this->login_as( 'editor' );
 		$this->register_abilities();
 
+		$file_checks = new MockAction();
+		add_filter( 'pre_wp_filesize', array( $file_checks, 'filter' ) );
+
 		$item = $this->query_item( $id, array( 'filename', 'filesize' ) );
 
 		$this->assertSame( wp_basename( $original ), $item['filename'], 'The file name should be the original file\'s.' );
-		$this->assertSame( wp_filesize( $original ), $item['filesize'], 'The file size should be the original file\'s.' );
+		$this->assertSame( $metadata['filesize'], $item['filesize'], 'The file size should be the stored one.' );
+		$this->assertSame( 0, $file_checks->get_call_count(), 'No file should be checked for its size.' );
+	}
+
+	/**
+	 * For an image stored without a file size, the size is read from the original file.
+	 *
+	 * @ticket 66719
+	 */
+	public function test_file_size_is_read_from_the_original_file_when_none_is_stored(): void {
+		$id = self::$post_ids['unattached'];
+
+		add_filter(
+			'get_attached_file',
+			static function () {
+				return DIR_TESTDATA . '/images/canola.jpg';
+			}
+		);
+		wp_update_attachment_metadata( $id, array( 'original_image' => 'test-image-large.jpg' ) );
+
+		$original = DIR_TESTDATA . '/images/test-image-large.jpg';
+
+		$this->assertSame( $original, wp_get_original_image_path( $id ), 'The original file should not be the attached one.' );
+
+		$this->login_as( 'editor' );
+		$this->register_abilities();
+
+		$item = $this->query_item( $id, array( 'filename', 'filesize' ) );
+
+		$this->assertSame( 'test-image-large.jpg', $item['filename'], 'The file name should be the original file\'s.' );
+		$this->assertSame( filesize( $original ), $item['filesize'], 'The file size should be the original file\'s.' );
 	}
 
 	/**

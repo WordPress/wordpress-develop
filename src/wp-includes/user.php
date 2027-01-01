@@ -1045,8 +1045,41 @@ function wp_list_users( $args = array() ) {
  * @param int  $user_id User ID
  * @param bool $all     Whether to retrieve all sites, or only sites that are not
  *                      marked as deleted, archived, or spam.
- * @return object[] A list of the user's sites. An empty array if the user doesn't exist
- *                  or belongs to no sites.
+ * @return array<int, stdClass> {
+ *     An array of the user's sites, keyed by site ID. An empty array if the user doesn't exist
+ *     or belongs to no sites.
+ *
+ *     @type stdClass ...$0 {
+ *         Object describing a site the user belongs to.
+ *
+ *         @type int        $userblog_id Site ID.
+ *         @type string     $blogname    Site title.
+ *         @type string     $domain      Site domain. Empty string on single-site installs.
+ *         @type string     $path        Site path. Empty string on single-site installs.
+ *         @type int        $site_id     Network ID. `1` on single-site installs.
+ *         @type string     $siteurl     Site URL.
+ *         @type int|string $archived    Whether the site is archived (`0` on single-site installs,
+ *                                       numeric string on multisite).
+ *         @type string     $mature      Optional. Whether the site is mature (numeric string).
+ *                                       Only present on multisite installs.
+ *         @type int|string $spam        Whether the site is marked as spam (`0` on single-site installs,
+ *                                       numeric string on multisite).
+ *         @type int|string $deleted     Whether the site is deleted (`0` on single-site installs,
+ *                                       numeric string on multisite).
+ *     }
+ * }
+ * @phpstan-return array<int, stdClass&object{
+ *     userblog_id: positive-int,
+ *     blogname: string,
+ *     domain: string,
+ *     path: string,
+ *     site_id: positive-int,
+ *     siteurl: non-empty-string,
+ *     archived: 0|'0'|'1',
+ *     mature?: '0'|'1',
+ *     spam: 0|'0'|'1',
+ *     deleted: 0|'0'|'1'|'2'
+ * }>
  */
 function get_blogs_of_user( $user_id, $all = false ) {
 	global $wpdb;
@@ -1066,10 +1099,23 @@ function get_blogs_of_user( $user_id, $all = false ) {
 	 *
 	 * @since 4.6.0
 	 *
-	 * @param null|object[] $sites   An array of site objects of which the user is a member.
-	 * @param int           $user_id User ID.
-	 * @param bool          $all     Whether the returned array should contain all sites, including
-	 *                               those marked 'deleted', 'archived', or 'spam'. Default false.
+	 * @param null|array<int, stdClass> $sites   An array of site objects of which the user is a member, keyed by site ID.
+	 * @param int                       $user_id User ID.
+	 * @param bool                      $all     Whether the returned array should contain all sites, including
+	 *                                           those marked 'deleted', 'archived', or 'spam'. Default false.
+	 *
+	 * @phpstan-param null|array<int, stdClass&object{
+	 *     userblog_id: positive-int,
+	 *     blogname: string,
+	 *     domain: string,
+	 *     path: string,
+	 *     site_id: positive-int,
+	 *     siteurl: non-empty-string,
+	 *     archived: 0|'0'|'1',
+	 *     mature?: '0'|'1',
+	 *     spam: 0|'0'|'1',
+	 *     deleted: 0|'0'|'1'|'2'
+	 * }> $sites
 	 */
 	$sites = apply_filters( 'pre_get_blogs_of_user', null, $user_id, $all );
 
@@ -1157,10 +1203,23 @@ function get_blogs_of_user( $user_id, $all = false ) {
 	 *
 	 * @since MU (3.0.0)
 	 *
-	 * @param object[] $sites   An array of site objects belonging to the user.
-	 * @param int      $user_id User ID.
-	 * @param bool     $all     Whether the returned sites array should contain all sites, including
-	 *                          those flagged for deletion, archived, or marked as spam.
+	 * @param array<int, stdClass> $sites   An array of site objects belonging to the user, keyed by site ID.
+	 * @param int                  $user_id User ID.
+	 * @param bool                 $all     Whether the returned sites array should contain all sites, including
+	 *                                      those flagged for deletion, archived, or marked as spam.
+	 *
+	 * @phpstan-param array<int, stdClass&object{
+	 *     userblog_id: positive-int,
+	 *     blogname: string,
+	 *     domain: string,
+	 *     path: string,
+	 *     site_id: positive-int,
+	 *     siteurl: non-empty-string,
+	 *     archived: 0|'0'|'1',
+	 *     mature?: '0'|'1',
+	 *     spam: 0|'0'|'1',
+	 *     deleted: 0|'0'|'1'|'2'
+	 * }> $sites
 	 */
 	return apply_filters( 'get_blogs_of_user', $sites, $user_id, $all );
 }
@@ -2627,19 +2686,22 @@ function wp_insert_user( $userdata ) {
 	 * @param array   $meta {
 	 *     Default meta values and keys for the user.
 	 *
-	 *     @type string   $nickname             The user's nickname. Default is the user's username.
-	 *     @type string   $first_name           The user's first name.
-	 *     @type string   $last_name            The user's last name.
-	 *     @type string   $description          The user's description.
-	 *     @type string   $rich_editing         Whether to enable the rich-editor for the user. Default 'true'.
-	 *     @type string   $syntax_highlighting  Whether to enable the rich code editor for the user. Default 'true'.
-	 *     @type string   $comment_shortcuts    Whether to enable keyboard shortcuts for the user. Default 'false'.
-	 *     @type string   $admin_color          The color scheme for a user's admin screen. Default 'modern'.
-	 *     @type int|bool $use_ssl              Whether to force SSL on the user's admin area. 0|false if SSL
-	 *                                          is not forced.
-	 *     @type string   $show_admin_bar_front Whether to show the admin bar on the front end for the user.
-	 *                                          Default 'true'.
-	 *     @type string   $locale               User's locale. Default empty.
+	 *     @type string         $nickname             The user's nickname. Default is the user's username.
+	 *     @type string         $first_name           The user's first name.
+	 *     @type string         $last_name            The user's last name.
+	 *     @type string         $description          The user's description.
+	 *     @type string         $rich_editing         Whether to enable the rich-editor for the user. Default 'true'.
+	 *     @type string         $syntax_highlighting  Whether to enable the rich code editor for the user. Default 'true'.
+	 *     @type 'true'|'false' $infinite_scrolling   Whether to enable infinite scrolling in the media library
+	 *                                                for the user. Only the string 'false' disables infinite scrolling.
+	 *                                                Default 'true'.
+	 *     @type string         $comment_shortcuts    Whether to enable keyboard shortcuts for the user. Default 'false'.
+	 *     @type string         $admin_color          The color scheme for a user's admin screen. Default 'modern'.
+	 *     @type '0'|'1'        $use_ssl              Whether to force SSL on the user's admin area. '1' if SSL is
+	 *                                                forced, '0' if not.
+	 *     @type string         $show_admin_bar_front Whether to show the admin bar on the front end for the user.
+	 *                                                Default 'true'.
+	 *     @type string         $locale               User's locale. Default empty.
 	 * }
 	 * @param WP_User $user     User object.
 	 * @param bool    $update   Whether the user is being updated rather than created.
@@ -4049,6 +4111,8 @@ function new_user_email_admin_notice() {
  * @access private
  *
  * @return string[] List of core privacy action types.
+ *
+ * @phpstan-pure
  */
 function _wp_privacy_action_request_types() {
 	return array(

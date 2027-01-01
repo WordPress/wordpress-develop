@@ -838,6 +838,62 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Registering the built-in types again, as 'init' and 'change_locale' do, must not leave
+	 * a gap in which a query run from a registration filter returns notes or reactions.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::create_initial_comment_types
+	 *
+	 * @dataProvider data_registration_filters
+	 *
+	 * @param string $hook_name Filter that runs while a built-in type is being registered.
+	 */
+	public function test_excluded_types_stay_excluded_while_registered_again( string $hook_name ): void {
+		$post_id = self::factory()->post->create();
+
+		foreach ( array( 'note', 'reaction' ) as $comment_type ) {
+			self::factory()->comment->create(
+				array(
+					'comment_post_ID' => $post_id,
+					'comment_type'    => $comment_type,
+				)
+			);
+		}
+
+		$excluded_types = array();
+		$comment_ids    = array();
+
+		add_filter(
+			$hook_name,
+			function ( $value ) use ( $post_id, &$excluded_types, &$comment_ids ) {
+				$excluded_types[] = wp_get_default_excluded_comment_types();
+				$comment_ids[]    = $this->get_post_comment_ids( $post_id );
+				return $value;
+			}
+		);
+
+		create_initial_comment_types();
+
+		$this->assertSame( array( array( 'note', 'reaction' ) ), $excluded_types, 'Both types should stay in the excluded list.' );
+		$this->assertSame( array( array() ), $comment_ids, 'A default query should not return notes or reactions.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function data_registration_filters(): array {
+		return array(
+			'note args'       => array( 'register_note_comment_type_args' ),
+			'note labels'     => array( 'comment_type_labels_note' ),
+			'reaction args'   => array( 'register_reaction_comment_type_args' ),
+			'reaction labels' => array( 'comment_type_labels_reaction' ),
+		);
+	}
+
+	/**
 	 * @ticket 35214
 	 *
 	 * @covers ::create_initial_comment_types
@@ -1211,6 +1267,53 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 			'A locale change should rebuild the built-in labels.'
 		);
 		$this->assertNotSame( $original, $this->get_registered_comment_type( 'comment' )->label );
+	}
+
+	/**
+	 * A generic args callback that forgets to return must not break the type-specific filter.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers WP_Comment_Type::set_props
+	 */
+	public function test_type_specific_args_filter_receives_valid_args_after_a_broken_callback(): void {
+		add_filter( 'register_comment_type_args', '__return_null' );
+
+		$received = null;
+		add_filter(
+			'register_foo_comment_type_args',
+			static function ( $args ) use ( &$received ): array {
+				$received = $args;
+				return (array) $args;
+			}
+		);
+
+		register_comment_type( 'foo', array( 'exclude_by_default' => true ) );
+
+		$this->assertSame( array( 'exclude_by_default' => true ), $received );
+		$this->assertTrue( $this->get_registered_comment_type( 'foo' )->exclude_by_default );
+	}
+
+	/**
+	 * A type-specific args callback that forgets to return must not undo the generic filter.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers WP_Comment_Type::set_props
+	 */
+	public function test_broken_type_specific_args_callback_keeps_changes_from_the_generic_filter(): void {
+		add_filter(
+			'register_comment_type_args',
+			static function ( array $args ): array {
+				$args['exclude_by_default'] = true;
+				return $args;
+			}
+		);
+		add_filter( 'register_foo_comment_type_args', '__return_null' );
+
+		register_comment_type( 'foo' );
+
+		$this->assertTrue( $this->get_registered_comment_type( 'foo' )->exclude_by_default );
 	}
 
 	/**

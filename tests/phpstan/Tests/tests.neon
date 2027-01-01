@@ -26,6 +26,7 @@ parameters:
 		- ../../../src/wp-includes/plugin.php
 		- data/functions.php
 		- data/hash-notation.php
+		- data/wordpress/wp-includes/canonical.php
 
 services:
 	-
