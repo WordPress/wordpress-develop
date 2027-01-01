@@ -1,5 +1,3 @@
-/* jshint node:true */
-
 const dotenv       = require( 'dotenv' );
 const dotenvExpand = require( 'dotenv-expand' );
 const wait_on = require( 'wait-on' );
@@ -15,14 +13,14 @@ dotenvExpand.expand( dotenv.config() );
 // `env:install` working on its own, without `env:start` having waited for the mysql
 // container to report healthy first.
 wp_cli_retry(
-	`config create --dbname=wordpress_develop --dbuser=root --dbpass=password --dbhost=mysql --force --config-file="wp-config.php"`,
+	'config create --dbname=wordpress_develop --dbuser=root --dbpass=password --dbhost=mysql --force --config-file="wp-config.php"',
 	{
 		// Initialising a cold database volume takes well over the 3 second web server timeout
 		// used below, and longer still on a loaded CI runner.
 		timeout: 120000,
 		waiting: 'Waiting for the database to accept connections...',
 		failure: 'The database did not accept connections',
-		hint: `Check the container logs with 'npm run env:logs mysql'.`,
+		hint: "Check the container logs with 'npm run env:logs mysql'.",
 	}
 );
 
@@ -41,8 +39,8 @@ const testConfig = readFileSync( 'wp-tests-config-sample.php', 'utf8' )
 	.replace( 'yourusernamehere', 'root' )
 	.replace( 'yourpasswordhere', 'password' )
 	.replace( 'localhost', 'mysql' )
-	.replace( `'WP_TESTS_DOMAIN', 'example.org'`, `'WP_TESTS_DOMAIN', '${process.env.LOCAL_WP_TESTS_DOMAIN}'` )
-	.concat( `\ndefine( 'FS_METHOD', 'direct' );\n` );
+	.replace( "'WP_TESTS_DOMAIN', 'example.org'", `'WP_TESTS_DOMAIN', '${process.env.LOCAL_WP_TESTS_DOMAIN}'` )
+	.concat( "\ndefine( 'FS_METHOD', 'direct' );\n" );
 
 writeFileSync( 'wp-tests-config.php', testConfig );
 
@@ -53,14 +51,14 @@ wait_on( {
 } )
 	.catch( err => {
 		console.error( `Error: It appears the development environment has not been started. Message: ${ err.message }` );
-		console.error( `Did you forget to do 'npm run env:start'?` );
+		console.error( "Did you forget to do 'npm run env:start'?" );
 		process.exit( 1 );
 	} )
 	.then( () => {
 		wp_cli( 'db reset --yes --defaults' );
 		const installCommand = process.env.LOCAL_MULTISITE === 'true'  ? 'multisite-install' : 'install';
 		wp_cli( `core ${ installCommand } --title="WordPress Develop" --admin_user=admin --admin_password=password --admin_email=test@example.com --skip-email --url=http://localhost:${process.env.LOCAL_PORT}` );
-		wp_cli( `rewrite structure '/%year%/%monthnum%/%postname%/'` );
+		wp_cli( "rewrite structure '/%year%/%monthnum%/%postname%/'" );
 	} )
 	.catch( err => {
 		console.error( `Error: Unable to reset DB and install WordPress. Message: ${ err.message }` );
@@ -110,8 +108,8 @@ function wp_cli_retry( cmd, { timeout, waiting, failure, hint } ) {
 			// means it was never started, so there is nothing to wait for.
 			if ( output.includes( 'is not running' ) ) {
 				console.error( output );
-				console.error( `Error: It appears the development environment has not been started.` );
-				console.error( `Did you forget to do 'npm run env:start'?` );
+				console.error( 'Error: It appears the development environment has not been started.' );
+				console.error( "Did you forget to do 'npm run env:start'?" );
 				process.exit( 1 );
 			}
 

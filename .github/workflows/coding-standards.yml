@@ -51,10 +51,6 @@ on:
       - '!**.xml'
       - '!**.yaml'
       - '!**.yml'
-      # JavaScript outside the ESLint targets and all tooling are not inspected.
-      - '!tools/**'
-      - '!.prettierrc.js'
-      - '!webpack.config.js'
       # Other workflows do not affect these checks.
       - '!.github/**'
       # Re-include configuration and workflow files that affect these checks.

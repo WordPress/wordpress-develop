@@ -22,7 +22,7 @@ module.exports = function( env = { environment: 'production', watch: false, buil
 
 	const mediaConfig = {
 		target: 'browserslist',
-		mode: "production",
+		mode: 'production',
 		cache: true,
 		entry,
 		output: {

@@ -15,7 +15,6 @@ module.exports = [
 			'.cache/**',
 			'.devcontainer/**',
 			'.github/**',
-			'.prettierrc.js',
 			'artifacts/**',
 			'build/**',
 			'**/build/**',
@@ -42,13 +41,9 @@ module.exports = [
 			'src/wp-includes/blocks/**/*.js',
 			'src/wp-includes/js/**',
 			'tests/phpunit/**',
-			'tests/qunit/playwright.config.js',
-			'tests/qunit/qunit.js',
 			'tests/qunit/vendor/**',
-			'tools/**',
 			'typings/**',
 			'vendor/**',
-			'webpack.config.js',
 		],
 	},
 	{
@@ -271,14 +266,40 @@ module.exports = [
 		},
 	},
 	{
-		files: [ 'eslint.config.js', 'Gruntfile.js' ],
+		files: [
+			'.prettierrc.js',
+			'eslint.config.js',
+			'Gruntfile.js',
+			'tests/qunit/playwright.config.js',
+			'tools/**/*.js',
+			'webpack.config.js',
+		],
 		languageOptions: {
+			ecmaVersion: 'latest',
+			sourceType: 'commonjs',
 			globals: {
 				...globals.node,
 			},
 		},
 		rules: {
 			'no-console': 'off',
+		},
+	},
+	{
+		files: [ 'tools/vendors/codemirror-entry.js' ],
+		languageOptions: {
+			sourceType: 'module',
+		},
+	},
+	{
+		files: [ 'tests/qunit/qunit.js' ],
+		languageOptions: {
+			ecmaVersion: 'latest',
+			sourceType: 'commonjs',
+			globals: {
+				...globals.browser,
+				...globals.node,
+			},
 		},
 	},
 	{
