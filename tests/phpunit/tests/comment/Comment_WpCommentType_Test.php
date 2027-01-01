@@ -265,11 +265,13 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 	 * @coversNothing
 	 */
 	public function test_capability_properties_are_typed(): void {
-		$capability_type = new ReflectionProperty( WP_Comment_Type::class, 'capability_type' );
-		$cap             = new ReflectionProperty( WP_Comment_Type::class, 'cap' );
+		$capability_type = ( new ReflectionProperty( WP_Comment_Type::class, 'capability_type' ) )->getType();
+		$cap             = ( new ReflectionProperty( WP_Comment_Type::class, 'cap' ) )->getType();
 
-		$this->assertSame( 'string', (string) $capability_type->getType() );
-		$this->assertSame( 'stdClass', (string) $cap->getType() );
+		$this->assertInstanceOf( ReflectionNamedType::class, $capability_type );
+		$this->assertInstanceOf( ReflectionNamedType::class, $cap );
+		$this->assertSame( 'string', $capability_type->getName() );
+		$this->assertSame( 'stdClass', $cap->getName() );
 	}
 
 	/**
