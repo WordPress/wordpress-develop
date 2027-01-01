@@ -1,4 +1,4 @@
-/* global twentyTwentyBgColors, twentyTwentyColor, jQuery, wp, _ */
+/* global twentyTwentyBgColors, twentyTwentyColor */
 /**
  * Customizer enhancements for a better user experience.
  *

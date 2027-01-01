@@ -2,7 +2,7 @@
  * @output wp-admin/js/customize-nav-menus.js
  */
 
-/* global menus, _wpCustomizeNavMenusSettings, wpNavMenu, console */
+/* global menus, _wpCustomizeNavMenusSettings, wpNavMenu */
 
 /**
  * The WordPress Customizer nav menus API.
@@ -693,13 +693,13 @@
 				inputError.slideDown( 'fast' );
 				wp.a11y.speak( inputError.text() );
 				return;
-			} else {
-				container.removeClass( 'form-invalid' );
-				itemName.attr('aria-invalid', 'false');
-				itemName.removeAttr('aria-describedby');
-				inputError.hide();
-				container.find( '.accordion-section-title' ).addClass( 'loading' );
 			}
+
+			container.removeClass( 'form-invalid' );
+			itemName.attr('aria-invalid', 'false');
+			itemName.removeAttr('aria-describedby');
+			inputError.hide();
+			container.find( '.accordion-section-title' ).addClass( 'loading' );
 
 			panel.addingNew = true;
 			itemName.attr( 'disabled', 'disabled' );
@@ -1536,9 +1536,9 @@
 			control.setting.validate = function( value ) {
 				if ( '' === value ) {
 					return 0;
-				} else {
-					return parseInt( value, 10 );
 				}
+
+				return parseInt( value, 10 );
 			};
 
 			// Create and Edit menu buttons.
@@ -1677,17 +1677,17 @@
 				totalMenuItems = $( '#menu-to-edit li' ).length;
 
 			if ( isPrimaryMenuItem ) {
-				primaryItems = $( '.menu-item-depth-0' ),
-				itemPosition = primaryItems.index( menuItem ) + 1,
-				totalMenuItems = primaryItems.length,
+				primaryItems = $( '.menu-item-depth-0' );
+				itemPosition = primaryItems.index( menuItem ) + 1;
+				totalMenuItems = primaryItems.length;
 				// String together help text for primary menu items.
 				title = menus.menuFocus.replace( '%1$s', itemName ).replace( '%2$s', menuItemType ).replace( '%3$d', itemPosition ).replace( '%4$d', totalMenuItems );
 			} else {
-				parentItem = menuItem.prevAll( '.menu-item-depth-' + parseInt( depth - 1, 10 ) ).first(),
-				parentItemId = parentItem.find( '.menu-item-data-db-id' ).val(),
-				parentItemName = parentItem.find( '.menu-item-title' ).text(),
-				subItems = $( '.menu-item .menu-item-data-parent-id[value="' + parentItemId + '"]' ),
-				totalSubItems = subItems.length,
+				parentItem = menuItem.prevAll( '.menu-item-depth-' + parseInt( depth - 1, 10 ) ).first();
+				parentItemId = parentItem.find( '.menu-item-data-db-id' ).val();
+				parentItemName = parentItem.find( '.menu-item-title' ).text();
+				subItems = $( '.menu-item .menu-item-data-parent-id[value="' + parentItemId + '"]' );
+				totalSubItems = subItems.length;
 				itemPosition = $( subItems.parents( '.menu-item' ).get().reverse() ).index( menuItem ) + 1;
 
 				// String together help text for sub menu items.
@@ -2126,9 +2126,9 @@
 			var control = this, settingValue = control.setting();
 			if ( settingValue && settingValue.nav_menu_term_id ) {
 				return api.control( 'nav_menu[' + settingValue.nav_menu_term_id + ']' );
-			} else {
-				return null;
 			}
+
+			return null;
 		},
 
 		/**

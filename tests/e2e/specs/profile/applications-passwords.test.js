@@ -38,7 +38,7 @@ test.describe( 'Manage applications passwords', () => {
 		await applicationPasswords.create();
 
 		const [ app ] = await applicationPasswords.get();
-		expect( app['name']).toBe( TEST_APPLICATION_NAME );
+		expect( app.name).toBe( TEST_APPLICATION_NAME );
 
 		const successMessage = page.getByRole( 'alert' );
 
@@ -51,7 +51,7 @@ test.describe( 'Manage applications passwords', () => {
 		await expect(
 			successMessage
 		).toContainText(
-			`Be sure to save this in a safe location. You will not be able to retrieve it.`
+			'Be sure to save this in a safe location. You will not be able to retrieve it.'
 		);
 	} );
 

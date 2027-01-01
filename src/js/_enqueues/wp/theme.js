@@ -2,7 +2,7 @@
  * @output wp-admin/js/theme.js
  */
 
-/* global _wpThemeSettings, confirm, tb_position */
+/* global _wpThemeSettings, tb_position */
 window.wp = window.wp || {};
 
 ( function($) {

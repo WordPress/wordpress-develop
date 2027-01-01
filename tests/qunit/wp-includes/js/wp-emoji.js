@@ -1,4 +1,4 @@
-/* global wp, twemoji */
+/* global twemoji */
 
 /*
  * The elements built here are deliberately left out of the document. wp-emoji observes the body for

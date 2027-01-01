@@ -57,8 +57,8 @@
 		 * @return {string} Sanitized text.
 		 */
 		stripTagsAndEncodeText: function( text ) {
-			let _text = wp.sanitize.stripTags( text ),
-				textarea = document.createElement( 'textarea' );
+			let _text = wp.sanitize.stripTags( text );
+			const textarea = document.createElement( 'textarea' );
 
 			try {
 				textarea.textContent = _text;

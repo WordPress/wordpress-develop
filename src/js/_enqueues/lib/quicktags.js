@@ -23,11 +23,9 @@
 // by Alex King
 // http://www.alexking.org/
 
-/* global adminpage, wpActiveEditor, quicktagsL10n, wpLink, prompt, edButtons */
+/* global adminpage, wpActiveEditor, quicktagsL10n, wpLink, edButtons */
 
 window.edButtons = [];
-
-/* jshint ignore:start */
 
 /**
  * Back-compat
@@ -47,8 +45,6 @@ window.edShowButton = function(){};
 window.edShowLinks = function(){};
 window.edSpell = function(){};
 window.edToolbar = function(){};
-
-/* jshint ignore:end */
 
 (function(){
 	// Private stuff is prefixed with an underscore.
@@ -260,11 +256,10 @@ window.edToolbar = function(){};
 		 * @param {string} instanceId The ID of the Quicktags instance to initialize buttons for.
 		 */
 		function _init( instanceId ) {
-			var canvas, name, settings, theButtons, html, ed, id, i, use,
+			var name, settings, theButtons, html, ed, id, i, use,
 				defaults = ',strong,em,link,block,del,ins,img,ul,ol,li,code,more,close,';
 
 			ed = t.instances[instanceId];
-			canvas = ed.canvas;
 			name = ed.name;
 			settings = ed.settings;
 			html = '';
@@ -520,16 +515,14 @@ window.edToolbar = function(){};
 				} else {
 					sel.text = t.tagStart + sel.text + endTag;
 				}
+			} else if ( !t.tagEnd ) {
+				sel.text = t.tagStart;
+			} else if ( t.isOpen(ed) === false ) {
+				sel.text = t.tagStart;
+				t.openTag(element, ed);
 			} else {
-				if ( !t.tagEnd ) {
-					sel.text = t.tagStart;
-				} else if ( t.isOpen(ed) === false ) {
-					sel.text = t.tagStart;
-					t.openTag(element, ed);
-				} else {
-					sel.text = endTag;
-					t.closeTag(element, ed);
-				}
+				sel.text = endTag;
+				t.closeTag(element, ed);
 			}
 			canvas.focus();
 		} else if ( canvas.selectionStart || canvas.selectionStart === 0 ) { // FF, WebKit, Opera.
@@ -553,19 +546,17 @@ window.edToolbar = function(){};
 					canvas.value = l + t.tagStart + i + endTag + r;
 					cursorPos += t.tagStart.length + endTag.length;
 				}
+			} else if ( !t.tagEnd ) {
+				canvas.value = l + t.tagStart + r;
+				cursorPos = startPos + t.tagStart.length;
+			} else if ( t.isOpen(ed) === false ) {
+				canvas.value = l + t.tagStart + r;
+				t.openTag(element, ed);
+				cursorPos = startPos + t.tagStart.length;
 			} else {
-				if ( !t.tagEnd ) {
-					canvas.value = l + t.tagStart + r;
-					cursorPos = startPos + t.tagStart.length;
-				} else if ( t.isOpen(ed) === false ) {
-					canvas.value = l + t.tagStart + r;
-					t.openTag(element, ed);
-					cursorPos = startPos + t.tagStart.length;
-				} else {
-					canvas.value = l + endTag + r;
-					cursorPos = startPos + endTag.length;
-					t.closeTag(element, ed);
-				}
+				canvas.value = l + endTag + r;
+				cursorPos = startPos + endTag.length;
+				t.closeTag(element, ed);
 			}
 
 			canvas.selectionStart = cursorPos;

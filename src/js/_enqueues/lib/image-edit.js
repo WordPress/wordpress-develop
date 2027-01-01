@@ -1,4 +1,4 @@
- /* global ajaxurl, confirm */
+ /* global ajaxurl */
 
 /**
  * The functions necessary for editing images.
@@ -107,6 +107,7 @@
 		 * Bitwise OR operator: one of the obscure ways to truncate floating point figures,
 		 * worth reminding JavaScript doesn't have a distinct "integer" type.
 		 */
+		// eslint-disable-next-line no-bitwise
 		return f | 0;
 	},
 
@@ -678,9 +679,9 @@
 		};
 
 		if ( 'scale' === action ) {
-			w = $('#imgedit-scale-width-' + postid),
-			h = $('#imgedit-scale-height-' + postid),
-			fw = t.intval(w.val()),
+			w = $('#imgedit-scale-width-' + postid);
+			h = $('#imgedit-scale-height-' + postid);
+			fw = t.intval(w.val());
 			fh = t.intval(h.val());
 
 			if ( fw < 1 ) {
@@ -695,11 +696,11 @@
 				return false;
 			}
 
-			data['do'] = 'scale';
+			data.do = 'scale';
 			data.fwidth = fw;
 			data.fheight = fh;
 		} else if ( 'restore' === action ) {
-			data['do'] = 'restore';
+			data.do = 'restore';
 		} else {
 			return false;
 		}
@@ -1472,7 +1473,8 @@
 				aspectRatio: x + ':' + y
 			});
 
-			if ( sel = this.iasapi.getSelection(true) ) {
+			sel = this.iasapi.getSelection(true);
+			if ( sel ) {
 				r = Math.ceil( sel.y1 + ( ( sel.x2 - sel.x1 ) / ( x / y ) ) );
 
 				if ( r > h ) {

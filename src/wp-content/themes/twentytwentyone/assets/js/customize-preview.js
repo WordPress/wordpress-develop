@@ -1,4 +1,4 @@
-/* global twentytwentyoneGetHexLum, jQuery */
+/* global twentytwentyoneGetHexLum */
 ( function() {
 	// Add listener for the "background_color" control.
 	wp.customize( 'background_color', function( value ) {

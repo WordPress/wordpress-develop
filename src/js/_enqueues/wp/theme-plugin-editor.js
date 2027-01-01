@@ -623,11 +623,9 @@ wp.themePluginEditor = (function( $ ) {
 					item.tree.expandAllSiblingItems(item);
 					flag = true;
 				}
-				else {
-					if (isPrintableCharacter(_char)) {
-						item.tree.setFocusByFirstCharacter(item, _char);
-						flag = true;
-					}
+				else if (isPrintableCharacter(_char)) {
+					item.tree.setFocusByFirstCharacter(item, _char);
+					flag = true;
 				}
 			}
 
@@ -642,10 +640,8 @@ wp.themePluginEditor = (function( $ ) {
 					event.stopPropagation();
 					this.stopDefaultClick = true;
 				}
-				else {
-					if (isPrintableCharacter(_char)) {
-						printableCharacter(this);
-					}
+				else if (isPrintableCharacter(_char)) {
+					printableCharacter(this);
 				}
 			}
 			else {
@@ -694,11 +690,9 @@ wp.themePluginEditor = (function( $ ) {
 							this.tree.collapseTreeitem(this);
 							flag = true;
 						}
-						else {
-							if (this.inGroup) {
-								this.tree.setFocusToParentItem(this);
-								flag = true;
-							}
+						else if (this.inGroup) {
+							this.tree.setFocusToParentItem(this);
+							flag = true;
 						}
 						break;
 

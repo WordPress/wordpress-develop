@@ -283,13 +283,11 @@
 			$notice.replaceWith( $adminNotice );
 		} else if ( $headerEnd.length ) {
 			$headerEnd.after( $adminNotice );
-		} else {
-			if ( 'customize' === pagenow ) {
+		} else if ( 'customize' === pagenow ) {
 				$( '.customize-themes-notifications' ).append( $adminNotice );
 			} else {
 				$( '.wrap' ).find( '> h1' ).after( $adminNotice );
 			}
-		}
 
 		$document.trigger( 'wp-updates-notice-added' );
 	};
@@ -1011,7 +1009,7 @@
 	 * @param {string} response.errorMessage The error that occurred.
 	 */
 	wp.updates.updatePluginError = function( response ) {
-		var $pluginRow, $card, $message, errorMessage, buttonText, ariaLabel,
+		var $card, $message, errorMessage, buttonText, ariaLabel,
 			$adminBarUpdates = $( '#wp-admin-bar-updates' );
 
 		if ( ! wp.updates.isValidResponse( response, 'update' ) ) {
@@ -1029,7 +1027,7 @@
 		);
 
 		if ( 'plugins' === pagenow || 'plugins-network' === pagenow ) {
-			$pluginRow = $( 'tr[data-plugin="' + response.plugin + '"]' ).removeClass( 'is-enqueued' );
+			$( 'tr[data-plugin="' + response.plugin + '"]' ).removeClass( 'is-enqueued' );
 
 			if ( response.plugin ) {
 				$message = $( 'tr[data-plugin="' + response.plugin + '"]' ).find( '.update-message' );
@@ -2173,7 +2171,11 @@
 		} else {
 			$notice = $( '.theme-info .notice' ).add( $theme.find( '.notice' ) );
 
-			$( 'body.modal-open' ).length ? $( '.load-customize:visible' ).trigger( 'focus' ) : $theme.find( '.load-customize' ).trigger( 'focus');
+			if ( $( 'body.modal-open' ).length ) {
+				$( '.load-customize:visible' ).trigger( 'focus' );
+			} else {
+				$theme.find( '.load-customize' ).trigger( 'focus' );
+			}
 		}
 
 		wp.updates.addAdminNotice( {
@@ -2352,14 +2354,12 @@
 				$card   = $button.closest( '.theme' ).addClass( 'theme-install-failed' ).append( $message );
 			}
 			wp.customize.notifications.remove( 'theme_installing' );
+		} else if ( $document.find( 'body' ).hasClass( 'full-overlay-active' ) ) {
+			$button = $( '.theme-install[data-slug="' + response.slug + '"]' );
+			$card   = $( '.install-theme-info' ).prepend( $message );
 		} else {
-			if ( $document.find( 'body' ).hasClass( 'full-overlay-active' ) ) {
-				$button = $( '.theme-install[data-slug="' + response.slug + '"]' );
-				$card   = $( '.install-theme-info' ).prepend( $message );
-			} else {
-				$card   = $( '[data-slug="' + response.slug + '"]' ).removeClass( 'focus' ).addClass( 'theme-install-failed' ).append( $message );
-				$button = $card.find( '.theme-install' );
-			}
+			$card   = $( '[data-slug="' + response.slug + '"]' ).removeClass( 'focus' ).addClass( 'theme-install-failed' ).append( $message );
+			$button = $card.find( '.theme-install' );
 		}
 
 		$button
@@ -3539,10 +3539,10 @@
 
 			if ( wp.updates.searchTerm === data.s && 'typechange' !== eventtype ) {
 				return;
-			} else {
-				$pluginFilter.empty();
-				wp.updates.searchTerm = data.s;
 			}
+
+			$pluginFilter.empty();
+			wp.updates.searchTerm = data.s;
 
 			if ( window.history && window.history.replaceState ) {
 				window.history.replaceState( null, '', searchLocation );
@@ -3580,7 +3580,7 @@
 				} else {
 					wp.a11y.speak(
 						sprintf(
-							/* translators: %s: Number of plugins. */
+							/* translators: %d: Number of plugins. */
 							__( 'Number of plugins found: %d' ),
 							response.count
 						)
@@ -3625,9 +3625,9 @@
 
 			if ( wp.updates.searchTerm === data.s ) {
 				return;
-			} else {
-				wp.updates.searchTerm = data.s;
 			}
+
+			wp.updates.searchTerm = data.s;
 
 			queryArgs = _.object( _.compact( _.map( location.search.slice( 1 ).split( '&' ), function( item ) {
 				if ( item ) return item.split( '=' );
@@ -3676,7 +3676,7 @@
 				} else {
 					wp.a11y.speak(
 						sprintf(
-							/* translators: %s: Number of plugins. */
+							/* translators: %d: Number of plugins. */
 							__( 'Number of plugins found: %d' ),
 							response.count
 						)

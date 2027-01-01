@@ -1,4 +1,4 @@
-/* global twentytwentyoneIsDarkMode, setTimeout */
+/* global twentytwentyoneIsDarkMode */
 
 // Check the color scheme preference and inject the classes if necessary.
 if ( document.body.classList.contains( 'twentytwentyone-supports-dark-theme' ) ) {

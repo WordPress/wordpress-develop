@@ -711,10 +711,8 @@
 				case 180:
 					if ( $( '#poststuff' ).length ) {
 						this._pb_edit(1);
-					} else {
-						if ( !check.length || !check.is(':checked') )
+					} else if ( !check.length || !check.is(':checked') )
 							this._pb_edit(2);
-					}
 					break;
 			}
 		},

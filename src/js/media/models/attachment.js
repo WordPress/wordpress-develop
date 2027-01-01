@@ -79,7 +79,7 @@ Attachment = Backbone.Model.extend(/** @lends wp.media.model.Attachment.prototyp
 			options.data = _.extend( options.data || {}, {
 				action:   'delete-post',
 				id:       this.id,
-				_wpnonce: this.get('nonces')['delete']
+				_wpnonce: this.get('nonces').delete
 			});
 
 			return wp.media.ajax( options ).done( function() {
@@ -89,12 +89,12 @@ Attachment = Backbone.Model.extend(/** @lends wp.media.model.Attachment.prototyp
 			});
 
 		// Otherwise, fall back to `Backbone.sync()`.
-		} else {
-			/**
-			 * Call `sync` directly on Backbone.Model
-			 */
-			return Backbone.Model.prototype.sync.apply( this, arguments );
 		}
+
+		/**
+		 * Call `sync` directly on Backbone.Model
+		 */
+		return Backbone.Model.prototype.sync.apply( this, arguments );
 	},
 	/**
 	 * Convert date strings into Date objects.

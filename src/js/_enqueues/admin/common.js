@@ -2,16 +2,15 @@
  * @output wp-admin/js/common.js
  */
 
-/* global setUserSetting, ajaxurl, alert, confirm, pagenow, columns, screenMeta */
+/* global setUserSetting, ajaxurl, pagenow, columns, screenMeta */
 
 /**
  * Adds common WordPress functionality to the window.
  *
- * @param {JQueryStatic} $         The jQuery object.
- * @param {Object}       window    The window object.
- * @param {*}            undefined Unused.
+ * @param {JQueryStatic} $      The jQuery object.
+ * @param {Object}       window The window object.
  */
-( function( $, window, undefined ) {
+( function( $, window ) {
 	var $document = $( document ),
 		$window = $( window ),
 		$body = $( document.body ),
@@ -542,6 +541,7 @@ window.showNotice = {
 	 * @return {boolean} Returns true if the message is confirmed.
 	 */
 	warn : function() {
+		// eslint-disable-next-line @wordpress/i18n-no-collapsible-whitespace
 		if ( confirm( __( 'You are about to permanently delete these items from your site.\nThis action cannot be undone.\n\'Cancel\' to stop, \'OK\' to delete.' ) ) ) {
 			return true;
 		}
@@ -890,16 +890,14 @@ $( function() {
 				setUserSetting('unfold', 0);
 				menuState = 'folded';
 			}
+		} else if ( $body.hasClass('folded') ) {
+			$body.removeClass('folded');
+			setUserSetting('mfold', 'o');
+			menuState = 'open';
 		} else {
-			if ( $body.hasClass('folded') ) {
-				$body.removeClass('folded');
-				setUserSetting('mfold', 'o');
-				menuState = 'open';
-			} else {
-				$body.addClass('folded');
-				setUserSetting('mfold', 'f');
-				menuState = 'folded';
-			}
+			$body.addClass('folded');
+			setUserSetting('mfold', 'f');
+			menuState = 'folded';
 		}
 
 		$document.trigger( 'wp-collapse-menu', { state: menuState } );
@@ -1292,7 +1290,7 @@ $( function() {
 		dismissible = ( data.dismissible && data.dismissible === true ) ? ' is-dismissible' : '';
 		type        = ( data.type ) ? data.type : 'info';
 
-		$adminNotice = '<div id="' + data.id + '" class="notice notice-' + data.type + dismissible + '"><p>' + data.message + '</p></div>';
+		$adminNotice = '<div id="' + data.id + '" class="notice notice-' + type + dismissible + '"><p>' + data.message + '</p></div>';
 
 		// Check if this admin notice already exists.
 		if ( ! $notice.length ) {
@@ -1303,12 +1301,10 @@ $( function() {
 			$notice.replaceWith( $adminNotice );
 		} else if ( $headerEnd.length ) {
 			$headerEnd.after( $adminNotice );
+		} else if ( 'customize' === pagenow ) {
+			$( '.customize-themes-notifications' ).append( $adminNotice );
 		} else {
-			if ( 'customize' === pagenow ) {
-				$( '.customize-themes-notifications' ).append( $adminNotice );
-			} else {
-				$( '.wrap' ).find( '> h1' ).after( $adminNotice );
-			}
+			$( '.wrap' ).find( '> h1' ).after( $adminNotice );
 		}
 
 		$document.trigger( 'wp-notice-added' );
@@ -1809,21 +1805,19 @@ $( function() {
 				if ( 27 === event.keyCode ) {
 					$wpwrap.removeClass( 'wp-responsive-open' );
 					$( toggleButton ).find( 'a' ).attr( 'aria-expanded', 'false' ).trigger( 'focus' );
-				} else {
-					if ( 9 === event.keyCode ) {
-						var sidebar        = $( '#adminmenumain' )[0] || $( '#adminmenuwrap' )[0];
-						var focusedElement = event.relatedTarget || document.activeElement;
-						// A brief delay is required to allow focus to switch to another element.
-						setTimeout( function() {
-							var focusIsInToggle  = toggleButton && ( toggleButton === focusedElement || $.contains( toggleButton, focusedElement ) );
-							var focusIsInSidebar = sidebar && ( sidebar === focusedElement || $.contains( sidebar, focusedElement ) );
+				} else if ( 9 === event.keyCode ) {
+					var sidebar        = $( '#adminmenumain' )[0] || $( '#adminmenuwrap' )[0];
+					var focusedElement = event.relatedTarget || document.activeElement;
+					// A brief delay is required to allow focus to switch to another element.
+					setTimeout( function() {
+						var focusIsInToggle  = toggleButton && ( toggleButton === focusedElement || $.contains( toggleButton, focusedElement ) );
+						var focusIsInSidebar = sidebar && ( sidebar === focusedElement || $.contains( sidebar, focusedElement ) );
 
-							if ( ! focusIsInToggle && ! focusIsInSidebar ) {
-								$wpwrap.removeClass( 'wp-responsive-open' );
-								$( toggleButton ).find( 'a' ).attr( 'aria-expanded', 'false' );
-							}
-						}, 10 );
-					}
+						if ( ! focusIsInToggle && ! focusIsInSidebar ) {
+							$wpwrap.removeClass( 'wp-responsive-open' );
+							$( toggleButton ).find( 'a' ).attr( 'aria-expanded', 'false' );
+						}
+					}, 10 );
 				}
 			});
 
@@ -1977,11 +1971,9 @@ $( function() {
 					$document.trigger( 'wp-responsive-activate' );
 					wpResponsiveActive = true;
 				}
-			} else {
-				if ( wpResponsiveActive ) {
-					$document.trigger( 'wp-responsive-deactivate' );
-					wpResponsiveActive = false;
-				}
+			} else if ( wpResponsiveActive ) {
+				$document.trigger( 'wp-responsive-deactivate' );
+				wpResponsiveActive = false;
 			}
 
 			if ( viewportWidth <= 480 ) {
@@ -2484,11 +2476,9 @@ $( function( $ ) {
 						if ( mediaQuery.matches ) {
 							pub.freezeAll();
 						}
-					} else {
+					} else if ( true === priv.pauseAll ) {
 						// Fallback for browsers that don't support matchMedia.
-						if ( true === priv.pauseAll ) {
-							pub.freezeAll();
-						}
+						pub.freezeAll();
 					}
 				}
 			} );

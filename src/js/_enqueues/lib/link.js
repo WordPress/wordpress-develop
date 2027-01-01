@@ -165,8 +165,6 @@
 		},
 
 		refresh: function( url, text ) {
-			var linkText = '';
-
 			// Refresh rivers (clear links, check visibility).
 			rivers.search.refresh();
 			rivers.recent.refresh();
@@ -179,12 +177,8 @@
 					inputs.wrap.addClass( 'has-text-field' );
 				}
 
-				if ( document.selection ) {
-					// Old IE.
-					linkText = document.selection.createRange().text || text || '';
-				} else if ( typeof this.textarea.selectionStart !== 'undefined' &&
+				if ( typeof this.textarea.selectionStart !== 'undefined' &&
 					( this.textarea.selectionStart !== this.textarea.selectionEnd ) ) {
-					// W3C.
 					text = this.textarea.value.substring( this.textarea.selectionStart, this.textarea.selectionEnd ) || text || '';
 				}
 
@@ -363,7 +357,7 @@
 			var parser = document.createElement( 'a' );
 			parser.href = attrs.href;
 
-			if ( 'javascript:' === parser.protocol || 'data:' === parser.protocol ) { // jshint ignore:line
+			if ( 'javascript:' === parser.protocol || 'data:' === parser.protocol ) {
 				attrs.href = '';
 			}
 
@@ -423,7 +417,7 @@
 			var parser = document.createElement( 'a' );
 			parser.href = attrs.href;
 
-			if ( 'javascript:' === parser.protocol || 'data:' === parser.protocol ) { // jshint ignore:line
+			if ( 'javascript:' === parser.protocol || 'data:' === parser.protocol ) {
 				attrs.href = '';
 			}
 

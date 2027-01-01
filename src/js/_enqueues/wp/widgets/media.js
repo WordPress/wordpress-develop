@@ -786,9 +786,9 @@ wp.mediaWidgets = ( function( $ ) {
 			wp.media.model.Attachment.prototype.sync = function( method ) {
 				if ( 'delete' === method ) {
 					return defaultSync.apply( this, arguments );
-				} else {
-					return $.Deferred().rejectWith( this ).promise();
 				}
+
+				return $.Deferred().rejectWith( this ).promise();
 			};
 			mediaFrame.on( 'close', function onClose() {
 				wp.media.model.Attachment.prototype.sync = defaultSync;
@@ -1016,7 +1016,7 @@ wp.mediaWidgets = ( function( $ ) {
 		defaults: function() {
 			var defaults = {};
 			_.each( this.schema, function( fieldSchema, field ) {
-				defaults[ field ] = fieldSchema['default'];
+				defaults[ field ] = fieldSchema.default;
 			});
 			return defaults;
 		},

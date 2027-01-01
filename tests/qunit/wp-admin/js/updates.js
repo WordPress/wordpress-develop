@@ -1,4 +1,4 @@
-/*global QUnit, wp, sinon */
+/*global sinon */
 jQuery( function( $ ) {
 
 	QUnit.module( 'wp.updates' );
