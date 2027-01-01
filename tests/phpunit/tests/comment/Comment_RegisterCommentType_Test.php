@@ -112,10 +112,10 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 */
 	public function test_register_comment_type_show_in_rest_should_default_to_value_of_public(): void {
 		register_comment_type( 'public_type', array( 'public' => true ) );
-		$this->assertTrue( get_comment_type_object( 'public_type' )->show_in_rest );
+		$this->assertTrue( $this->get_registered_comment_type( 'public_type' )->show_in_rest );
 
 		register_comment_type( 'private_type', array( 'public' => false ) );
-		$this->assertFalse( get_comment_type_object( 'private_type' )->show_in_rest );
+		$this->assertFalse( $this->get_registered_comment_type( 'private_type' )->show_in_rest );
 	}
 
 	/**
@@ -151,7 +151,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertTrue( get_comment_type_object( 'private_but_in_rest' )->show_in_rest );
+		$this->assertTrue( $this->get_registered_comment_type( 'private_but_in_rest' )->show_in_rest );
 	}
 
 	/**

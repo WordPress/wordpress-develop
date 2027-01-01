@@ -258,6 +258,7 @@ class WP_Test_REST_Comment_Types_Controller extends WP_Test_REST_Controller_Test
 		$server   = rest_get_server();
 		$response = $server->dispatch( $request );
 		add_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10, 3 );
+		/** This filter is documented in wp-includes/rest-api/class-wp-rest-server.php */
 		$response = apply_filters( 'rest_post_dispatch', $response, $server, $request );
 		remove_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10 );
 
@@ -537,7 +538,8 @@ class WP_Test_REST_Comment_Types_Controller extends WP_Test_REST_Controller_Test
 	 * @ticket 35214
 	 */
 	public function test_prepare_item(): void {
-		$obj      = get_comment_type_object( 'comment' );
+		$obj = get_comment_type_object( 'comment' );
+		$this->assertInstanceOf( WP_Comment_Type::class, $obj );
 		$endpoint = new WP_REST_Comment_Types_Controller();
 		$request  = new WP_REST_Request();
 		$request->set_param( 'context', 'view' );
@@ -645,6 +647,7 @@ class WP_Test_REST_Comment_Types_Controller extends WP_Test_REST_Controller_Test
 		$server   = rest_get_server();
 		$response = $server->dispatch( $request );
 		add_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10, 3 );
+		/** This filter is documented in wp-includes/rest-api/class-wp-rest-server.php */
 		$response = apply_filters( 'rest_post_dispatch', $response, $server, $request );
 		remove_filter( 'rest_post_dispatch', 'rest_filter_response_fields', 10 );
 
@@ -737,6 +740,14 @@ class WP_Test_REST_Comment_Types_Controller extends WP_Test_REST_Controller_Test
 		$this->assertTrue( $data['exclude_by_default'] );
 	}
 
+	/**
+	 * Asserts that response data and links match a comment type object.
+	 *
+	 * @param string          $context          Request context.
+	 * @param WP_Comment_Type $comment_type_obj Comment type object.
+	 * @param array<mixed>    $data             Response data.
+	 * @param array<mixed>    $links            Response links.
+	 */
 	protected function check_comment_type_obj( string $context, WP_Comment_Type $comment_type_obj, array $data, array $links ): void {
 		$this->assertSame( $comment_type_obj->label, $data['name'] );
 		$this->assertSame( $comment_type_obj->name, $data['slug'] );
@@ -759,6 +770,7 @@ class WP_Test_REST_Comment_Types_Controller extends WP_Test_REST_Controller_Test
 		$this->assertSame( 200, $response->get_status() );
 		$data = $response->get_data();
 		$obj  = get_comment_type_object( $comment_type );
+		$this->assertInstanceOf( WP_Comment_Type::class, $obj );
 		$this->check_comment_type_obj( $context, $obj, $data, $response->get_links() );
 	}
 }
