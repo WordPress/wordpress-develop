@@ -184,16 +184,19 @@ jQuery( function( $ ) {
 
 		if ( 'critical' === issue.status ) {
 			heading = sprintf(
+				/* translators: %s: Number of critical issues found. */
 				_n( '%s critical issue', '%s critical issues', count ),
 				'<span class="issue-count">' + count + '</span>'
 			);
 		} else if ( 'recommended' === issue.status ) {
 			heading = sprintf(
+				/* translators: %s: Number of recommended improvements. */
 				_n( '%s recommended improvement', '%s recommended improvements', count ),
 				'<span class="issue-count">' + count + '</span>'
 			);
 		} else if ( 'good' === issue.status ) {
 			heading = sprintf(
+				/* translators: %s: Number of items with no issues. */
 				_n( '%s item with no issues detected', '%s items with no issues detected', count ),
 				'<span class="issue-count">' + count + '</span>'
 			);

@@ -557,14 +557,14 @@ jQuery( function( $ ) {
 			} else if ( templateParams.unknownCity ) {
 				template = wp.template( 'community-events-could-not-locate' );
 				$( '.community-events-could-not-locate' ).html( template( templateParams ) );
+				/*
+				 * These specific examples were chosen to highlight the fact that a
+				 * state is not needed, even for cities whose name is not unique.
+				 * It would be too cumbersome to include that in the instructions
+				 * to the user, so it's left as an implication.
+				 */
 				wp.a11y.speak(
 					sprintf(
-						/*
-						 * These specific examples were chosen to highlight the fact that a
-						 * state is not needed, even for cities whose name is not unique.
-						 * It would be too cumbersome to include that in the instructions
-						 * to the user, so it's left as an implication.
-						 */
 						/*
 						 * translators: %s is the name of the city we couldn't locate.
 						 * Replace the examples with cities related to your locale. Test that

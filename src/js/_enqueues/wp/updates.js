@@ -3580,7 +3580,7 @@
 				} else {
 					wp.a11y.speak(
 						sprintf(
-							/* translators: %s: Number of plugins. */
+							/* translators: %d: Number of plugins. */
 							__( 'Number of plugins found: %d' ),
 							response.count
 						)
@@ -3676,7 +3676,7 @@
 				} else {
 					wp.a11y.speak(
 						sprintf(
-							/* translators: %s: Number of plugins. */
+							/* translators: %d: Number of plugins. */
 							__( 'Number of plugins found: %d' ),
 							response.count
 						)

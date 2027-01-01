@@ -1772,6 +1772,7 @@
 
 		eventOnClickMenuDelete : function() {
 			// Delete warning AYS.
+			// eslint-disable-next-line @wordpress/i18n-no-collapsible-whitespace
 			if ( window.confirm( wp.i18n.__( 'You are about to permanently delete this menu.\n\'Cancel\' to stop, \'OK\' to delete.' ) ) ) {
 				window.onbeforeunload = null;
 				return true;
@@ -1839,7 +1840,14 @@
 			});
 
 			$('.categorychecklist', panel).html( $items );
-			wp.a11y.speak( wp.i18n.sprintf( wp.i18n.__( '%d Search Results Found' ), $items.length ), 'assertive' );
+			wp.a11y.speak(
+				wp.i18n.sprintf(
+					/* translators: %d: Number of search results found. */
+					wp.i18n.__( '%d Search Results Found' ),
+					$items.length
+				),
+				'assertive'
+			);
 			$( '.spinner', panel ).removeClass( 'is-active' );
 			wrapper.removeClass( 'has-no-menu-item' );
 

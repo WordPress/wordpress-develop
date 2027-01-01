@@ -118,6 +118,14 @@ module.exports = [
 				},
 			],
 			'valid-typeof': 'error',
+
+			// WordPress i18n rules (i18n-ellipsis left for a dedicated string-change PR).
+			'@wordpress/i18n-hyphenated-range': 'error',
+			'@wordpress/i18n-no-collapsible-whitespace': 'error',
+			'@wordpress/i18n-no-flanking-whitespace': 'error',
+			'@wordpress/i18n-no-placeholders-only': 'error',
+			'@wordpress/i18n-no-variables': 'error',
+			'@wordpress/i18n-translator-comments': 'error',
 		},
 	},
 	{
@@ -151,6 +159,13 @@ module.exports = [
 			},
 		},
 		rules: {
+			// Core JS uses the default text domain; bundled themes have their own.
+			'@wordpress/i18n-text-domain': [
+				'error',
+				{
+					allowedTextDomain: 'default',
+				},
+			],
 			'jsdoc/check-alignment': 'error',
 			'jsdoc/check-indentation': [
 				'error',
