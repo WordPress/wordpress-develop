@@ -504,7 +504,8 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 				$redirect['query'] = remove_query_arg( 'paged', $redirect['query'] );
 
 				if ( ! is_feed() ) {
-					if ( ! is_single() ) {
+					// Singular posts and pages do not support the 'paged' query var.
+					if ( ! is_singular() ) {
 						$addl_path = ! empty( $addl_path ) ? trailingslashit( $addl_path ) : '';
 
 						if ( $paged > 1 ) {
