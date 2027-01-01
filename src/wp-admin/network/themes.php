@@ -81,6 +81,11 @@ if ( $action ) {
 				$themes = array();
 			}
 
+			if ( empty( $themes ) ) {
+				wp_safe_redirect( add_query_arg( 'error', 'none', $referer ) );
+				exit;
+			}
+
 			// Used in the HTML title tag.
 			$title       = __( 'Update Themes' );
 			$parent_file = 'themes.php';
