@@ -910,14 +910,10 @@ function get_comment_type_capabilities( $args ): stdClass {
 
 	// A name used for two actions would authorize one with the capabilities of the other.
 	$meta_caps = array( 'edit_comment', 'delete_comment', 'moderate_comment' );
-	$claimed   = (array) $comment_type_meta_caps;
+	$claimed   = array_merge( (array) $comment_type_meta_caps, array_combine( $meta_caps, $meta_caps ) );
 
 	foreach ( $meta_caps as $core ) {
 		$custom = $capabilities[ $core ];
-
-		if ( in_array( $custom, $meta_caps, true ) ) {
-			continue;
-		}
 
 		if ( isset( $claimed[ $custom ] ) && $core !== $claimed[ $custom ] ) {
 			_doing_it_wrong(

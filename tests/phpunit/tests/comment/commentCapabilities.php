@@ -1024,6 +1024,29 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The generic name of one action cannot be used for another.
+	 *
+	 * @ticket 66734
+	 *
+	 * @expectedIncorrectUsage register_comment_type
+	 */
+	public function test_generic_meta_cap_cannot_be_used_for_another_action(): void {
+		register_comment_type(
+			'tip',
+			array(
+				'capability_type' => 'tip',
+				'capabilities'    => array( 'edit_comment' => 'delete_comment' ),
+			)
+		);
+
+		$tip_id = $this->make_comment( 'tip' );
+		$caps   = $this->get_registered_comment_type( 'tip' )->cap;
+
+		$this->assertSame( 'edit_comment', $caps->edit_comment );
+		$this->assertSame( array( 'edit_others_tips' ), map_meta_cap( $caps->edit_comment, self::$admin_id, $tip_id ) );
+	}
+
+	/**
 	 * Registering a type again can move a name to another action without a notice.
 	 *
 	 * @ticket 66734
