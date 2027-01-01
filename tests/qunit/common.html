@@ -51,7 +51,33 @@
 					</table>
 				</div>
 			</div>
+			<div class="wrap" id="bulk-action-test-wrap">
+				<hr class="wp-header-end" />
+				<form id="bulk-action-test-form">
+					<div class="bulkactions">
+						<select name="action" id="bulk-action-selector-top">
+							<option value="-1">Bulk actions</option>
+							<option value="trash">Move to Trash</option>
+						</select>
+						<input type="submit" id="doaction" name="bulk_action" value="Apply" />
+					</div>
+					<table class="wp-list-table">
+						<tbody>
+							<tr>
+								<th class="check-column"><input type="checkbox" value="1" /></th>
+								<td>Post title</td>
+							</tr>
+						</tbody>
+					</table>
+				</form>
+			</div>
 		</div>
+		<script>
+			window.bulkActionObserverIds = {
+				bulk_action: 'action',
+				changeit: 'new_role'
+			};
+		</script>
 		<script src="../../build/wp-admin/js/common.js"></script>
 		<script src="wp-admin/js/common.js"></script>
 	</body>

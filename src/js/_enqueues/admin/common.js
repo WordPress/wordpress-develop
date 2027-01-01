@@ -1353,6 +1353,7 @@ $( function() {
 			__( 'Please select a bulk action to perform.' );
 		addAdminNotice( {
 			id: value !== '-1' ? 'no-items-selected' : 'no-bulk-action-selected',
+			selector: '#no-items-selected, #no-bulk-action-selected',
 			type: 'error',
 			message: errorMessage,
 			dismissible: true,
