@@ -50,10 +50,8 @@ class PerformanceReporter {
 	 *
 	 * Writes all raw numbers to a file for further processing,
 	 * for example to compare with a previous run.
-	 *
-	 * @param {import('@playwright/test/reporter').FullResult} result
 	 */
-	onEnd( result ) {
+	onEnd() {
 		const summary = [];
 
 		for ( const [ title, { file, results } ] of Object.entries(

@@ -52,8 +52,6 @@ on:
       - '!**.yaml'
       - '!**.yml'
       # JavaScript outside the ESLint targets and all tooling are not inspected.
-      - '!tests/e2e/**.js'
-      - '!tests/performance/**.js'
       - '!tools/**'
       - '!.prettierrc.js'
       - '!webpack.config.js'

@@ -51,7 +51,7 @@ test.describe( 'Manage applications passwords', () => {
 		await expect(
 			successMessage
 		).toContainText(
-			`Be sure to save this in a safe location. You will not be able to retrieve it.`
+			'Be sure to save this in a safe location. You will not be able to retrieve it.'
 		);
 	} );
 

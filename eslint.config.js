@@ -41,13 +41,10 @@ module.exports = [
 			'src/wp-content/uploads/**',
 			'src/wp-includes/blocks/**/*.js',
 			'src/wp-includes/js/**',
-			'tests/e2e/**',
-			'tests/performance/**',
 			'tests/phpunit/**',
 			'tests/qunit/playwright.config.js',
 			'tests/qunit/qunit.js',
 			'tests/qunit/vendor/**',
-			'tests/visual-regression/**',
 			'tools/**',
 			'typings/**',
 			'vendor/**',
@@ -283,6 +280,45 @@ module.exports = [
 		rules: {
 			'no-unused-vars': 'off',
 			quotes: 'off',
+		},
+	},
+	...wordpressPlugin.configs[ 'test-playwright' ].map( ( config ) => ( {
+		...config,
+		files: [
+			'tests/e2e/**/*.js',
+			'tests/performance/**/*.js',
+			'tests/visual-regression/**/*.js',
+		],
+	} ) ),
+	{
+		files: [
+			'tests/e2e/**/*.js',
+			'tests/performance/**/*.js',
+			'tests/visual-regression/**/*.js',
+		],
+		languageOptions: {
+			ecmaVersion: 'latest',
+			sourceType: 'module',
+			globals: {
+				...globals.browser,
+				...globals.node,
+			},
+		},
+		rules: {
+			'playwright/no-conditional-in-test': 'off',
+			'playwright/no-skipped-test': [
+				'error',
+				{
+					allowConditional: true,
+				},
+			],
+		},
+	},
+	{
+		files: [ 'tests/performance/**/*.js' ],
+		rules: {
+			// Performance specs measure metrics rather than running assertions.
+			'playwright/expect-expect': 'off',
 		},
 	},
 ];

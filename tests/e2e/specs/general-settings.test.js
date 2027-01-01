@@ -8,10 +8,12 @@ test.describe( 'Settings -> General', { lock: GENERAL_SETTINGS }, () => {
 		siteSettings,
 	} ) => {
 		await admin.visitAdminPage( 'options.php' );
-		const stylesheet = await page.locator( '#stylesheet' ).inputValue();
-		const template = await page.locator( '#template' ).inputValue();
-		expect( stylesheet ).not.toBe( '' );
-		expect( template ).not.toBe( '' );
+		const stylesheetInput = page.locator( '#stylesheet' );
+		const templateInput = page.locator( '#template' );
+		await expect( stylesheetInput ).not.toHaveValue( '' );
+		await expect( templateInput ).not.toHaveValue( '' );
+		const stylesheet = await stylesheetInput.inputValue();
+		const template = await templateInput.inputValue();
 
 		await admin.visitAdminPage( 'options-general.php' );
 		const tagline = page.getByLabel( 'Tagline', { exact: true } );

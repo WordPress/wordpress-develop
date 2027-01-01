@@ -288,6 +288,7 @@ test.describe( 'Media Library grid client-side uploads', () => {
 		await expect( message ).toHaveText( /\S/ );
 		await expect( message ).not.toContainText( '[object Object]' );
 	} );
+
 	test( 'uploads several files at once, including duplicates', async ( {
 		page,
 		admin,
@@ -426,6 +427,7 @@ test.describe( 'Media Library grid client-side uploads', () => {
 		// The placeholder tile is removed rather than left spinning.
 		await expect( tile( page, 'uploading…' ) ).toHaveCount( 0 );
 	} );
+
 	test( 'leaves audio files to the classic uploader', async ( {
 		page,
 		admin,
@@ -737,6 +739,7 @@ test.describe( 'Media Library grid client-side uploads', () => {
 		expect( counts.rest ).toBe( 0 );
 		await expect( tile( page, 'uploading…' ) ).toHaveCount( 0 );
 	} );
+
 	test( 'deletes the attachment when finalizing the upload fails', async ( {
 		page,
 		admin,

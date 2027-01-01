@@ -73,7 +73,7 @@ test.describe( 'WordPress installation process', () => {
 
 		// Changing the table prefix tricks WP into new install mode.
 		const wpConfigPatched = wpConfigOriginal.replace(
-			`$table_prefix = 'wp_';`,
+			"$table_prefix = 'wp_';",
 			`$table_prefix = '${ TEST_TABLE_PREFIX }';`
 		);
 
@@ -120,7 +120,7 @@ test.describe( 'WordPress installation process', () => {
 		await expect(
 			page.getByText( /WordPress database error/ ),
 			'should not have any database errors'
-		).not.toBeVisible();
+		).toBeHidden();
 
 		// First page: language selector. Keep default English (US).
 		await page.getByRole( 'button', { name: 'Continue' } ).click();

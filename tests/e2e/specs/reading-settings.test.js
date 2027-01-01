@@ -20,11 +20,11 @@ test.describe( 'Settings -> Reading', { lock: READING_SETTINGS }, () => {
 	} ) => {
 		await admin.visitAdminPage( 'options-reading.php' );
 
-		const postsPerPage = page.locator( '#posts_per_page' );
+		const postsPerPageInput = page.locator( '#posts_per_page' );
 		const postsPerRss = page.locator( '#posts_per_rss' );
 		const rssUseExcerpt = page.locator( '#rss-use-excerpt' );
 
-		await postsPerPage.fill( '5' );
+		await postsPerPageInput.fill( '5' );
 		await postsPerRss.fill( '7' );
 		await rssUseExcerpt.check();
 
@@ -33,7 +33,7 @@ test.describe( 'Settings -> Reading', { lock: READING_SETTINGS }, () => {
 		await expect(
 			page.locator( '#setting-error-settings_updated' )
 		).toContainText( 'Settings saved.' );
-		await expect( postsPerPage ).toHaveValue( '5' );
+		await expect( postsPerPageInput ).toHaveValue( '5' );
 		await expect( postsPerRss ).toHaveValue( '7' );
 		await expect( rssUseExcerpt ).toBeChecked();
 	} );
