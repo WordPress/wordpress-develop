@@ -453,14 +453,17 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 			$feed  = get_query_var( 'feed' );
 			$cpage = get_query_var( 'cpage' );
 
+			$feed_types   = array_unique( array_merge( array( 'feed', 'rdf', 'rss', 'rss2', 'atom' ), $wp_rewrite->feeds ) );
+			$feed_pattern = implode( '|', array_map( static fn ( $feed_type ) => preg_quote( $feed_type, '#' ), $feed_types ) );
+
 			while ( preg_match( "#/$wp_rewrite->pagination_base/?[0-9]+?(/+)?$#", $redirect['path'] )
-				|| preg_match( '#/(comments/?)?(feed|rss2?|rdf|atom)(/+)?$#', $redirect['path'] )
+				|| preg_match( "#/(comments/?)?({$feed_pattern})(/+)?$#", $redirect['path'] )
 				|| preg_match( "#/{$wp_rewrite->comments_pagination_base}-[0-9]+(/+)?$#", $redirect['path'] )
 			) {
 				// Strip off any existing paging.
 				$redirect['path'] = preg_replace( "#/$wp_rewrite->pagination_base/?[0-9]+?(/+)?$#", '/', $redirect['path'] );
-				// Strip off feed endings.
-				$redirect['path'] = preg_replace( '#/(comments/?)?(feed|rss2?|rdf|atom)(/+|$)#', '/', $redirect['path'] );
+				// Strip off feed endings, including custom feeds registered with add_feed().
+				$redirect['path'] = preg_replace( "#/(comments/?)?({$feed_pattern})(/+|$)#", '/', $redirect['path'] );
 				// Strip off any existing comment paging.
 				$redirect['path'] = preg_replace( "#/{$wp_rewrite->comments_pagination_base}-[0-9]+?(/+)?$#", '/', $redirect['path'] );
 			}
