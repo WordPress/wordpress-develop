@@ -549,6 +549,7 @@ add_action( 'change_locale', 'create_initial_comment_types' );
 // Comment type updates.
 add_action( 'admin_init', '_wp_check_for_scheduled_update_comment_type' );
 add_action( 'wp_update_comment_type_batch', '_wp_batch_update_comment_type' );
+add_action( 'wp_update_comment_counts_batch', '_wp_batch_update_comment_counts' );
 
 // Email notifications.
 add_action( 'comment_post', 'wp_new_comment_notify_moderator' );
