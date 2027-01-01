@@ -72,4 +72,20 @@ class Filesystem_WpZipFileIsValid_Test extends WP_UnitTestCase {
 			'non-existent file'      => array( 'archive-non-existent.zip', false ),
 		);
 	}
+
+	/**
+	 * Tests that wp_zip_file_is_valid() returns false instead of fatal-erroring
+	 * when ZipArchive is unavailable and the zlib extension is also unavailable
+	 * for the PclZip fallback.
+	 *
+	 * @ticket 30963
+	 */
+	public function test_should_return_false_when_zlib_extension_is_unavailable_for_pclzip_fallback() {
+		add_filter( 'unzip_file_use_ziparchive', '__return_false' );
+		add_filter( 'unzip_file_pclzip_zlib_available', '__return_false' );
+
+		$result = wp_zip_file_is_valid( self::$test_data_dir . 'archive.zip' );
+
+		$this->assertFalse( $result, 'wp_zip_file_is_valid() should return false instead of fatal-erroring.' );
+	}
 }
