@@ -447,6 +447,12 @@ function create_initial_comment_types(): void {
  *                                          explicitly, and they reappear in default results when the
  *                                          type is no longer registered, for example after its plugin
  *                                          is deactivated. Default false.
+ *     @type callable   $render_callback    Callback used to render a comment of this type in
+ *                                          wp_list_comments(). Receives the same arguments as, and is
+ *                                          overridden by, the wp_list_comments() `callback` argument.
+ *                                          Must echo only the opening `<li>` (or `<div>` for the 'div'
+ *                                          style), unescaped; a returned string is discarded.
+ *                                          Default null.
  *     @type bool       $_builtin           For internal core use only. Marks the type as native to
  *                                          WordPress, which blocks it from being re-registered or
  *                                          unregistered. Cannot be changed by the
@@ -461,6 +467,7 @@ function create_initial_comment_types(): void {
  *     labels?:             string[],
  *     description?:        string,
  *     exclude_by_default?: bool,
+ *     render_callback?:    callable|null,
  *     _builtin?:           bool,
  *     ...
  * } $args

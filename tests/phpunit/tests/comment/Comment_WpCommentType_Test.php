@@ -21,6 +21,19 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 		$this->assertSame( 'foo', $comment_type->name );
 		$this->assertFalse( $comment_type->exclude_by_default );
 		$this->assertFalse( $comment_type->_builtin );
+		$this->assertNull( $comment_type->render_callback );
+	}
+
+	/**
+	 * @ticket 35214
+	 *
+	 * @covers ::set_props
+	 */
+	public function test_render_callback_is_stored(): void {
+		$callback     = static function () {};
+		$comment_type = new WP_Comment_Type( 'foo', array( 'render_callback' => $callback ) );
+
+		$this->assertSame( $callback, $comment_type->render_callback );
 	}
 
 	/**
