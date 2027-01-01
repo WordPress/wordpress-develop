@@ -148,17 +148,23 @@ class Admin_Includes_Ajax_Actions_WpAjaxAddHierarchicalTerm_Test extends WP_Ajax
 	}
 
 	/**
+	 * @ticket 49293
 	 * @ticket 65252
 	 */
-	public function test_add_category_skips_existing_term(): void {
+	public function test_add_category_checks_existing_term(): void {
 		wp_set_current_user( self::$admin_id );
 
-		self::factory()->category->create( array( 'name' => 'Existing' ) );
+		$existing_id = self::factory()->category->create( array( 'name' => 'Existing' ) );
 		$this->set_request( 'category', 'Existing' );
 
 		$response = $this->get_xml_response( 'category' );
 
-		$this->assertCount( 0, $response->category );
+		$this->assertSame( (string) $existing_id, (string) $response->category['id'] );
+		$this->assertSame( '-1', (string) $response->category['position'] );
+		$this->assertMatchesRegularExpression(
+			"/value=\"{$existing_id}\" type=\"checkbox\" name=\"post_category\[\]\" id=\"[^\"]+\" checked='checked'/ ",
+			(string) $response->category->response_data
+		);
 		$this->assertCount(
 			1,
 			get_terms(
@@ -168,6 +174,68 @@ class Admin_Includes_Ajax_Actions_WpAjaxAddHierarchicalTerm_Test extends WP_Ajax
 					'hide_empty' => false,
 				)
 			)
+		);
+	}
+
+	/**
+	 * @ticket 49293
+	 */
+	public function test_add_category_checks_existing_term_and_creates_new_term(): void {
+		wp_set_current_user( self::$admin_id );
+
+		$existing_id = self::factory()->category->create( array( 'name' => 'Existing' ) );
+		$this->set_request( 'category', 'Existing, Brand New' );
+
+		$response = $this->get_xml_response( 'category' );
+
+		$new_term = get_term_by( 'name', 'Brand New', 'category' );
+		$this->assertInstanceOf( WP_Term::class, $new_term );
+		$this->assertSame( (string) $new_term->term_id, (string) $response->category['id'] );
+		$this->assertSame( '-1', (string) $response->category['position'] );
+		$this->assertMatchesRegularExpression(
+			"/value=\"{$existing_id}\" type=\"checkbox\" name=\"post_category\[\]\" id=\"[^\"]+\" checked='checked'/ ",
+			(string) $response->category->response_data
+		);
+	}
+
+	/**
+	 * A same-name term under a different parent is created instead of reused,
+	 * because wp_insert_term() only returns `term_exists` for a same-parent match.
+	 *
+	 * @ticket 49293
+	 */
+	public function test_add_category_creates_term_when_existing_term_has_different_parent(): void {
+		wp_set_current_user( self::$admin_id );
+
+		$parent_a = self::factory()->category->create();
+		$parent_b = self::factory()->category->create();
+		self::factory()->category->create(
+			array(
+				'name'   => 'Shared Name',
+				'parent' => $parent_a,
+			)
+		);
+		$this->set_request( 'category', 'Shared Name', array( 'newcategory_parent' => $parent_b ) );
+
+		$response = $this->get_xml_response( 'category' );
+
+		$this->assertCount(
+			2,
+			get_terms(
+				array(
+					'taxonomy'   => 'category',
+					'name'       => 'Shared Name',
+					'hide_empty' => false,
+				)
+			)
+		);
+		$created = get_term_by( 'name', 'Shared Name', 'category' );
+		$this->assertInstanceOf( WP_Term::class, $created );
+		$this->assertSame( $parent_b, $created->parent );
+		$this->assertSame( (string) $parent_b, (string) $response->category['id'] );
+		$this->assertStringContainsString(
+			"value=\"{$created->term_id}\" type=\"checkbox\" name=\"post_category\[\]\"",
+			(string) $response->category->response_data
 		);
 	}
 
