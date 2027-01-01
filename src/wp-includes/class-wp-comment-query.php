@@ -981,6 +981,8 @@ class WP_Comment_Query {
 
 			if ( ! $this->query_vars['count'] ) {
 				$groupby = "{$wpdb->comments}.comment_ID";
+			} else {
+				$fields = "COUNT(DISTINCT {$wpdb->comments}.comment_ID)";
 			}
 		}
 
