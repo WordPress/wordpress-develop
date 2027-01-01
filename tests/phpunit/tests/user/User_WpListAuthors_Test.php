@@ -163,6 +163,31 @@ class User_WpListAuthors_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( '(0)', $actual );
 	}
 
+	/**
+	 * Ensures the post count is formatted for the locale.
+	 *
+	 * @ticket 67299
+	 */
+	public function test_wp_list_authors_optioncount_is_formatted_for_the_locale() {
+		// Report a large count without creating that many posts.
+		add_filter(
+			'pre_wp_list_authors_post_counts_query',
+			static function () {
+				return array( self::$user_ids[1] => 1234 );
+			}
+		);
+
+		$this->assertSame(
+			'<li><a href="' . self::$user_urls[1] . '">bob</a> (1,234)</li>',
+			wp_list_authors(
+				array(
+					'echo'        => false,
+					'optioncount' => true,
+				)
+			)
+		);
+	}
+
 	public function test_wp_list_authors_exclude_admin() {
 		self::factory()->post->create(
 			array(

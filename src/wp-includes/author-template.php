@@ -597,7 +597,7 @@ function wp_list_authors( $args = '' ) {
 		}
 
 		if ( $parsed_args['optioncount'] ) {
-			$link .= ' (' . $posts . ')';
+			$link .= ' (' . number_format_i18n( $posts ) . ')';
 		}
 
 		$return .= $link;
