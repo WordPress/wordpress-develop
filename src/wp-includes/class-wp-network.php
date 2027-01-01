@@ -113,10 +113,15 @@ class WP_Network {
 			&&
 			! is_numeric( $_network )
 		) {
-			$_network = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->site} WHERE id = %d LIMIT 1", $network_id ) );
+			// get_row() returns null for both failed queries and successful queries with no rows.
+			$num_rows = $wpdb->query( $wpdb->prepare( "SELECT * FROM {$wpdb->site} WHERE id = %d LIMIT 1", $network_id ) );
+			if ( ! is_int( $num_rows ) ) {
+				return false;
+			}
 
-			if ( empty( $_network ) || is_wp_error( $_network ) ) {
-				$_network = -1;
+			$_network = 0 === $num_rows ? -1 : ( $wpdb->last_result[0] ?? null );
+			if ( 0 !== $num_rows && ! isset( $_network->id ) ) {
+				return false;
 			}
 
 			// Not wp_cache_add(), since an unusable cached value may still be present and must be replaced.

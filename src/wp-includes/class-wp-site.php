@@ -216,10 +216,15 @@ final class WP_Site {
 			&&
 			! is_numeric( $_site )
 		) {
-			$_site = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->blogs} WHERE blog_id = %d LIMIT 1", $site_id ) );
+			// get_row() returns null for both failed queries and successful queries with no rows.
+			$num_rows = $wpdb->query( $wpdb->prepare( "SELECT * FROM {$wpdb->blogs} WHERE blog_id = %d LIMIT 1", $site_id ) );
+			if ( ! is_int( $num_rows ) ) {
+				return false;
+			}
 
-			if ( empty( $_site ) || is_wp_error( $_site ) ) {
-				$_site = -1;
+			$_site = 0 === $num_rows ? -1 : ( $wpdb->last_result[0] ?? null );
+			if ( 0 !== $num_rows && ! isset( $_site->blog_id ) ) {
+				return false;
 			}
 
 			// Not wp_cache_add(), since an unusable cached value may still be present and must be replaced.
