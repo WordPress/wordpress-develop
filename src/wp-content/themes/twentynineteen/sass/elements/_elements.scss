@@ -45,8 +45,8 @@ h6 {
 	margin: $size__spacing-unit 0;
 }
 
-h1:not(.site-title),
-h2 {
+.site h1:not(.site-title),
+.site h2 {
 	@include post-section-dash;
 }
 

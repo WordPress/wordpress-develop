@@ -2413,8 +2413,8 @@ h6 {
   margin: 1rem 0;
 }
 
-h1:not(.site-title):before,
-h2:before {
+.site h1:not(.site-title):before,
+.site h2:before {
   background: #767676;
   content: "";
   display: block;
@@ -2422,13 +2422,13 @@ h2:before {
   margin: 1rem 0;
   width: 1em;
 }
-h1:not(.site-title).has-text-align-center:before,
-h2.has-text-align-center:before {
+.site h1:not(.site-title).has-text-align-center:before,
+.site h2.has-text-align-center:before {
   margin-right: auto;
   margin-left: auto;
 }
-h1:not(.site-title).has-text-align-right:before,
-h2.has-text-align-right:before {
+.site h1:not(.site-title).has-text-align-right:before,
+.site h2.has-text-align-right:before {
   margin-right: auto;
 }
 
