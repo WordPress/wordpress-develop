@@ -13,6 +13,8 @@ class Compat_MbOrd_Test extends WP_UnitTestCase {
 	 * @ticket 65342
 	 */
 	public function test_mb_ord_polyfill_matches_spec() {
+		$mismatches = array();
+
 		for ( $code_point = 0; $code_point <= 0x10FFFF; $code_point++ ) {
 			/*
 			 * Some code points cannot be constructed in UTF-8 because they
@@ -22,14 +24,15 @@ class Compat_MbOrd_Test extends WP_UnitTestCase {
 			 * and spot-check an unpaired and incorrectly-converted surrogate
 			 * half below.
 			 */
-			if ( false !== mb_chr( $code_point ) ) {
-				$this->assertSame(
-					$code_point,
-					_mb_ord( mb_chr( $code_point ) ),
-					'Failed to properly decode the code point from the string.'
-				);
+			$character = mb_chr( $code_point );
+
+			// Collect mismatches instead of asserting per code point, which is much slower.
+			if ( false !== $character && _mb_ord( $character ) !== $code_point ) {
+				$mismatches[] = sprintf( 'U+%04X', $code_point );
 			}
 		}
+
+		$this->assertSame( array(), $mismatches, 'Failed to properly decode these code points from the string.' );
 
 		$this->assertFalse( _mb_ord( '' ), 'Should have failed on empty string.' );
 		$this->assertFalse( _mb_ord( 'hi', 'latin1' ), 'Should have rejected non-UTF-8 encoding.' );
