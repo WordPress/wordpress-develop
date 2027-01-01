@@ -32,6 +32,9 @@ window.wp = window.wp || {};
 	// identifies the item even after HEIC conversion swaps its file.
 	const entries = new Map();
 
+	/** @type {WeakMap<UploadEntry, { hadSubSizeItems: boolean, hasSubSizes: boolean }>} */
+	const entryStates = new WeakMap();
+
 	// Files handed back to classic plupload after the pipeline gave up on
 	// them, so the interceptors let plupload's own handler take them.
 	const classicFiles = new WeakSet();
@@ -275,6 +278,17 @@ window.wp = window.wp || {};
 
 			present.add( item.onSuccess );
 			entry.seen = true;
+			const previous = entryStates.get( entry );
+			entryStates.set( entry, {
+				hadSubSizeItems:
+					Boolean( previous && previous.hadSubSizeItems ) ||
+					items.some( function ( /** @type {QueueItem} */ child ) {
+						return child.parentId === item.id;
+					} ),
+				hasSubSizes: Boolean(
+					item.subSizes && item.subSizes.length > 0
+				),
+			} );
 			if ( item.attachment && item.attachment.id ) {
 				entry.attachmentId = item.attachment.id;
 			}
@@ -656,8 +670,20 @@ window.wp = window.wp || {};
 				// The original already reached the server (finalize failed,
 				// say), so delete it: otherwise a retry leaves a duplicate
 				// next to an attachment whose metadata was never finalized.
-				// The store only deletes it itself when every sub-size failed.
-				if ( entry.attachmentId ) {
+				// The store deletes it itself when every sub-size fails
+				// (the parent had sub-size items, none succeeded, and
+				// mediaDelete is set), whether configured by this pipeline
+				// or the block editor.
+				const state = entryStates.get( entry );
+				const storeSettings = wp.data
+					.select( uploadStore )
+					.getSettings();
+				const storeDeleted =
+					Boolean( storeSettings && storeSettings.mediaDelete ) &&
+					Boolean(
+						state && state.hadSubSizeItems && ! state.hasSubSizes
+					);
+				if ( entry.attachmentId && ! storeDeleted ) {
 					mediaDelete( entry.attachmentId ).catch( function () {} );
 				}
 				if ( callbacks.onError ) {
