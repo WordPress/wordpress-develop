@@ -1700,19 +1700,6 @@ function wp_remove_cookie( string $name, array $options = array() ): bool {
 }
 
 /**
- * Sets the HTTP headers for caching for 10 days with JavaScript content type.
- *
- * @since 2.1.0
- */
-function cache_javascript_headers() {
-	$expires_offset = 10 * DAY_IN_SECONDS;
-
-	header( 'Content-Type: text/javascript; charset=' . get_bloginfo( 'charset' ) );
-	header( 'Vary: Accept-Encoding' ); // Handle proxies.
-	header( 'Expires: ' . gmdate( 'D, d M Y H:i:s', time() + $expires_offset ) . ' GMT' );
-}
-
-/**
  * Retrieves the number of database queries during the WordPress execution.
  *
  * @since 2.0.0
