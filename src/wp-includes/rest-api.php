@@ -2762,7 +2762,7 @@ function rest_validate_number_value_from_schema( $value, $args, $param ) {
 			return new WP_Error(
 				'rest_out_of_bounds',
 				/* translators: 1: Parameter, 2: Minimum number. */
-				sprintf( __( '%1$s must be greater than %2$d' ), $param, $args['minimum'] )
+				sprintf( __( '%1$s must be greater than %2$s' ), $param, $args['minimum'] )
 			);
 		}
 
@@ -2770,7 +2770,7 @@ function rest_validate_number_value_from_schema( $value, $args, $param ) {
 			return new WP_Error(
 				'rest_out_of_bounds',
 				/* translators: 1: Parameter, 2: Minimum number. */
-				sprintf( __( '%1$s must be greater than or equal to %2$d' ), $param, $args['minimum'] )
+				sprintf( __( '%1$s must be greater than or equal to %2$s' ), $param, $args['minimum'] )
 			);
 		}
 	}
@@ -2780,7 +2780,7 @@ function rest_validate_number_value_from_schema( $value, $args, $param ) {
 			return new WP_Error(
 				'rest_out_of_bounds',
 				/* translators: 1: Parameter, 2: Maximum number. */
-				sprintf( __( '%1$s must be less than %2$d' ), $param, $args['maximum'] )
+				sprintf( __( '%1$s must be less than %2$s' ), $param, $args['maximum'] )
 			);
 		}
 
@@ -2788,7 +2788,7 @@ function rest_validate_number_value_from_schema( $value, $args, $param ) {
 			return new WP_Error(
 				'rest_out_of_bounds',
 				/* translators: 1: Parameter, 2: Maximum number. */
-				sprintf( __( '%1$s must be less than or equal to %2$d' ), $param, $args['maximum'] )
+				sprintf( __( '%1$s must be less than or equal to %2$s' ), $param, $args['maximum'] )
 			);
 		}
 	}
@@ -2800,7 +2800,7 @@ function rest_validate_number_value_from_schema( $value, $args, $param ) {
 					'rest_out_of_bounds',
 					sprintf(
 						/* translators: 1: Parameter, 2: Minimum number, 3: Maximum number. */
-						__( '%1$s must be between %2$d (exclusive) and %3$d (exclusive)' ),
+						__( '%1$s must be between %2$s (exclusive) and %3$s (exclusive)' ),
 						$param,
 						$args['minimum'],
 						$args['maximum']
@@ -2815,7 +2815,7 @@ function rest_validate_number_value_from_schema( $value, $args, $param ) {
 					'rest_out_of_bounds',
 					sprintf(
 						/* translators: 1: Parameter, 2: Minimum number, 3: Maximum number. */
-						__( '%1$s must be between %2$d (exclusive) and %3$d (inclusive)' ),
+						__( '%1$s must be between %2$s (exclusive) and %3$s (inclusive)' ),
 						$param,
 						$args['minimum'],
 						$args['maximum']
@@ -2830,7 +2830,7 @@ function rest_validate_number_value_from_schema( $value, $args, $param ) {
 					'rest_out_of_bounds',
 					sprintf(
 						/* translators: 1: Parameter, 2: Minimum number, 3: Maximum number. */
-						__( '%1$s must be between %2$d (inclusive) and %3$d (exclusive)' ),
+						__( '%1$s must be between %2$s (inclusive) and %3$s (exclusive)' ),
 						$param,
 						$args['minimum'],
 						$args['maximum']
@@ -2845,7 +2845,7 @@ function rest_validate_number_value_from_schema( $value, $args, $param ) {
 					'rest_out_of_bounds',
 					sprintf(
 						/* translators: 1: Parameter, 2: Minimum number, 3: Maximum number. */
-						__( '%1$s must be between %2$d (inclusive) and %3$d (inclusive)' ),
+						__( '%1$s must be between %2$s (inclusive) and %3$s (inclusive)' ),
 						$param,
 						$args['minimum'],
 						$args['maximum']
