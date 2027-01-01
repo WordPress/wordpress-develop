@@ -77,8 +77,18 @@ if ( empty( $plugin ) ) {
 
 $plugin_files = get_plugin_files( $plugin );
 
+// List of allowable extensions.
+$editable_extensions = wp_get_plugin_file_editable_extensions( $plugin );
+
+$plugin_editable_files = array();
+foreach ( $plugin_files as $plugin_file ) {
+	if ( preg_match( '/\.([^.]+)$/', $plugin_file, $matches ) && in_array( $matches[1], $editable_extensions, true ) ) {
+		$plugin_editable_files[] = $plugin_file;
+	}
+}
+
 if ( empty( $file ) ) {
-	$file = $plugin_files[0];
+	$file = $plugin_editable_files[0] ?? $plugin_files[0];
 }
 
 $file      = validate_file_to_edit( $file, $plugin_files );
@@ -114,9 +124,6 @@ if ( 'POST' === $_SERVER['REQUEST_METHOD'] ) {
 		exit;
 	}
 }
-
-// List of allowable extensions.
-$editable_extensions = wp_get_plugin_file_editable_extensions( $plugin );
 
 if ( ! is_file( $real_file ) ) {
 	wp_die( sprintf( '<p>%s</p>', __( 'File does not exist! Please double check the name and try again.' ) ) );
@@ -277,14 +284,6 @@ printf(
 <div id="templateside">
 	<h2 id="plugin-files-label"><?php _e( 'Plugin Files' ); ?></h2>
 
-	<?php
-	$plugin_editable_files = array();
-	foreach ( $plugin_files as $plugin_file ) {
-		if ( preg_match( '/\.([^.]+)$/', $plugin_file, $matches ) && in_array( $matches[1], $editable_extensions, true ) ) {
-			$plugin_editable_files[] = $plugin_file;
-		}
-	}
-	?>
 	<ul role="tree" aria-labelledby="plugin-files-label">
 	<li role="treeitem" tabindex="-1" aria-expanded="true" aria-level="1" aria-posinset="1" aria-setsize="1">
 		<ul role="group">
