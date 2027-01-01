@@ -4145,7 +4145,7 @@ function wp_ajax_save_wporg_username() {
 	$username = isset( $_REQUEST['username'] ) ? wp_unslash( $_REQUEST['username'] ) : false;
 
 	if ( ! $username ) {
-		wp_send_json_error();
+		wp_send_json_success( delete_user_meta( get_current_user_id(), 'wporg_favorites' ) );
 	}
 
 	wp_send_json_success( update_user_meta( get_current_user_id(), 'wporg_favorites', $username ) );

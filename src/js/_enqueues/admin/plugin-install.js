@@ -241,4 +241,24 @@ jQuery( function( $ ) {
 				$uploadViewToggle.attr( 'aria-expanded', $body.hasClass( 'show-upload-view' ) );
 			});
 	}
+
+	/*
+	 * Clear the saved WordPress.org username and any shown favorite plugins when
+	 * the username field is emptied (via the native clear button or backspacing).
+	 */
+	$( '#user' ).on( 'input', function() {
+		if ( '' !== this.value ) {
+			return;
+		}
+
+		wp.ajax.send( 'save-wporg-username', {
+			data: {
+				_wpnonce: $( '#wporg-username-nonce' ).val(),
+				username: ''
+			},
+			success: function() {
+				window.location.search = '?tab=favorites';
+			}
+		} );
+	} );
 });
