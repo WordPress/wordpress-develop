@@ -69,22 +69,34 @@ final class WP_Abilities_Terms {
 	 * Must run on the `wp_abilities_api_init` hook.
 	 *
 	 * @since 7.3.0
+	 *
+	 * @see wp_get_taxonomies_for_ability()
 	 */
 	public function register(): void {
 		/*
 		 * Taxonomies must be registered with `show_in_abilities` before the abilities are
-		 * registered so they are included in the input schemas. Without one, no term
-		 * ability is registered.
+		 * registered so they are included in the input schemas. Each ability lists only the
+		 * taxonomies it can use, and an ability that can use none is not registered.
 		 */
-		$taxonomies = array_values( get_taxonomies( array( 'show_in_abilities' => true ) ) );
-		if ( empty( $taxonomies ) ) {
-			return;
+		$taxonomies = wp_get_taxonomies_for_ability( 'core/terms-query' );
+		if ( ! empty( $taxonomies ) ) {
+			$this->register_terms_query( $taxonomies );
 		}
 
-		$this->register_terms_query( $taxonomies );
-		$this->register_term_create( $taxonomies );
-		$this->register_term_update( $taxonomies );
-		$this->register_term_delete( $taxonomies );
+		$taxonomies = wp_get_taxonomies_for_ability( 'core/term-create' );
+		if ( ! empty( $taxonomies ) ) {
+			$this->register_term_create( $taxonomies );
+		}
+
+		$taxonomies = wp_get_taxonomies_for_ability( 'core/term-update' );
+		if ( ! empty( $taxonomies ) ) {
+			$this->register_term_update( $taxonomies );
+		}
+
+		$taxonomies = wp_get_taxonomies_for_ability( 'core/term-delete' );
+		if ( ! empty( $taxonomies ) ) {
+			$this->register_term_delete( $taxonomies );
+		}
 	}
 
 	/**
@@ -92,7 +104,7 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param list<string> $taxonomies Exposed taxonomy names.
+	 * @param list<string> $taxonomies The names of the taxonomies the ability can use.
 	 */
 	private function register_terms_query( array $taxonomies ): void {
 		wp_register_ability(
@@ -260,13 +272,13 @@ final class WP_Abilities_Terms {
 		// The input is read defensively: a direct call to WP_Ability::check_permissions() does not prepare it.
 		$where = WP_Abilities_Utils::get_input_object( rest_sanitize_object( $input ), 'where' );
 
-		return null !== $where && null !== $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
+		return null !== $where && null !== $this->get_exposed_taxonomy( $where['taxonomy'] ?? null, 'core/terms-query' );
 	}
 
 	/**
 	 * Permission callback for the `core/term-create` ability.
 	 *
-	 * Requires a logged-in user, a `data.taxonomy` that is exposed to abilities, and the
+	 * Requires a logged-in user, a `data.taxonomy` that is exposed to the ability, and the
 	 * capability to create terms in it. {@see self::execute_term_create()} makes every
 	 * other decision.
 	 *
@@ -287,7 +299,7 @@ final class WP_Abilities_Terms {
 			return false;
 		}
 
-		$taxonomy_object = $this->get_exposed_taxonomy( $data['taxonomy'] ?? null );
+		$taxonomy_object = $this->get_exposed_taxonomy( $data['taxonomy'] ?? null, 'core/term-create' );
 
 		return null !== $taxonomy_object && $this->can_create_terms( $taxonomy_object );
 	}
@@ -295,7 +307,7 @@ final class WP_Abilities_Terms {
 	/**
 	 * Permission callback for the `core/term-update` and `core/term-delete` abilities.
 	 *
-	 * Requires a logged-in user, a `where.taxonomy` that is exposed to abilities, a valid
+	 * Requires a logged-in user, a `where.taxonomy` that is exposed to the ability, a valid
 	 * `where.id`, and the capability to edit or delete the term it names. The execute
 	 * callbacks make every other decision.
 	 *
@@ -321,13 +333,14 @@ final class WP_Abilities_Terms {
 			return false;
 		}
 
-		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
+		$ability_name    = 'delete' === $action ? 'core/term-delete' : 'core/term-update';
+		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null, $ability_name );
 		if ( ! $taxonomy_object || null === WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 ) ) {
 			return false;
 		}
 
 		// get_requested_term() only returns a term of the taxonomy that `where` names.
-		$term = $this->get_requested_term( $where );
+		$term = $this->get_requested_term( $where, $ability_name );
 		if ( ! $term ) {
 			$can_write_terms = $this->current_user_can_for_taxonomy( $taxonomy_object, 'edit_terms' )
 				|| ( 'delete' === $action && $this->current_user_can_for_taxonomy( $taxonomy_object, 'delete_terms' ) );
@@ -341,7 +354,7 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Returns a taxonomy exposed through the Abilities API.
+	 * Returns a taxonomy exposed through the Abilities API to an ability.
 	 *
 	 * Deliberately resolved on every call rather than cached: taxonomies can be
 	 * unregistered or re-registered with different arguments between the ability
@@ -349,13 +362,14 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param mixed $taxonomy The taxonomy name.
-	 * @return WP_Taxonomy|null The taxonomy object, or null when the taxonomy is not exposed.
+	 * @param mixed  $taxonomy     The taxonomy name.
+	 * @param string $ability_name The name of the ability that uses the taxonomy.
+	 * @return WP_Taxonomy|null The taxonomy object, or null when the taxonomy is not exposed to the ability.
 	 */
-	private function get_exposed_taxonomy( $taxonomy ): ?WP_Taxonomy {
+	private function get_exposed_taxonomy( $taxonomy, string $ability_name ): ?WP_Taxonomy {
 		$taxonomy_object = is_string( $taxonomy ) ? get_taxonomy( $taxonomy ) : false;
 
-		return $taxonomy_object instanceof WP_Taxonomy && ! empty( $taxonomy_object->show_in_abilities ) ? $taxonomy_object : null;
+		return $taxonomy_object instanceof WP_Taxonomy && wp_is_taxonomy_exposed_to_abilities( $taxonomy_object, $ability_name ) ? $taxonomy_object : null;
 	}
 
 	/**
@@ -401,7 +415,7 @@ final class WP_Abilities_Terms {
 	}
 
 	/**
-	 * Returns the term that `where` names, when it exists in the named exposed taxonomy.
+	 * Returns the term that `where` names, when it exists in the named taxonomy and the ability can use it.
 	 *
 	 * The permission callback and the execute callbacks each call this method, and both read
 	 * the ID with {@see WP_Abilities_Utils::parse_filter_int()}, so they resolve the same
@@ -409,11 +423,12 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param array<mixed> $where The `where` input.
-	 * @return WP_Term|null The term, or null when `where` names no term of an exposed taxonomy.
+	 * @param array<mixed> $where        The `where` input.
+	 * @param string       $ability_name The ability that reads or writes the term.
+	 * @return WP_Term|null The term, or null when `where` names no term of a taxonomy exposed to the ability.
 	 */
-	private function get_requested_term( array $where ): ?WP_Term {
-		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
+	private function get_requested_term( array $where, string $ability_name ): ?WP_Term {
+		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null, $ability_name );
 		$term_id         = WP_Abilities_Utils::parse_filter_int( $where['id'] ?? null, 1 );
 		if ( ! $taxonomy_object || null === $term_id ) {
 			return null;
@@ -505,7 +520,7 @@ final class WP_Abilities_Terms {
 	 */
 	private function execute_terms_query( array $input ) {
 		$where           = WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array();
-		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null );
+		$taxonomy_object = $this->get_exposed_taxonomy( $where['taxonomy'] ?? null, 'core/terms-query' );
 		if ( ! $taxonomy_object ) {
 			return $this->taxonomy_not_found_error( 'terms_taxonomy_not_found' );
 		}
@@ -544,8 +559,12 @@ final class WP_Abilities_Terms {
 		if ( isset( $where['content'] ) ) {
 			$post = is_int( $where['content'] ) ? get_post( $where['content'] ) : null;
 
-			// A content item of a type that is not exposed to abilities cannot be read through them, so it gives that error too.
-			$exposed = $post instanceof WP_Post && ! empty( get_post_type_object( $post->post_type )->show_in_abilities );
+			/*
+			 * A content item of a type that is not exposed to abilities cannot be read through them, so it
+			 * gives that error too. The content item is only referenced, so a type that is limited to other
+			 * abilities is accepted.
+			 */
+			$exposed = $post instanceof WP_Post && wp_is_post_type_exposed_to_abilities( $post->post_type );
 			if (
 				! $post instanceof WP_Post
 				|| ! $exposed
@@ -693,7 +712,7 @@ final class WP_Abilities_Terms {
 	 */
 	private function execute_term_create( array $input ) {
 		$data            = WP_Abilities_Utils::get_input_object( $input, 'data' ) ?? array();
-		$taxonomy_object = $this->get_exposed_taxonomy( $data['taxonomy'] ?? null );
+		$taxonomy_object = $this->get_exposed_taxonomy( $data['taxonomy'] ?? null, 'core/term-create' );
 		if ( ! $taxonomy_object ) {
 			return $this->taxonomy_not_found_error( 'term_taxonomy_not_found' );
 		}
@@ -725,7 +744,7 @@ final class WP_Abilities_Terms {
 	 * @return array<string, mixed>|WP_Error The updated term, or a WP_Error on failure.
 	 */
 	private function execute_term_update( array $input ) {
-		$term            = $this->get_requested_term( WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array() );
+		$term            = $this->get_requested_term( WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array(), 'core/term-update' );
 		$taxonomy_object = $term ? get_taxonomy( $term->taxonomy ) : false;
 		if ( ! $term || ! $taxonomy_object ) {
 			return $this->term_not_found_error();
@@ -759,7 +778,7 @@ final class WP_Abilities_Terms {
 	 * @return array<string, string>|WP_Error The outcome, or a WP_Error on failure.
 	 */
 	private function execute_term_delete( array $input ) {
-		$term            = $this->get_requested_term( WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array() );
+		$term            = $this->get_requested_term( WP_Abilities_Utils::get_input_object( $input, 'where' ) ?? array(), 'core/term-delete' );
 		$taxonomy_object = $term ? get_taxonomy( $term->taxonomy ) : false;
 		if ( ! $term || ! $taxonomy_object || '' === $term->taxonomy ) {
 			return $this->term_not_found_error();
@@ -1077,7 +1096,7 @@ final class WP_Abilities_Terms {
 	 *
 	 * @since 7.3.0
 	 *
-	 * @param list<string> $taxonomies Exposed taxonomy names.
+	 * @param list<string> $taxonomies The names of the taxonomies the ability can use.
 	 * @return array<string, mixed> The input JSON Schema.
 	 */
 	private function get_terms_query_input_schema( array $taxonomies ): array {

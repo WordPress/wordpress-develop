@@ -409,6 +409,60 @@ abstract class WP_Abilities_Content_Write_UnitTestCase extends WP_Abilities_Cont
 	}
 
 	/**
+	 * The ability is not registered when every exposed post type is limited to other abilities.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_is_not_registered_when_every_post_type_is_limited_to_other_abilities(): void {
+		foreach ( array( 'post', 'page' ) as $post_type ) {
+			get_post_type_object( $post_type )->allowed_abilities = array( 'core/content-query' );
+		}
+
+		$this->register_abilities();
+
+		$ability = static::ABILITY;
+
+		$this->assertFalse( wp_has_ability( $ability ), "The {$ability} ability should not be registered without a post type it can use." );
+		$this->assertTrue( wp_has_ability( 'core/content-query' ), 'The query ability should still be registered.' );
+	}
+
+	/**
+	 * A post type limited to other abilities after registration cannot be written, not even
+	 * through a direct call to the execute callback.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_type_limited_to_other_abilities_cannot_be_written(): void {
+		$this->login_as( 'administrator' );
+		$callbacks = $this->get_ability_callbacks();
+
+		get_post_type_object( 'post' )->allowed_abilities = array( 'core/content-query', 'acme/other' );
+
+		$input   = $this->build_call_input( 'contributor' );
+		$post_id = $input['where']['id'] ?? null;
+		$before  = self::snapshot( $post_id );
+
+		$this->assert_refused( $this->run_ability( $input ), 'A regular call for a type limited to other abilities' );
+		$this->assert_not_found( $callbacks['execute_callback']( $input ), 'A direct call for a type limited to other abilities' );
+		$this->assertSame( $before, self::snapshot( $post_id ), 'Nothing should be written.' );
+	}
+
+	/**
+	 * A post type limited to the ability under test can be written by it.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_type_limited_to_the_ability_can_be_written(): void {
+		get_post_type_object( 'post' )->allowed_abilities = array( static::ABILITY, 'core/content-query' );
+
+		$this->login_as( 'author' );
+
+		$result = $this->run_ability( $this->build_call_input( 'author' ) );
+
+		$this->assertIsArray( $result, 'A call on a type limited to the ability should succeed.' );
+	}
+
+	/**
 	 * The current user is checked at each call, also on the same instance.
 	 *
 	 * @ticket 66706

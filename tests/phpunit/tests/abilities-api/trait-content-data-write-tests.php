@@ -778,6 +778,41 @@ trait WP_Abilities_Content_Data_Write_Tests {
 	}
 
 	/**
+	 * A parent is only referenced, so it can be set when `core/content-query` cannot use the
+	 * post type. Only the ID is returned, since reading goes through `core/content-query`.
+	 *
+	 * @ticket 66844
+	 */
+	public function test_parent_is_stored_when_the_query_cannot_use_the_post_type(): void {
+		$post_id   = $this->get_write_post_id( 'page_writer' );
+		$parent_id = self::factory()->post->create(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+			)
+		);
+
+		get_post_type_object( 'page' )->allowed_abilities = array( 'core/content-create', 'core/content-update' );
+
+		$this->login_as( 'page_writer' );
+
+		$input  = $this->build_write_input(
+			$post_id,
+			array(
+				'title'  => 'Child',
+				'parent' => $parent_id,
+			),
+			null,
+			'page'
+		);
+		$result = $this->run_ability( $input );
+		$post   = $this->assert_data_written( $result, $post_id );
+
+		$this->assertSame( $parent_id, $post->post_parent, 'The parent should be stored.' );
+		$this->assertSame( array( 'id' => $post->ID ), $result, 'Only the ID should be returned.' );
+	}
+
+	/**
 	 * An empty title and an empty excerpt are stored next to other content.
 	 *
 	 * @ticket 66706

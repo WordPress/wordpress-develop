@@ -31,6 +31,7 @@
  *     show_in_admin_bar?: bool|null,
  *     show_in_rest?: bool,
  *     show_in_abilities?: bool,
+ *     allowed_abilities?: string[]|null,
  *     rest_base?: string|false,
  *     rest_namespace?: string|false,
  *     rest_controller_class?: class-string<WP_REST_Controller>|false,
@@ -519,6 +520,30 @@ final class WP_Post_Type {
 	public $show_in_abilities;
 
 	/**
+	 * The names of the abilities that can work on the posts of this type.
+	 *
+	 * Use it to keep a post type out of the abilities that should not work on it. For example,
+	 * attachments have their own `core/media-query` ability, so the content abilities leave
+	 * them out. Listing only `core/content-query` lets the core abilities read the posts but
+	 * not change them.
+	 *
+	 * Only applies when `$show_in_abilities` is true. Default null, which lets every ability
+	 * use the post type. An empty array lets no ability use it. Ability names are matched
+	 * exactly.
+	 *
+	 * It does not apply where a post is only referenced, such as the parent of an attachment.
+	 * There `$show_in_abilities` is enough, like `$show_in_rest` in the REST API, so limiting
+	 * a post type to some abilities does not hide it from the others.
+	 *
+	 * @see wp_get_post_types_for_ability()
+	 * @see wp_is_post_type_exposed_to_abilities()
+	 *
+	 * @since 7.3.0
+	 * @var string[]|null $allowed_abilities
+	 */
+	public $allowed_abilities;
+
+	/**
 	 * The base path for this post type's REST API endpoints.
 	 *
 	 * @since 4.7.4
@@ -711,6 +736,7 @@ final class WP_Post_Type {
 			'delete_with_user'                => null,
 			'show_in_rest'                    => false,
 			'show_in_abilities'               => false,
+			'allowed_abilities'               => null,
 			'rest_base'                       => false,
 			'rest_namespace'                  => false,
 			'rest_controller_class'           => false,
@@ -746,6 +772,7 @@ final class WP_Post_Type {
 
 		// Only `true` exposes the post type, so other values, such as arrays, can be given a meaning later.
 		$args['show_in_abilities'] = true === $args['show_in_abilities'];
+		$args['allowed_abilities'] = WP_Abilities_Utils::normalize_allowed_abilities( $args['allowed_abilities'], 'register_post_type' );
 
 		// If not set, default to the setting for 'show_ui'.
 		if ( null === $args['show_in_menu'] || ! $args['show_ui'] ) {

@@ -14,7 +14,7 @@ declare( strict_types = 1 );
  *
  * Registers the read-only `core/media-query` ability, which queries the media attachments
  * the current user can read. It requires a logged-in user and the `attachment` post type to
- * have `show_in_abilities` on.
+ * be exposed to the ability.
  *
  * Only register() is public. The ability callbacks are closures that call private
  * methods, so callers go through the Abilities API, such as
@@ -22,6 +22,8 @@ declare( strict_types = 1 );
  * checks permissions before running them.
  *
  * @since 7.3.0
+ *
+ * @see wp_is_post_type_exposed_to_abilities()
  *
  * @access private
  */
@@ -101,10 +103,10 @@ final class WP_Abilities_Media {
 	 */
 	public function register(): void {
 		/*
-		 * The attachment post type must have `show_in_abilities` on before the abilities are
-		 * registered. Without it, no media ability is registered.
+		 * The `attachment` post type must be exposed to `core/media-query` before the ability
+		 * is registered. Otherwise, the ability is not registered.
 		 */
-		if ( empty( get_post_type_object( 'attachment' )->show_in_abilities ) ) {
+		if ( ! wp_is_post_type_exposed_to_abilities( 'attachment', 'core/media-query' ) ) {
 			return;
 		}
 
@@ -155,7 +157,7 @@ final class WP_Abilities_Media {
 					return $this->execute_media_query( rest_sanitize_object( $input ) );
 				},
 				'permission_callback' => function ( $input = array() ): bool {
-					return $this->can_use_media() && $this->can_query_statuses( $input );
+					return $this->can_use_media( 'core/media-query' ) && $this->can_query_statuses( $input );
 				},
 				'meta'                => array(
 					'annotations' => array(
@@ -171,17 +173,16 @@ final class WP_Abilities_Media {
 
 	/**
 	 * Checks the conditions every media ability shares: a logged-in user, and the
-	 * `attachment` post type with `show_in_abilities` on.
+	 * `attachment` post type exposed to the ability.
 	 *
 	 * @since 7.3.0
 	 *
-	 * @return bool Whether the media abilities may be used.
+	 * @param string $ability_name The name of the ability being checked.
+	 * @return bool Whether the media ability may be used.
 	 */
-	private function can_use_media(): bool {
-		$post_type_object = get_post_type_object( 'attachment' );
-
+	private function can_use_media( string $ability_name ): bool {
 		// Intentionally strict: every media ability requires a logged-in user.
-		return is_user_logged_in() && $post_type_object instanceof WP_Post_Type && $post_type_object->show_in_abilities;
+		return is_user_logged_in() && wp_is_post_type_exposed_to_abilities( 'attachment', $ability_name );
 	}
 
 	/**
@@ -417,7 +418,8 @@ final class WP_Abilities_Media {
 	 * - Its status is public, such as `publish`, or the current user can read it.
 	 * - It inherits its status and has no parent, or its parent no longer exists.
 	 * - It inherits its status, its parent's post type has `show_in_abilities` on, and
-	 *   the parent is readable by this same check.
+	 *   the parent is readable by this same check. The parent is only referenced, so its
+	 *   post type may be limited to other abilities.
 	 *
 	 * The parent only matters when the current user cannot read the post itself.
 	 *
@@ -442,9 +444,7 @@ final class WP_Abilities_Media {
 			return true;
 		}
 
-		$parent_type = get_post_type_object( $parent->post_type );
-
-		return $parent_type instanceof WP_Post_Type && $parent_type->show_in_abilities && $this->can_read_post( $parent );
+		return wp_is_post_type_exposed_to_abilities( $parent->post_type ) && $this->can_read_post( $parent );
 	}
 
 	/**
@@ -572,8 +572,11 @@ final class WP_Abilities_Media {
 		}
 
 		if ( ! isset( $this->visible_authors[ $user_id ] ) ) {
-			// Attachments are left out, as their status never counts as published.
-			$post_types                        = array_diff( get_post_types( array( 'show_in_abilities' => true ) ), array( 'attachment' ) );
+			/*
+			 * These post types are only referenced, so their `allowed_abilities` lists play no part.
+			 * Attachments are left out, as their status never counts as published.
+			 */
+			$post_types                        = array_diff( array_filter( get_post_types(), 'wp_is_post_type_exposed_to_abilities' ), array( 'attachment' ) );
 			$post_types                        = array_values( array_filter( $post_types, 'is_post_type_viewable' ) );
 			$this->visible_authors[ $user_id ] = (int) count_user_posts( $user_id, $post_types ) > 0;
 		}
