@@ -33,13 +33,36 @@ BLOCK["core/separator"]
   "
   <hr>
     class="has-custom-classname is-style-default wp-block-separator"
-    style="margin-top:50px;margin-bottom:50px;"
+    style=[
+      margin-top: 50px;
+      margin-bottom: 50px;
+    ]
   "
 "
 
 TREE;
 
 		yield 'Block delimiter' => array( $block_markup, $tree_structure );
+
+		$markup = <<<'HTML'
+<div style="WIDTH: calc(100%  - 1px); --Gap:1px/* a */2px; color: red ! IMPORTANT"><p style="color: red; }"></p><p style=" ; "></p></div>
+HTML;
+
+		$tree_structure = <<<'TREE'
+<div>
+  style=[
+    width: calc(100% - 1px);
+    --Gap: 1px/**/2px;
+    color: red !important;
+  ]
+  <p>
+    style="color: red; }"
+  <p>
+    style=""
+
+TREE;
+
+		yield 'Style attributes' => array( $markup, $tree_structure );
 
 		$block_markup = <<<'HTML'
 <!-- wp:example/block -->
@@ -114,6 +137,10 @@ TREE;
 				'<hr style="margin-top: 50px; margin-bottom: 50px;">',
 				'<hr style="margin-top:50px;margin-bottom: 50px">',
 			),
+			'Differences in style value whitespace length, comment text and escapes' => array(
+				'<hr style="margin: 1px  2px/* a */; padding: 1px/* b */2px; font-family: \'a\'">',
+				'<hr style="margin:1px 2px;padding:1px/**/2px;font-family:&quot;\61&quot;">',
+			),
 			'Different block attribute order'          => array(
 				'<!-- wp:separator {"className":"is-style-default","backgroundColor":"accent-1"} -->',
 				'<!-- wp:separator {"backgroundColor":"accent-1","className":"is-style-default"} -->',
@@ -153,25 +180,41 @@ TREE;
 
 	public static function data_build_equivalent_html_semantic_tree_with_non_equivalent_html() {
 		return array(
-			'Different attributes'             => array(
+			'Different attributes'                     => array(
 				'<img src="wp.png" alt="The WordPress logo">',
 				'<img alt="The WordPress logo" src="wp.png" title="WordPress">',
 			),
-			'Different class names'            => array(
+			'Different class names'                    => array(
 				'<hr class="wp-block-separator is-style-default">',
 				'<hr class="is-style-default wp-block-hairline">',
 			),
-			'Different styles'                 => array(
+			'Different styles'                         => array(
 				'<hr style="margin-top: 50px; margin-bottom: 50px;">',
 				'<hr style="margin-top: 50px; margin-bottom: 100px">',
 			),
-			'Different comments'               => array(
+			'Different comments'                       => array(
 				'<!-- abc -->',
 				'<!-- xyz -->',
 			),
-			'Semantically relevant whitespace' => array(
+			'Semantically relevant whitespace'         => array(
 				'<div style="color: rgb(50 139 31)">Test</div>',
 				'<div style="color:rgb(5013931)">Test</div>',
+			),
+			'Whitespace around an operator in a style' => array(
+				'<div style="width: calc(100% - 1px)">Test</div>',
+				'<div style="width: calc(100%- 1px)">Test</div>',
+			),
+			'Different style declaration order'        => array(
+				'<div style="margin: 0; margin-top: 1px">Test</div>',
+				'<div style="margin-top: 1px; margin: 0">Test</div>',
+			),
+			'Different URLs in styles'                 => array(
+				'<div style="background-image: url(https://example.com/a.png)">Test</div>',
+				'<div style="background-image: url(https://example.com/b.png)">Test</div>',
+			),
+			'Style text that is not a declaration'     => array(
+				'<div style="color: red; }">Test</div>',
+				'<div style="color: red">Test</div>',
 			),
 		);
 	}
