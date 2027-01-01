@@ -3666,4 +3666,81 @@ class Tests_REST_Server extends WP_Test_REST_TestCase {
 
 		$this->assertSame( $expected, rest_get_server()->sent_body, 'Data without fields, or items without fields, should be served as returned.' );
 	}
+
+	/**
+	 * @ticket 54484
+	 */
+	public function test_serve_request_outputs_empty_object_field_as_json_object() {
+		rest_get_server()->serve_request( '/wp/v2/categories/' . get_option( 'default_category' ) );
+		$data = json_decode( rest_get_server()->sent_body );
+
+		$this->assertInstanceOf( stdClass::class, $data->meta, 'Empty meta should be sent as a JSON object.' );
+	}
+
+	/**
+	 * @ticket 54484
+	 */
+	public function test_serve_request_outputs_empty_object_field_as_json_object_in_collection() {
+		rest_get_server()->serve_request( '/wp/v2/categories' );
+		$data = json_decode( rest_get_server()->sent_body );
+
+		$this->assertIsArray( $data, 'The collection should be sent as a JSON array.' );
+		$this->assertNotEmpty( $data );
+		foreach ( $data as $item ) {
+			$this->assertInstanceOf( stdClass::class, $item->meta, 'Empty meta should be sent as a JSON object.' );
+		}
+	}
+
+	/**
+	 * @ticket 54484
+	 */
+	public function test_serve_request_keeps_empty_collection_as_json_array() {
+		$_GET['search'] = 'no-category-matches-this';
+		rest_get_server()->serve_request( '/wp/v2/categories' );
+		unset( $_GET['search'] );
+
+		$this->assertSame( '[]', rest_get_server()->sent_body );
+	}
+
+	/**
+	 * @ticket 54484
+	 */
+	public function test_dispatch_keeps_empty_object_field_as_array() {
+		$response = rest_do_request( '/wp/v2/categories/' . get_option( 'default_category' ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( array(), $data['meta'], 'Response data in PHP should not change type.' );
+	}
+
+	/**
+	 * @ticket 54484
+	 */
+	public function test_serve_request_applies_array_schema_to_whole_response() {
+		register_rest_route(
+			'test-ns',
+			'/list',
+			array(
+				'methods'             => 'GET',
+				'callback'            => static function () {
+					return array( array( 'tags' => array() ) );
+				},
+				'permission_callback' => '__return_true',
+				'schema'              => static function () {
+					return array(
+						'type'  => 'array',
+						'items' => array(
+							'type'       => 'object',
+							'properties' => array(
+								'tags' => array( 'type' => 'array' ),
+							),
+						),
+					);
+				},
+			)
+		);
+
+		rest_get_server()->serve_request( '/test-ns/list' );
+
+		$this->assertSame( '[{"tags":[]}]', rest_get_server()->sent_body );
+	}
 }
