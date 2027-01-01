@@ -527,7 +527,7 @@ jQuery( function( $ ) {
 				wp.a11y.speak( __( 'Running additional tests... please wait.' ) );
 				break;
 			default:
-				return;
+				break;
 		}
 	}
 } );

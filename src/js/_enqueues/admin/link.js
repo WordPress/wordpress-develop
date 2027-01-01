@@ -40,8 +40,8 @@ jQuery( function($) {
 		}
 		if ( event.type === 'keyup' && ( event.key === 'ArrowRight' || event.key === 'ArrowLeft' ) ) {
 			$(this).attr( 'tabindex', '-1' );
-			let next = $(this).parent('li').next();
-			let prev = $(this).parent('li').prev();
+			const next = $(this).parent('li').next();
+			const prev = $(this).parent('li').prev();
 			if ( next.length > 0 ) {
 				next.find('a').removeAttr( 'tabindex');
 				next.find('a').trigger( 'focus' );

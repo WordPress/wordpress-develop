@@ -95,11 +95,13 @@ window.autosave = function() {
 			});
 			data.catslist = cats.join(',');
 
-			if ( post_name = $( '#post_name' ).val() ) {
+			post_name = $( '#post_name' ).val();
+			if ( post_name ) {
 				data.post_name = post_name;
 			}
 
-			if ( parent_id = $( '#parent_id' ).val() ) {
+			parent_id = $( '#parent_id' ).val();
+			if ( parent_id ) {
 				data.parent_id = parent_id;
 			}
 

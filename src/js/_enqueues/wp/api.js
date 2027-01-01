@@ -1352,13 +1352,17 @@
 
 						// Return a constructed URL based on the parent and ID.
 						url: function() {
+							var parentPath = '';
+							if ( ! _.isUndefined( this.get( 'parent' ) ) && 0 !== this.get( 'parent' ) ) {
+								parentPath = this.get( 'parent' ) + '/';
+							} else if ( ! _.isUndefined( this.get( 'parent_post' ) ) ) {
+								parentPath = this.get( 'parent_post' ) + '/';
+							}
 							var url =
 								routeModel.get( 'apiRoot' ) +
 								routeModel.get( 'versionString' ) +
 								parentName +  '/' +
-									( ( _.isUndefined( this.get( 'parent' ) ) || 0 === this.get( 'parent' ) ) ?
-										( _.isUndefined( this.get( 'parent_post' ) ) ? '' : this.get( 'parent_post' ) + '/' ) :
-										this.get( 'parent' ) + '/' ) +
+								parentPath +
 								routeName;
 
 							if ( ! _.isUndefined( this.get( 'id' ) ) ) {
@@ -1457,11 +1461,15 @@
 
 						// Function that returns a constructed URL passed on the parent.
 						url: function() {
+							var parentPath = '';
+							if ( ! _.isUndefined( this.parent ) && '' !== this.parent ) {
+								parentPath = this.parent + '/';
+							} else if ( ! _.isUndefined( this.get( 'parent_post' ) ) ) {
+								parentPath = this.get( 'parent_post' ) + '/';
+							}
 							return routeModel.get( 'apiRoot' ) + routeModel.get( 'versionString' ) +
 								parentName + '/' +
-								( ( _.isUndefined( this.parent ) || '' === this.parent ) ?
-									( _.isUndefined( this.get( 'parent_post' ) ) ? '' : this.get( 'parent_post' ) + '/' ) :
-									this.parent + '/' ) +
+								parentPath +
 								routeName;
 						},
 

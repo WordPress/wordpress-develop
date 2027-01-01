@@ -242,7 +242,7 @@ window.wp = window.wp || {};
 			var id      = $( this ).val();
 			var checked = $( '#category_' + id ).text().split( ',' );
 
-			checked.map( function( cid ) {
+			checked.forEach( function( cid ) {
 				categories[ cid ] || ( categories[ cid ] = 0 );
 				// Just record that this category is checked.
 				categories[ cid ]++;
