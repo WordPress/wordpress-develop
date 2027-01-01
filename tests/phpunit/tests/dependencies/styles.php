@@ -262,6 +262,100 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that inline style attributes are filtered for handles with and without a source.
+	 *
+	 * @ticket 51325
+	 * @dataProvider data_inline_style_attributes_filter
+	 *
+	 * @param string|false $src           Stylesheet URL or false for a handle without a source.
+	 * @param string       $expected_link Expected stylesheet link tag, if any.
+	 */
+	public function test_inline_style_attributes_filter( $src, string $expected_link ): void {
+		$mock_action = new MockAction();
+		add_filter( 'wp_inline_style_attributes', array( $mock_action, 'filter' ) );
+		add_filter(
+			'wp_inline_style_attributes',
+			static function ( array $attributes ) {
+				$attributes['nonce'] = 'test-nonce';
+				return $attributes;
+			}
+		);
+
+		wp_register_style( 'handle', $src, array(), '1' );
+		wp_enqueue_style( 'handle' );
+		wp_add_inline_style( 'handle', 'body { color: #123456; }' );
+
+		$expected = <<<'HTML'
+			<style id="handle-inline-css" nonce="test-nonce">
+			body { color: #123456; }
+			/*# sourceURL=handle-inline-css */
+			</style>
+
+			HTML;
+
+		$this->assertEqualHTML( $expected_link . $expected, get_echo( 'wp_print_styles' ) );
+		$this->assertSame( 1, $mock_action->get_call_count() );
+		$this->assertSame( array( 'id' => 'handle-inline-css' ), $mock_action->get_args()[0][0] );
+	}
+
+	/**
+	 * Data provider for test_inline_style_attributes_filter().
+	 *
+	 * @return array<string, array{string|false, string}>
+	 */
+	public static function data_inline_style_attributes_filter(): array {
+		return array(
+			'with source'    => array(
+				'http://example.com',
+				'<link rel="stylesheet" id="handle-css" href="http://example.com?ver=1" media="all">' . "\n",
+			),
+			'without source' => array( false, '' ),
+		);
+	}
+
+	/**
+	 * Tests that block support styles receive filtered attributes when printed.
+	 *
+	 * @ticket 51325
+	 * @covers ::wp_enqueue_block_support_styles
+	 */
+	public function test_inline_style_attributes_filter_for_block_support_styles(): void {
+		$hook = wp_is_block_theme() ? 'wp_head' : 'wp_footer';
+		remove_all_actions( $hook );
+
+		wp_enqueue_block_support_styles( 'a { color: red; }' );
+		add_filter(
+			'wp_inline_style_attributes',
+			static function ( array $attributes ): array {
+				$attributes['nonce'] = 'test-nonce';
+				return $attributes;
+			}
+		);
+
+		$this->assertEqualHTML(
+			"<style nonce=\"test-nonce\">\na { color: red; }\n</style>\n",
+			get_echo( 'do_action', array( $hook ) )
+		);
+	}
+
+	/**
+	 * Tests that inline style attributes are not filtered when style output is suppressed.
+	 *
+	 * @ticket 51325
+	 */
+	public function test_inline_style_attributes_filter_not_called_when_output_is_suppressed() {
+		add_filter( 'style_loader_src', '__return_false' );
+		$mock_action = new MockAction();
+		add_filter( 'wp_inline_style_attributes', array( $mock_action, 'filter' ) );
+
+		wp_enqueue_style( 'handle', 'http://example.com', array(), '1' );
+		wp_add_inline_style( 'handle', 'body { color: #123456; }' );
+
+		$this->assertSame( '', get_echo( 'wp_print_styles' ) );
+		$this->assertSame( 0, $mock_action->get_call_count() );
+	}
+
+	/**
 	 * Test normalizing relative links in CSS.
 	 *
 	 * @dataProvider data_normalize_relative_css_links

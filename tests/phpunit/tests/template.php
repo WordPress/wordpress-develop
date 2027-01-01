@@ -1583,6 +1583,36 @@ class Tests_Template extends WP_UnitTestCase {
 			$common_late_in_body
 		);
 
+		$expected_styles_with_max_styles_inlined = array(
+			'HEAD' => array_merge(
+				$early_common_styles,
+				array(
+					'wp-block-library-inline-css',
+					'wp-block-separator-inline-css',
+					'classic-theme-styles-inline-css',
+					'third-party-test-block-css',
+					'custom-block-styles-css',
+					'global-styles-inline-css',
+				),
+				$common_at_wp_enqueue_scripts,
+				$common_late_in_head,
+				$common_late_in_body
+			),
+			'BODY' => array(),
+		);
+
+		$add_style_hash_filter = static function () {
+			add_filter(
+				'wp_inline_style_attributes',
+				static function ( array $attributes, string $data ): array {
+					$attributes['data-hash'] = hash( 'sha256', $data );
+					return $attributes;
+				},
+				10,
+				2
+			);
+		};
+
 		return array(
 			'standard_classic_theme_config_with_min_styles_inlined' => array(
 				'set_up'            => null,
@@ -1598,23 +1628,63 @@ class Tests_Template extends WP_UnitTestCase {
 				'set_up'            => null,
 				'content'           => $blocks_content,
 				'inline_size_limit' => PHP_INT_MAX,
-				'expected_styles'   => array(
-					'HEAD' => array_merge(
-						$early_common_styles,
-						array(
-							'wp-block-library-inline-css',
-							'wp-block-separator-inline-css',
-							'classic-theme-styles-inline-css',
-							'third-party-test-block-css',
-							'custom-block-styles-css',
-							'global-styles-inline-css',
-						),
-						$common_at_wp_enqueue_scripts,
-						$common_late_in_head,
-						$common_late_in_body
-					),
-					'BODY' => array(),
-				),
+				'expected_styles'   => $expected_styles_with_max_styles_inlined,
+			),
+
+			'inline_style_attributes_filter_adds_hash'    => array(
+				'set_up'            => $add_style_hash_filter,
+				'content'           => $blocks_content,
+				'inline_size_limit' => PHP_INT_MAX,
+				'expected_styles'   => $expected_styles_with_max_styles_inlined,
+				'assert'            => static function ( string $buffer, string $filtered_buffer ) {
+					$processor = new WP_HTML_Tag_Processor( $filtered_buffer );
+					$found     = false;
+					while ( $processor->next_tag( 'STYLE' ) ) {
+						$hash = $processor->get_attribute( 'data-hash' );
+						if ( null === $hash ) {
+							continue;
+						}
+						$id = $processor->get_attribute( 'id' );
+						self::assertSame( hash( 'sha256', $processor->get_modifiable_text() ), $hash, "Expected the hash to match the printed CSS for the STYLE with ID: $id" );
+						if ( 'wp-block-library-inline-css' === $id ) {
+							$found = true;
+						}
+					}
+					self::assertTrue( $found, 'Expected the hoisted wp-block-library inline style to have a hash.' );
+				},
+			),
+
+			'block_library_inline_style_attributes_preserved' => array(
+				'set_up'            => static function () {
+					// Add an attribute to the block library inline style before wp_hoist_late_printed_styles() rebuilds it.
+					add_filter(
+						'wp_template_enhancement_output_buffer',
+						static function ( string $buffer ): string {
+							$processor = new WP_HTML_Tag_Processor( $buffer );
+							while ( $processor->next_tag( 'STYLE' ) ) {
+								if ( 'wp-block-library-inline-css' === $processor->get_attribute( 'id' ) ) {
+									$processor->set_attribute( 'data-preserved', 'yes' );
+								}
+							}
+							return $processor->get_updated_html();
+						},
+						0
+					);
+				},
+				'content'           => $blocks_content,
+				'inline_size_limit' => PHP_INT_MAX,
+				'expected_styles'   => $expected_styles_with_max_styles_inlined,
+				'assert'            => static function ( string $buffer, string $filtered_buffer ) {
+					$processor = new WP_HTML_Tag_Processor( $filtered_buffer );
+					$found     = false;
+					while ( $processor->next_tag( 'STYLE' ) ) {
+						if ( 'wp-block-library-inline-css' === $processor->get_attribute( 'id' ) ) {
+							$found = true;
+							self::assertSame( 'yes', $processor->get_attribute( 'data-preserved' ), 'Expected the existing attribute to be preserved.' );
+						}
+					}
+					self::assertTrue( $found, 'Expected the wp-block-library inline style to be present.' );
+				},
 			),
 
 			'classic_theme_styles_omitted'                => array(
@@ -1707,7 +1777,8 @@ class Tests_Template extends WP_UnitTestCase {
 			),
 
 			'standard_classic_theme_config_extra_block_library_inline_style_none_inlined' => array(
-				'set_up'            => static function () {
+				'set_up'            => static function () use ( $add_style_hash_filter ) {
+					$add_style_hash_filter();
 					add_action(
 						'enqueue_block_assets',
 						static function () {
@@ -1757,6 +1828,7 @@ class Tests_Template extends WP_UnitTestCase {
 							$processor->get_attribute( 'id' ) === 'wp-block-library-inline-css-extra' &&
 							str_contains( $processor->get_modifiable_text(), '.wp-block-separator{ outline:solid 1px lime; }' )
 						) {
+							self::assertSame( hash( 'sha256', $processor->get_modifiable_text() ), $processor->get_attribute( 'data-hash' ), 'Expected the extra style hash to match the printed CSS.' );
 							$block_separator_custom_style_span = $processor->get_span();
 						}
 					}
@@ -2107,7 +2179,7 @@ class Tests_Template extends WP_UnitTestCase {
 		// Create a simulated output buffer.
 		$buffer = '<html lang="en"><head><meta charset="utf-8">' . $head_output . '</head><body><main>' . $content . '</main>' . $footer_output . '</body></html>';
 
-		$global_styles_placeholder_regexp = '#<style id="wp-global-styles-placeholder-inline-css">#';
+		$global_styles_placeholder_regexp = '#<style\s[^>]*\bid="wp-global-styles-placeholder-inline-css"#';
 		$block_library_placeholder_regexp = '#/\*wp_block_styles_on_demand_placeholder:[a-f0-9]+\*/#';
 		if ( has_action( 'wp_template_enhancement_output_buffer_started', 'wp_hoist_late_printed_styles' ) ) {
 			if ( wp_style_is( 'global-styles', 'enqueued' ) ) {

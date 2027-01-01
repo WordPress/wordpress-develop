@@ -154,26 +154,11 @@ class WP_Styles extends WP_Dependencies {
 			return false;
 		}
 
-		$src          = $obj->src;
-		$inline_style = $this->print_inline_style( $handle, false );
-
-		if ( $inline_style ) {
-			$processor = new WP_HTML_Tag_Processor( '<style></style>' );
-			$processor->next_tag();
-			$processor->set_attribute( 'id', "{$handle}-inline-css" );
-			$processor->set_modifiable_text( "\n{$inline_style}\n" );
-			$inline_style_tag = "{$processor->get_updated_html()}\n";
-		} else {
-			$inline_style_tag = '';
-		}
-
-		$media = $obj->args ?? 'all';
+		$src = $obj->src;
 
 		// A single item may alias a set of items, by having dependencies, but no source.
 		if ( ! $src ) {
-			if ( $inline_style_tag ) {
-				echo $inline_style_tag;
-			}
+			$this->print_inline_style( $handle );
 
 			return true;
 		}
@@ -183,6 +168,7 @@ class WP_Styles extends WP_Dependencies {
 			return true;
 		}
 
+		$media = $obj->args ?? 'all';
 		$rel   = isset( $obj->extra['alt'] ) && $obj->extra['alt'] ? 'alternate stylesheet' : 'stylesheet';
 		$title = $obj->extra['title'] ?? '';
 
@@ -233,7 +219,7 @@ class WP_Styles extends WP_Dependencies {
 		}
 
 		echo $tag;
-		echo $inline_style_tag;
+		$this->print_inline_style( $handle );
 
 		return true;
 	}
@@ -351,11 +337,10 @@ class WP_Styles extends WP_Dependencies {
 			return $output;
 		}
 
-		$processor = new WP_HTML_Tag_Processor( '<style></style>' );
-		$processor->next_tag();
-		$processor->set_attribute( 'id', "{$handle}-inline-css" );
-		$processor->set_modifiable_text( "\n{$output}\n" );
-		echo "{$processor->get_updated_html()}\n";
+		wp_print_inline_style_tag(
+			$output,
+			array( 'id' => "{$handle}-inline-css" )
+		);
 
 		return true;
 	}
