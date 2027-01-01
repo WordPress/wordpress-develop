@@ -95,7 +95,10 @@ media.model.Selection = require( '../../../media/models/selection.js' );
  */
 media.compare = function( a, b, ac, bc ) {
 	if ( _.isEqual( a, b ) ) {
-		return ac === bc ? 0 : (ac > bc ? -1 : 1);
+		if ( ac === bc ) {
+			return 0;
+		}
+		return ac > bc ? -1 : 1;
 	} else {
 		return a > b ? -1 : 1;
 	}

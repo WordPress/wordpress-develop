@@ -6,7 +6,7 @@
 
 window.wp = window.wp || {};
 
-wp.svgPainter = ( function( $, window, document, undefined ) {
+wp.svgPainter = ( function( $, window ) {
 	'use strict';
 	var selector, painter,
 		colorscheme = {},
@@ -126,4 +126,4 @@ wp.svgPainter = ( function( $, window, document, undefined ) {
 		}
 	};
 
-})( jQuery, window, document );
+})( jQuery, window );

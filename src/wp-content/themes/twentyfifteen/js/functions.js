@@ -6,7 +6,7 @@
  */
 
 ( function( $ ) {
-	var $body, $window, $sidebar, resizeTimer,
+	var $window, $sidebar, resizeTimer,
 		secondary, button;
 
 	function initMainNavigation( container ) {
@@ -129,7 +129,6 @@
 	}
 
 	$( function() {
-		$body          = $( document.body );
 		$window        = $( window );
 		$sidebar       = $( '#sidebar' ).first();
 
