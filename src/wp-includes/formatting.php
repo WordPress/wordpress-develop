@@ -4021,6 +4021,7 @@ function sanitize_email( $email ) {
  *
  * @since 1.5.0
  * @since 5.3.0 Added support for showing a difference in seconds.
+ * @since 7.3.0 Promote rounded values at unit boundaries to the next larger unit.
  *
  * @param int $from Unix timestamp from which the difference begins.
  * @param int $to   Optional. Unix timestamp to end the time difference. Default becomes time() if not set.
@@ -4040,15 +4041,15 @@ function human_time_diff( $from, $to = 0 ) {
 		}
 		/* translators: Time difference between two dates, in seconds. %s: Number of seconds. */
 		$since = sprintf( _n( '%s second', '%s seconds', $secs ), $secs );
-	} elseif ( $diff < HOUR_IN_SECONDS ) {
+	} elseif ( $diff < HOUR_IN_SECONDS && (int) round( $diff / MINUTE_IN_SECONDS ) < 60 ) {
 		$mins = (int) round( $diff / MINUTE_IN_SECONDS );
 		/* translators: Time difference between two dates, in minutes. %s: Number of minutes. */
 		$since = sprintf( _n( '%s minute', '%s minutes', $mins ), $mins );
-	} elseif ( $diff < DAY_IN_SECONDS ) {
+	} elseif ( $diff < DAY_IN_SECONDS && (int) round( $diff / HOUR_IN_SECONDS ) < 24 ) {
 		$hours = (int) round( $diff / HOUR_IN_SECONDS );
 		/* translators: Time difference between two dates, in hours. %s: Number of hours. */
 		$since = sprintf( _n( '%s hour', '%s hours', $hours ), $hours );
-	} elseif ( $diff < WEEK_IN_SECONDS ) {
+	} elseif ( $diff < WEEK_IN_SECONDS && (int) round( $diff / DAY_IN_SECONDS ) < 7 ) {
 		$days = (int) round( $diff / DAY_IN_SECONDS );
 		/* translators: Time difference between two dates, in days. %s: Number of days. */
 		$since = sprintf( _n( '%s day', '%s days', $days ), $days );
@@ -4056,7 +4057,7 @@ function human_time_diff( $from, $to = 0 ) {
 		$weeks = (int) round( $diff / WEEK_IN_SECONDS );
 		/* translators: Time difference between two dates, in weeks. %s: Number of weeks. */
 		$since = sprintf( _n( '%s week', '%s weeks', $weeks ), $weeks );
-	} elseif ( $diff < YEAR_IN_SECONDS ) {
+	} elseif ( $diff < YEAR_IN_SECONDS && (int) round( $diff / MONTH_IN_SECONDS ) < 12 ) {
 		$months = (int) round( $diff / MONTH_IN_SECONDS );
 		/* translators: Time difference between two dates, in months. %s: Number of months. */
 		$since = sprintf( _n( '%s month', '%s months', $months ), $months );
