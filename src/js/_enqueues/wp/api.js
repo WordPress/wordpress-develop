@@ -5,10 +5,9 @@
 /**
  * Initialize the WordPress REST API client.
  *
- * @param {Window}    window    The global window object.
- * @param {undefined} undefined The undefined value.
+ * @param {Window} window The global window object.
  */
-(function( window, undefined ) {
+(function( window ) {
 
 	'use strict';
 
@@ -832,11 +831,6 @@
 
 })( window );
 
-/* global wpApiSettings:false */
-
-// Suppress warning about parse function's unused "options" argument:
-/* jshint unused:false */
-
 /**
  * Creates the base Backbone model for WordPress REST API.
  */
@@ -999,8 +993,6 @@
 ( function() {
 
 	'use strict';
-
-	var wpApiSettings = window.wpApiSettings || {};
 
 	/**
 	 * Contains basic collection functionality such as pagination.

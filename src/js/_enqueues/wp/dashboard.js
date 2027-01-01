@@ -2,7 +2,7 @@
  * @output wp-admin/js/dashboard.js
  */
 
-/* global pagenow, ajaxurl, postboxes, wpActiveEditor:true, ajaxWidgets */
+/* global pagenow, ajaxurl, postboxes, ajaxWidgets */
 /* global ajaxPopulateWidgets, quickPressLoad */
 window.wp = window.wp || {};
 window.communityEventsData = window.communityEventsData || {};
@@ -183,7 +183,7 @@ jQuery( function($) {
 		$( '#publish' ).on( 'click', function() { act.val( 'post-quickpress-publish' ); } );
 
 		$( '#quick-press' ).on( 'click focusin', function() {
-			wpActiveEditor = 'content';
+			window.wpActiveEditor = 'content';
 		} );
 
 		autoResizeTextarea();

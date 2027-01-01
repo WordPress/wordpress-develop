@@ -553,7 +553,6 @@
 					node.innerHTML = '';
 
 					iframe = dom.add( node, 'iframe', {
-						/* jshint scripturl: true */
 						src: tinymce.Env.ie ? 'javascript:""' : '',
 						frameBorder: '0',
 						allowTransparency: 'true',

@@ -5,11 +5,10 @@
 /**
  * Handles the editor Distraction-Free Writing (DFW) functionality.
  *
- * @param {Window}       window    The global window object.
- * @param {JQueryStatic} $         The jQuery object.
- * @param {undefined}    undefined The undefined value.
+ * @param {Window}       window The global window object.
+ * @param {JQueryStatic} $      The jQuery object.
  */
-( function( window, $, undefined ) {
+( function( window, $ ) {
 	'use strict';
 
 	var $window = $( window ),
@@ -997,8 +996,6 @@
 				.add( $slug.find( 'button' ) )
 				.add( $slug.find( 'input' ) ),
 			$menuWrap = $( '#adminmenuwrap' ),
-			$editorWindow = $(),
-			$editorIframe = $(),
 			_isActive = window.getUserSetting( 'editor_expand', 'on' ) === 'on',
 			_isOn = _isActive ? window.getUserSetting( 'post_dfw' ) === 'on' : false,
 			traveledX = 0,
@@ -1545,9 +1542,6 @@
 			}
 
 			if ( editor.id === 'content' ) {
-				$editorWindow = $( editor.getWin() );
-				$editorIframe = $( editor.getContentAreaContainer() ).find( 'iframe' );
-
 				mceBind = function() {
 					editor.on( 'keydown', fadeOut );
 					editor.on( 'blur', maybeFadeIn );

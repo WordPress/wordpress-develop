@@ -24,7 +24,6 @@ on:
       - '!.mailmap'
       - '!typings/**'
       # Configuration for unrelated checks.
-      - '!.eslintrc-jsdoc.js'
       - '!.prettierrc.js'
       - '!.version-support-*.json'
       - '!eslint.config.js'
@@ -130,7 +129,7 @@ jobs:
                     continue
                     ;;
                   # These companion files are excluded by the workflow's path filters.
-                  *.md|tests/qunit/*|typings/*|.eslintrc-jsdoc.js|.prettierrc.js|eslint.config.js|jsdoc.conf.json|tsconfig.json)
+                  *.md|tests/qunit/*|typings/*|.prettierrc.js|eslint.config.js|jsdoc.conf.json|tsconfig.json)
                     continue
                     ;;
                 esac

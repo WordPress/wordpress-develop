@@ -1,38 +1,240 @@
 /**
  * ESLint v10 flat config entry point.
  *
- * This minimal config focuses only on JSDoc linting by importing
- * the configuration from .eslintrc-jsdoc.js.
- *
- * General JavaScript linting is not performed here.
+ * Replaces JSHint with a minimal baseline ESLint configuration and
+ * includes JSDoc linting for core JavaScript files.
  */
 
-const jsdocConfig = require( './.eslintrc-jsdoc.js' );
+const globals = require( 'globals' );
+const jsdocPlugin = require( 'eslint-plugin-jsdoc' );
+const wordpressPlugin = require( '@wordpress/eslint-plugin' );
 
 module.exports = [
-	...jsdocConfig,
 	{
 		ignores: [
+			'.cache/**',
+			'.devcontainer/**',
+			'.github/**',
+			'.prettierrc.js',
+			'artifacts/**',
 			'build/**',
 			'**/build/**',
-			'node_modules/**',
-			'tests/**',
-			'vendor/**',
-			'tools/**',
-			'jsdoc/**',
-			'artifacts/**',
 			'coverage/**',
-			'.cache/**',
-			'src/wp-includes/blocks/**/*.js',
-			'src/wp-includes/blocks/**/*.js.map',
-			'src/wp-content/themes/**',
-			'src/wp-content/plugins/**',
-			'src/wp-content/mu-plugins/**',
-			'src/wp-content/upgrade/**',
-			'src/wp-content/uploads/**',
+			'jsdoc/**',
+			'node_modules/**',
 			'src/js/_enqueues/vendor/**',
 			'src/wp-admin/js/**',
+			'src/wp-content/mu-plugins/**',
+			'src/wp-content/plugins/**',
+			'src/wp-content/themes/**/node_modules/**',
+			'src/wp-content/themes/twentyeleven/**',
+			'src/wp-content/themes/twentyfifteen/js/html5.js',
+			'src/wp-content/themes/twentyfourteen/js/html5.js',
+			'src/wp-content/themes/twentynineteen/postcss.config.js',
+			'src/wp-content/themes/twentyseventeen/assets/js/html5.js',
+			'src/wp-content/themes/twentyseventeen/assets/js/jquery.scrollTo.js',
+			'src/wp-content/themes/twentysixteen/js/html5.js',
+			'src/wp-content/themes/twentythirteen/**',
+			'src/wp-content/themes/twentytwelve/**',
+			'src/wp-content/themes/twentytwentyone/postcss.config.js',
+			'src/wp-content/upgrade/**',
+			'src/wp-content/uploads/**',
+			'src/wp-includes/blocks/**/*.js',
 			'src/wp-includes/js/**',
+			'tests/e2e/**',
+			'tests/performance/**',
+			'tests/phpunit/**',
+			'tests/qunit/playwright.config.js',
+			'tests/qunit/qunit.js',
+			'tests/qunit/vendor/**',
+			'tests/visual-regression/**',
+			'tools/**',
+			'typings/**',
+			'vendor/**',
+			'webpack.config.js',
 		],
+	},
+	{
+		plugins: {
+			'@wordpress': wordpressPlugin,
+		},
+		languageOptions: {
+			ecmaVersion: 2020,
+			sourceType: 'script',
+			globals: {
+				...globals.browser,
+				_: 'readonly',
+				Backbone: 'readonly',
+				jQuery: 'readonly',
+				wp: 'readonly',
+			},
+		},
+		rules: {
+			// Baseline rules matching the previous JSHint configuration.
+			curly: 'error',
+			eqeqeq: [ 'error', 'smart' ],
+			'no-caller': 'error',
+			'no-irregular-whitespace': 'error',
+			'no-undef': 'error',
+			'no-unused-vars': [
+				'error',
+				{
+					caughtErrors: 'none',
+					ignoreRestSiblings: true,
+				},
+			],
+			quotes: [ 'error', 'single', { avoidEscape: true } ],
+			'wrap-iife': [ 'error', 'any' ],
+		},
+	},
+	{
+		files: [ 'src/js/**/*.js' ],
+		plugins: {
+			jsdoc: jsdocPlugin,
+		},
+		settings: {
+			jsdoc: {
+				tagNamePreference: {
+					arg: 'param',
+					argument: 'param',
+					extends: 'augments',
+					returns: 'return',
+				},
+				preferredTypes: {
+					array: 'Array',
+					bool: 'boolean',
+					Boolean: 'boolean',
+					float: 'number',
+					Float: 'number',
+					function: 'Function',
+					int: 'number',
+					integer: 'number',
+					Integer: 'number',
+					Number: 'number',
+					object: 'Object',
+					String: 'string',
+					Void: 'void',
+				},
+			},
+		},
+		rules: {
+			'jsdoc/check-alignment': 'error',
+			'jsdoc/check-indentation': [
+				'error',
+				{
+					excludeTags: [
+						'deprecated',
+						'example',
+						'param',
+						'property',
+						'return',
+						'since',
+						'todo',
+					],
+				},
+			],
+			'jsdoc/check-line-alignment': [
+				'error',
+				'always',
+				{
+					tags: [ 'param', 'property' ],
+				},
+			],
+			'jsdoc/check-param-names': 'error',
+			'jsdoc/check-property-names': 'error',
+			'jsdoc/check-syntax': 'error',
+			'jsdoc/check-tag-names': [
+				'error',
+				{
+					definedTags: [ 'memberOf', 'output', 'ticket', 'link' ],
+				},
+			],
+			'jsdoc/check-types': 'error',
+			'jsdoc/no-blank-blocks': 'error',
+			'jsdoc/no-blank-block-descriptions': 'error',
+			'jsdoc/require-description': 'error',
+			'jsdoc/require-hyphen-before-param-description': [
+				'error',
+				'never',
+			],
+			'jsdoc/require-jsdoc': 'error',
+			'jsdoc/require-param': [
+				'error',
+				{
+					enableFixer: false,
+				},
+			],
+			'jsdoc/require-param-description': 'error',
+			'jsdoc/require-param-name': 'error',
+			'jsdoc/require-param-type': 'error',
+			'jsdoc/require-property': 'error',
+			'jsdoc/require-property-name': 'error',
+			'jsdoc/require-property-description': 'error',
+			'jsdoc/require-property-type': 'error',
+			'jsdoc/require-returns': 'error',
+			'jsdoc/require-returns-check': 'error',
+			'jsdoc/require-returns-description': 'error',
+			'jsdoc/require-returns-type': 'error',
+			'jsdoc/valid-types': 'error',
+		},
+	},
+	{
+		files: [ 'src/js/_enqueues/**/*.js' ],
+		rules: {
+			// Remove once existing violations are resolved in follow-up commits.
+			curly: 'off',
+			eqeqeq: 'off',
+		},
+	},
+	{
+		files: [
+			'src/js/media/**/*.js',
+			'src/js/_enqueues/wp/media/**/*.js',
+		],
+		languageOptions: {
+			globals: {
+				...globals.commonjs,
+			},
+		},
+	},
+	{
+		files: [ 'src/js/_enqueues/lib/codemirror/javascript-lint.js' ],
+		languageOptions: {
+			sourceType: 'module',
+		},
+	},
+	{
+		files: [ 'src/js/_enqueues/lib/emoji-loader.js' ],
+		languageOptions: {
+			globals: {
+				...globals.worker,
+			},
+		},
+	},
+	{
+		files: [ 'eslint.config.js', 'Gruntfile.js' ],
+		languageOptions: {
+			globals: {
+				...globals.node,
+			},
+		},
+	},
+	{
+		files: [ 'tests/qunit/**/*.js' ],
+		languageOptions: {
+			globals: {
+				...globals.qunit,
+			},
+		},
+	},
+	{
+		files: [
+			'tests/qunit/fixtures/js-widgets-endpoint.js',
+			'tests/qunit/fixtures/wp-api-generated.js',
+		],
+		rules: {
+			'no-unused-vars': 'off',
+			quotes: 'off',
+		},
 	},
 ];

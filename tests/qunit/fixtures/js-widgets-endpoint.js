@@ -1,5 +1,3 @@
-/* jshint -W109 */
-/* jshint unused:false */
 var jsWidgetsEndpointSchema =
 {
     "namespace": "js-widgets\/v1",
