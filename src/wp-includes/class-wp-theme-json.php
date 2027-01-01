@@ -261,6 +261,7 @@ class WP_Theme_JSON {
 	 *              Added `text-indent` property.
 	 * @since 7.1.0 Added `min-width` and `text-shadow`.
 	 * @since 7.2.0 Added `background-clip`.
+	 * @since 7.3.0 Added `text-decoration-[color|style|thickness]` and `text-underline-offset`.
 	 * @var array
 	 */
 	const PROPERTIES_METADATA = array(
@@ -324,6 +325,10 @@ class WP_Theme_JSON {
 		'--wp--style--root--padding-bottom' => array( 'spacing', 'padding', 'bottom' ),
 		'--wp--style--root--padding-left'   => array( 'spacing', 'padding', 'left' ),
 		'text-decoration'                   => array( 'typography', 'textDecoration' ),
+		'text-decoration-color'             => array( 'typography', 'textDecorationColor' ),
+		'text-decoration-style'             => array( 'typography', 'textDecorationStyle' ),
+		'text-decoration-thickness'         => array( 'typography', 'textDecorationThickness' ),
+		'text-underline-offset'             => array( 'typography', 'textUnderlineOffset' ),
 		'text-shadow'                       => array( 'typography', 'textShadow' ),
 		'text-transform'                    => array( 'typography', 'textTransform' ),
 		'text-indent'                       => array( 'typography', 'textIndent' ),
@@ -588,6 +593,8 @@ class WP_Theme_JSON {
 	 * @since 7.1.0 Added support for `background.gradient`,`dimensions.minWidth`,
 	 *              and `typography.textShadow`.
 	 * @since 7.2.0 Added support for `background.backgroundClip`.
+	 * @since 7.3.0 Added support for `typography.textDecorationColor`, `typography.textDecorationStyle`,
+	 *              `typography.textDecorationThickness`, and `typography.textUnderlineOffset`.
 	 * @var array
 	 */
 	const VALID_STYLES = array(
@@ -638,19 +645,23 @@ class WP_Theme_JSON {
 			'blockGap' => null,
 		),
 		'typography' => array(
-			'fontFamily'     => null,
-			'fontSize'       => null,
-			'fontStyle'      => null,
-			'fontWeight'     => null,
-			'letterSpacing'  => null,
-			'lineHeight'     => null,
-			'textAlign'      => null,
-			'textColumns'    => null,
-			'textDecoration' => null,
-			'textIndent'     => null,
-			'textShadow'     => null,
-			'textTransform'  => null,
-			'writingMode'    => null,
+			'fontFamily'              => null,
+			'fontSize'                => null,
+			'fontStyle'               => null,
+			'fontWeight'              => null,
+			'letterSpacing'           => null,
+			'lineHeight'              => null,
+			'textAlign'               => null,
+			'textColumns'             => null,
+			'textDecoration'          => null,
+			'textDecorationColor'     => null,
+			'textDecorationStyle'     => null,
+			'textDecorationThickness' => null,
+			'textIndent'              => null,
+			'textShadow'              => null,
+			'textTransform'           => null,
+			'textUnderlineOffset'     => null,
+			'writingMode'             => null,
 		),
 		'css'        => null,
 	);

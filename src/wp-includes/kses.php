@@ -4047,6 +4047,8 @@ function kses_init() {
  *              and URLs in the SVG element reference properties.
  * @since 7.2.0 Added support for CSS anchor positioning properties and `text-shadow`.
  *              Added support for `background-clip`.
+ * @since 7.3.0 Added support for `text-decoration-color`, `text-decoration-style`,
+ *              `text-decoration-thickness`, and `text-underline-offset`.
  *
  * @param string $css        A string of CSS rules, decoded from an HTML `style` attribute.
  * @param string $deprecated Not used.
@@ -4147,9 +4149,13 @@ function safecss_filter_attr( $css, $deprecated = '' ) {
 			'line-height',
 			'text-align',
 			'text-decoration',
+			'text-decoration-color',
+			'text-decoration-style',
+			'text-decoration-thickness',
 			'text-indent',
 			'text-shadow',
 			'text-transform',
+			'text-underline-offset',
 			'white-space',
 
 			'height',

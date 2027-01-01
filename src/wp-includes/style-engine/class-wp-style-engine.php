@@ -28,6 +28,8 @@
  * @since 6.7.0 Added support for typography.writingMode.
  * @since 7.0.0 Added support for typography.textIndent.
  * @since 7.2.0 Added support for typography.textShadow.
+ * @since 7.3.0 Added support for typography.textDecorationColor, typography.textDecorationStyle,
+ *              typography.textDecorationThickness, and typography.textUnderlineOffset.
  *
  * @phpstan-type Style_Definition array{
  *     property_keys?: array{ default: string, individual?: string },
@@ -313,7 +315,7 @@ final class WP_Style_Engine {
 			),
 		),
 		'typography' => array(
-			'fontSize'       => array(
+			'fontSize'                => array(
 				'property_keys' => array(
 					'default' => 'font-size',
 				),
@@ -325,7 +327,7 @@ final class WP_Style_Engine {
 					'has-$slug-font-size' => 'font-size',
 				),
 			),
-			'fontFamily'     => array(
+			'fontFamily'              => array(
 				'property_keys' => array(
 					'default' => 'font-family',
 				),
@@ -337,43 +339,70 @@ final class WP_Style_Engine {
 					'has-$slug-font-family' => 'font-family',
 				),
 			),
-			'fontStyle'      => array(
+			'fontStyle'               => array(
 				'property_keys' => array(
 					'default' => 'font-style',
 				),
 				'path'          => array( 'typography', 'fontStyle' ),
 			),
-			'fontWeight'     => array(
+			'fontWeight'              => array(
 				'property_keys' => array(
 					'default' => 'font-weight',
 				),
 				'path'          => array( 'typography', 'fontWeight' ),
 			),
-			'lineHeight'     => array(
+			'lineHeight'              => array(
 				'property_keys' => array(
 					'default' => 'line-height',
 				),
 				'path'          => array( 'typography', 'lineHeight' ),
 			),
-			'textColumns'    => array(
+			'textColumns'             => array(
 				'property_keys' => array(
 					'default' => 'column-count',
 				),
 				'path'          => array( 'typography', 'textColumns' ),
 			),
-			'textDecoration' => array(
+			'textDecoration'          => array(
 				'property_keys' => array(
 					'default' => 'text-decoration',
 				),
 				'path'          => array( 'typography', 'textDecoration' ),
 			),
-			'textIndent'     => array(
+			'textDecorationColor'     => array(
+				'property_keys' => array(
+					'default' => 'text-decoration-color',
+				),
+				'css_vars'      => array(
+					'color' => '--wp--preset--color--$slug',
+				),
+				'path'          => array( 'typography', 'textDecorationColor' ),
+			),
+			'textDecorationStyle'     => array(
+				'property_keys' => array(
+					'default' => 'text-decoration-style',
+				),
+				'path'          => array( 'typography', 'textDecorationStyle' ),
+			),
+			'textDecorationThickness' => array(
+				'property_keys' => array(
+					'default' => 'text-decoration-thickness',
+				),
+				'path'          => array( 'typography', 'textDecorationThickness' ),
+			),
+			'textUnderlineOffset'     => array(
+				'property_keys' => array(
+					'default' => 'text-underline-offset',
+				),
+				'path'          => array( 'typography', 'textUnderlineOffset' ),
+			),
+			'textIndent'              => array(
 				'property_keys' => array(
 					'default' => 'text-indent',
 				),
 				'path'          => array( 'typography', 'textIndent' ),
 			),
-			'textShadow'     => array(
+			'textShadow'              => array(
 				'property_keys' => array(
 					'default' => 'text-shadow',
 				),
@@ -385,19 +414,19 @@ final class WP_Style_Engine {
 					'has-$slug-text-shadow' => 'text-shadow',
 				),
 			),
-			'textTransform'  => array(
+			'textTransform'           => array(
 				'property_keys' => array(
 					'default' => 'text-transform',
 				),
 				'path'          => array( 'typography', 'textTransform' ),
 			),
-			'letterSpacing'  => array(
+			'letterSpacing'           => array(
 				'property_keys' => array(
 					'default' => 'letter-spacing',
 				),
 				'path'          => array( 'typography', 'letterSpacing' ),
 			),
-			'writingMode'    => array(
+			'writingMode'             => array(
 				'property_keys' => array(
 					'default' => 'writing-mode',
 				),
