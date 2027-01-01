@@ -22,6 +22,9 @@
  *     labels?:             string[],
  *     description?:        string,
  *     exclude_by_default?: bool,
+ *     capability_type?:    string|string[],
+ *     capabilities?:       array<string, string>,
+ *     requires_edit_post?: bool,
  *     _builtin?:           bool,
  *     ...
  * }
@@ -81,6 +84,34 @@ final class WP_Comment_Type {
 	 * @since 7.3.0
 	 */
 	public bool $exclude_by_default = false;
+
+	/**
+	 * The base used to build the edit, delete, and moderate capabilities.
+	 *
+	 * Registered as an array of singular and plural bases, this holds the
+	 * singular base. Default 'comment'. Use `cap` for the capability names.
+	 *
+	 * @since 7.3.0
+	 */
+	public string $capability_type = 'comment';
+
+	/**
+	 * Capabilities for this comment type.
+	 *
+	 * Built by get_comment_type_capabilities() and enforced by map_meta_cap().
+	 *
+	 * @since 7.3.0
+	 */
+	public stdClass $cap;
+
+	/**
+	 * Whether actions gated by the type's own capabilities also require edit access to the parent post.
+	 *
+	 * Default false.
+	 *
+	 * @since 7.3.0
+	 */
+	public bool $requires_edit_post = false;
 
 	/**
 	 * Whether this comment type is a native or "built-in" comment type.
@@ -188,6 +219,9 @@ final class WP_Comment_Type {
 			'labels'             => array(),
 			'description'        => '',
 			'exclude_by_default' => false,
+			'capability_type'    => 'comment',
+			'capabilities'       => array(),
+			'requires_edit_post' => false,
 			'_builtin'           => false,
 		);
 
@@ -200,10 +234,27 @@ final class WP_Comment_Type {
 		$args['labels']             = is_array( $args['labels'] ) || is_object( $args['labels'] ) ? (object) (array) $args['labels'] : new stdClass();
 		$args['description']        = is_string( $args['description'] ) ? $args['description'] : '';
 		$args['exclude_by_default'] = (bool) $args['exclude_by_default'];
+		$args['requires_edit_post'] = (bool) $args['requires_edit_post'];
 
 		if ( array_key_exists( 'label', $args ) && ! is_string( $args['label'] ) ) {
 			unset( $args['label'] );
 		}
+
+		// Validate once, so the bases passed on raise no second notice.
+		$capability_type = _get_comment_type_capability_bases( $args['capability_type'] );
+
+		$this->cap = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => $capability_type,
+				'capabilities'    => $args['capabilities'],
+			)
+		);
+
+		// The built object is the only source of `cap`, so an argument cannot replace it.
+		unset( $args['capabilities'], $args['cap'] );
+
+		// Keep the validated singular base.
+		$args['capability_type'] = $capability_type[0];
 
 		foreach ( $args as $property_name => $property_value ) {
 			$this->$property_name = $property_value;

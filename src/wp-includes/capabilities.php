@@ -34,8 +34,11 @@
  *              `edit_app_password`, `delete_app_passwords`, `delete_app_password`,
  *              and `update_https` capabilities.
  * @since 6.7.0 Added the `edit_block_binding` capability.
+ * @since 7.3.0 Added the `delete_comment` and `moderate_comment` meta capabilities
+ *              and support for registered comment type capabilities.
  *
- * @global array $post_type_meta_caps Used to get post type meta capabilities.
+ * @global array                 $post_type_meta_caps    Used to get post type meta capabilities.
+ * @global array<string, string> $comment_type_meta_caps Used to get comment type meta capabilities.
  *
  * @param string $cap     Capability being checked.
  * @param int    $user_id User ID.
@@ -552,6 +555,8 @@ function map_meta_cap( $cap, $user_id, ...$args ) {
 			}
 			break;
 		case 'edit_comment':
+		case 'delete_comment':
+		case 'moderate_comment':
 			if ( ! isset( $args[0] ) ) {
 				/* translators: %s: Capability name. */
 				$message = __( 'When checking for the %s capability, you must always check it against a specific comment.' );
@@ -559,7 +564,7 @@ function map_meta_cap( $cap, $user_id, ...$args ) {
 				_doing_it_wrong(
 					__FUNCTION__,
 					sprintf( $message, '<code>' . $cap . '</code>' ),
-					'6.1.0'
+					'edit_comment' === $cap ? '6.1.0' : '7.3.0'
 				);
 
 				$caps[] = 'do_not_allow';
@@ -572,16 +577,52 @@ function map_meta_cap( $cap, $user_id, ...$args ) {
 				break;
 			}
 
-			$post = get_post( $comment->comment_post_ID );
+			// Registered keys are lowercase; match a stored type regardless of case.
+			$comment_type = get_comment_type_object( strtolower( $comment->comment_type ) );
+
+			$action       = str_replace( '_comment', '', $cap );
+			$uses_own_cap = _comment_type_uses_own_capabilities( $comment_type, $action );
 
 			/*
-			 * If the post doesn't exist, we have an orphaned comment.
-			 * Fall back to the edit_posts capability, instead.
+			 * Unregistered and default-model types fall back to `moderate_comments`.
+			 * For editing and deleting, a type that overrides the meta capability or
+			 * either of its plural primitives is gated by those primitives. Otherwise
+			 * permission derives from the parent post.
+			 *
+			 * The `cap` object is public, so deny a non-string or empty primitive.
 			 */
-			if ( $post ) {
-				$caps = map_meta_cap( 'edit_post', $user_id, $post->ID );
+			if ( 'moderate' === $action ) {
+				$primitive = $comment_type ? $comment_type->cap->moderate_comments : 'moderate_comments';
+				$caps[]    = is_string( $primitive ) && '' !== $primitive ? $primitive : 'do_not_allow';
+			} elseif ( ! $uses_own_cap ) {
+				$post = get_post( $comment->comment_post_ID );
+
+				/*
+				 * If the post doesn't exist, we have an orphaned comment.
+				 * Fall back to the edit_posts capability, instead.
+				 */
+				if ( $post ) {
+					$caps = map_meta_cap( 'edit_post', $user_id, $post->ID );
+				} else {
+					$caps = map_meta_cap( 'edit_posts', $user_id );
+				}
 			} else {
-				$caps = map_meta_cap( 'edit_posts', $user_id );
+				// An anonymous comment has no owner, so it always takes the "others" primitive.
+				$is_own     = $comment->user_id && (int) $comment->user_id === (int) $user_id;
+				$own_cap    = "{$action}_comments";
+				$others_cap = "{$action}_others_comments";
+
+				$primitive = $is_own ? ( $comment_type->cap->$own_cap ?? null ) : ( $comment_type->cap->$others_cap ?? null );
+				$caps[]    = is_string( $primitive ) && '' !== $primitive ? $primitive : 'do_not_allow';
+			}
+
+			if ( $uses_own_cap && $comment_type->requires_edit_post ) {
+				// get_post( 0 ) would return the global post.
+				$post = $comment->comment_post_ID > 0 ? get_post( (int) $comment->comment_post_ID ) : null;
+				$caps = array_merge(
+					$caps,
+					$post ? map_meta_cap( 'edit_post', $user_id, $post->ID ) : map_meta_cap( 'edit_posts', $user_id )
+				);
 			}
 			break;
 		case 'unfiltered_upload':
@@ -839,6 +880,12 @@ function map_meta_cap( $cap, $user_id, ...$args ) {
 			global $post_type_meta_caps;
 			if ( isset( $post_type_meta_caps[ $cap ] ) ) {
 				return map_meta_cap( $post_type_meta_caps[ $cap ], $user_id, ...$args );
+			}
+
+			// Handle meta capabilities for custom comment types.
+			global $comment_type_meta_caps;
+			if ( isset( $comment_type_meta_caps[ $cap ] ) ) {
+				return map_meta_cap( $comment_type_meta_caps[ $cap ], $user_id, ...$args );
 			}
 
 			// Block capabilities map to their post equivalent.

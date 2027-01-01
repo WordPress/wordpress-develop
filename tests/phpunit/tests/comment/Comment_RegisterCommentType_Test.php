@@ -1028,6 +1028,750 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 35214
+	 *
+	 * @covers ::register_comment_type
+	 */
+	public function test_registered_comment_type_exposes_cap_object(): void {
+		register_comment_type( 'foo', array( 'capability_type' => 'review' ) );
+
+		$cobj = $this->get_registered_comment_type( 'foo' );
+
+		$this->assertSame( 'edit_reviews', $cobj->cap->edit_comments );
+		$this->assertSame( 'moderate_reviews', $cobj->cap->moderate_comments );
+	}
+
+	/**
+	 * The built-in comment type's capabilities match the existing core comment capabilities.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_built_in_comment_type_capabilities_are_backward_compatible(): void {
+		$cobj = $this->get_registered_comment_type( 'comment' );
+
+		$this->assertSame( 'edit_comment', $cobj->cap->edit_comment );
+		$this->assertSame( 'moderate_comments', $cobj->cap->moderate_comments );
+	}
+
+	/**
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_from_string(): void {
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'review',
+				'capabilities'    => array(),
+			)
+		);
+
+		$this->assertSame( 'edit_review', $caps->edit_comment );
+		$this->assertSame( 'edit_reviews', $caps->edit_comments );
+		$this->assertSame( 'edit_others_reviews', $caps->edit_others_comments );
+		$this->assertSame( 'delete_review', $caps->delete_comment );
+		$this->assertSame( 'moderate_reviews', $caps->moderate_comments );
+	}
+
+	/**
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_honors_capabilities_override(): void {
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'comment',
+				'capabilities'    => array(
+					'edit_comments' => 'manage_stuff',
+				),
+			)
+		);
+
+		$this->assertSame( 'manage_stuff', $caps->edit_comments );
+	}
+
+	/**
+	 * The full set of meta and primitive capabilities is generated from the base.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_generates_full_set(): void {
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'review',
+				'capabilities'    => array(),
+			)
+		);
+
+		$expected = array(
+			// Meta capabilities.
+			'edit_comment'           => 'edit_review',
+			'delete_comment'         => 'delete_review',
+			'moderate_comment'       => 'moderate_review',
+			// Primitive capabilities.
+			'edit_comments'          => 'edit_reviews',
+			'edit_others_comments'   => 'edit_others_reviews',
+			'delete_comments'        => 'delete_reviews',
+			'delete_others_comments' => 'delete_others_reviews',
+			'moderate_comments'      => 'moderate_reviews',
+		);
+
+		$this->assertSame( $expected, (array) $caps );
+	}
+
+	/**
+	 * An array capability type supplies an explicit plural base for primitive caps.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_from_array(): void {
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => array( 'story', 'stories' ),
+				'capabilities'    => array(),
+			)
+		);
+
+		// Singular base drives the meta capabilities.
+		$this->assertSame( 'edit_story', $caps->edit_comment );
+		$this->assertSame( 'delete_story', $caps->delete_comment );
+		// Explicit plural base drives the primitive capabilities.
+		$this->assertSame( 'edit_stories', $caps->edit_comments );
+		$this->assertSame( 'delete_stories', $caps->delete_comments );
+		$this->assertSame( 'delete_others_stories', $caps->delete_others_comments );
+		$this->assertSame( 'moderate_stories', $caps->moderate_comments );
+	}
+
+	/**
+	 * No 'read_comment' meta capability is generated, as core defines no semantics
+	 * for reading a single comment.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_omits_read_comment(): void {
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'review',
+				'capabilities'    => array(),
+			)
+		);
+
+		$this->assertObjectNotHasProperty( 'read_comment', $caps );
+		$this->assertObjectNotHasProperty( 'read_comment', $this->get_registered_comment_type( 'comment' )->cap );
+	}
+
+	/**
+	 * The built-in types register without a capability type, so they share one cap set.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 *
+	 * @dataProvider data_built_in_comment_types
+	 *
+	 * @param string $comment_type Built-in comment type name.
+	 */
+	public function test_built_in_comment_types_share_the_comment_capabilities( string $comment_type ): void {
+		$this->assertEquals(
+			$this->get_registered_comment_type( 'comment' )->cap,
+			$this->get_registered_comment_type( $comment_type )->cap
+		);
+	}
+
+	/**
+	 * An override applies to meta capabilities as well as primitives, so a type can point a
+	 * meta capability at a name that map_meta_cap() already resolves.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_honors_a_meta_capability_override(): void {
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'review',
+				'capabilities'    => array(
+					'edit_comment' => 'edit_review_item',
+				),
+			)
+		);
+
+		$this->assertSame( 'edit_review_item', $caps->edit_comment, 'The override should win.' );
+		$this->assertSame( 'delete_review', $caps->delete_comment, 'The rest should still derive from the base.' );
+	}
+
+	/**
+	 * An invalid capability type falls back to the default base instead of building junk names.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 *
+	 * @dataProvider data_invalid_capability_types
+	 *
+	 * @param mixed $capability_type Invalid capability type.
+	 */
+	public function test_get_comment_type_capabilities_falls_back_for_invalid_capability_type( $capability_type ): void {
+		$this->setExpectedIncorrectUsage( 'register_comment_type' );
+
+		$args = (object) array(
+			'capability_type' => $capability_type,
+			'capabilities'    => array(),
+		);
+		$caps = get_comment_type_capabilities( $args );
+
+		$this->assertSame( 'edit_comment', $caps->edit_comment, 'The meta capabilities should use the default base.' );
+		$this->assertSame( 'edit_comments', $caps->edit_comments, 'The primitive capabilities should use the default base.' );
+		$this->assertSame( $capability_type, $args->capability_type, 'The arguments should not be modified.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ mixed }>
+	 */
+	public function data_invalid_capability_types(): array {
+		return array(
+			'null'                   => array( null ),
+			'empty string'           => array( '' ),
+			'integer'                => array( 5 ),
+			'object'                 => array( new stdClass() ),
+			'uppercase'              => array( 'Review' ),
+			'invalid characters'     => array( 'review item' ),
+			'single item array'      => array( array( 'story' ) ),
+			'three item array'       => array( array( 'story', 'stories', 'tales' ) ),
+			'associative array'      => array(
+				array(
+					'singular' => 'story',
+					'plural'   => 'stories',
+				),
+			),
+			'array with empty base'  => array( array( 'story', '' ) ),
+			'array with array base'  => array( array( 'story', array( 'stories' ) ) ),
+			'array with invalid key' => array( array( 'story', 'Stories' ) ),
+		);
+	}
+
+	/**
+	 * A `capabilities` argument that is not an array is ignored instead of causing a fatal error.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 *
+	 * @dataProvider data_invalid_capabilities_arguments
+	 *
+	 * @param mixed $capabilities Invalid capabilities argument.
+	 */
+	public function test_get_comment_type_capabilities_ignores_invalid_capabilities_argument( $capabilities ): void {
+		$this->setExpectedIncorrectUsage( 'register_comment_type' );
+
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'review',
+				'capabilities'    => $capabilities,
+			)
+		);
+
+		$this->assertSame( 'edit_review', $caps->edit_comment );
+		$this->assertSame( 'edit_reviews', $caps->edit_comments );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ mixed }>
+	 */
+	public function data_invalid_capabilities_arguments(): array {
+		return array(
+			'null'    => array( null ),
+			'string'  => array( 'edit_reviews' ),
+			'integer' => array( 5 ),
+			'object'  => array( (object) array( 'edit_comments' => 'edit_reviews' ) ),
+		);
+	}
+
+	/**
+	 * Unknown keys, and values that are not non-empty strings, are dropped from the overrides.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_drops_invalid_overrides(): void {
+		$this->setExpectedIncorrectUsage( 'register_comment_type' );
+
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'review',
+				'capabilities'    => array(
+					'edit_comment'      => array( 'edit_review' ),
+					'read_comment'      => 'read',
+					0                   => 'edit_posts',
+					'delete_comments'   => '',
+					'moderate_comments' => 'manage_reviews',
+				),
+			)
+		);
+
+		$expected = array(
+			'edit_comment'           => 'edit_review',
+			'delete_comment'         => 'delete_review',
+			'moderate_comment'       => 'moderate_review',
+			'edit_comments'          => 'edit_reviews',
+			'edit_others_comments'   => 'edit_others_reviews',
+			'delete_comments'        => 'delete_reviews',
+			'delete_others_comments' => 'delete_others_reviews',
+			'moderate_comments'      => 'manage_reviews',
+		);
+
+		$this->assertSame( $expected, (array) $caps );
+	}
+
+	/**
+	 * A base whose meta capabilities core already maps falls back to the default base.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 * @covers ::_is_reserved_comment_type_meta_cap
+	 *
+	 * @dataProvider data_colliding_capability_types
+	 *
+	 * @param string|string[] $capability_type Capability type whose meta capabilities collide.
+	 */
+	public function test_get_comment_type_capabilities_falls_back_for_colliding_capability_type( $capability_type ): void {
+		$this->setExpectedIncorrectUsage( 'register_comment_type' );
+
+		$args = (object) array(
+			'capability_type' => $capability_type,
+			'capabilities'    => array(),
+		);
+		$caps = get_comment_type_capabilities( $args );
+
+		$this->assertSame( 'edit_comment', $caps->edit_comment );
+		$this->assertSame( 'delete_comment', $caps->delete_comment );
+		$this->assertSame( 'edit_comments', $caps->edit_comments, 'The plural base should fall back too.' );
+		$this->assertSame( $capability_type, $args->capability_type, 'The arguments should not be modified.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ string|string[] }>
+	 */
+	public function data_colliding_capability_types(): array {
+		return array(
+			'post'           => array( 'post' ),
+			'page'           => array( 'page' ),
+			'user'           => array( 'user' ),
+			'term'           => array( 'term' ),
+			'site'           => array( 'site' ),
+			'app_password'   => array( 'app_password' ),
+			'post_meta'      => array( 'post_meta' ),
+			'comment_meta'   => array( 'comment_meta' ),
+			'block_binding'  => array( 'block_binding' ),
+			'post as array'  => array( array( 'post', 'stories' ) ),
+			'post plural'    => array( array( 'review', 'post' ) ),
+			'comment plural' => array( array( 'review', 'comment' ) ),
+			'theme'          => array( 'theme' ),
+			'others_blocks'  => array( array( 'review', 'others_blocks' ) ),
+		);
+	}
+
+	/**
+	 * Registering a type with a colliding base stores the default base.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers WP_Comment_Type::set_props
+	 */
+	public function test_register_comment_type_with_colliding_capability_type_uses_default(): void {
+		$this->setExpectedIncorrectUsage( 'register_comment_type' );
+
+		$comment_type = register_comment_type( 'foo', array( 'capability_type' => 'user' ) );
+
+		$this->assertInstanceOf( 'WP_Comment_Type', $comment_type );
+		$this->assertSame( 'comment', $comment_type->capability_type );
+		$this->assertSame( 'edit_comment', $comment_type->cap->edit_comment );
+	}
+
+	/**
+	 * A comment type registered after a post type cannot reuse the post type's meta capabilities.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 * @covers ::_is_reserved_comment_type_meta_cap
+	 */
+	public function test_get_comment_type_capabilities_falls_back_for_post_type_meta_caps(): void {
+		$this->setExpectedIncorrectUsage( 'register_comment_type' );
+
+		register_post_type(
+			'sec_widget',
+			array(
+				'capability_type' => 'sec_widget',
+				'map_meta_cap'    => true,
+			)
+		);
+
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'sec_widget',
+				'capabilities'    => array(),
+			)
+		);
+
+		unregister_post_type( 'sec_widget' );
+
+		$this->assertSame( 'edit_comment', $caps->edit_comment );
+		$this->assertSame( 'edit_comments', $caps->edit_comments );
+	}
+
+	/**
+	 * A meta capability override that core or a post type already maps is ignored.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 * @covers ::_is_reserved_comment_type_meta_cap
+	 *
+	 * @dataProvider data_colliding_meta_capability_overrides
+	 *
+	 * @param string $key        Generic meta capability key.
+	 * @param string $capability Colliding capability name.
+	 */
+	public function test_get_comment_type_capabilities_ignores_colliding_meta_capability_override( string $key, string $capability ): void {
+		$this->setExpectedIncorrectUsage( 'register_comment_type' );
+
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'review',
+				'capabilities'    => array( $key => $capability ),
+			)
+		);
+
+		$this->assertSame( str_replace( 'comment', 'review', $key ), $caps->$key );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ string, string }>
+	 */
+	public function data_colliding_meta_capability_overrides(): array {
+		return array(
+			'edit_post'         => array( 'edit_comment', 'edit_post' ),
+			'delete_user'       => array( 'delete_comment', 'delete_user' ),
+			'edit_term'         => array( 'moderate_comment', 'edit_term' ),
+			'read_post'         => array( 'edit_comment', 'read_post' ),
+			'edit_comment_meta' => array( 'edit_comment', 'edit_comment_meta' ),
+			'edit_page'         => array( 'edit_comment', 'edit_page' ),
+			'edit_blocks'       => array( 'edit_comment', 'edit_blocks' ),
+		);
+	}
+
+	/**
+	 * The comment meta capabilities themselves stay available as overrides.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_allows_comment_meta_capability_overrides(): void {
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'review',
+				'capabilities'    => array(
+					'edit_comment'     => 'edit_comment',
+					'delete_comment'   => 'delete_comment',
+					'moderate_comment' => 'moderate_comment',
+				),
+			)
+		);
+
+		$this->assertSame( 'edit_comment', $caps->edit_comment );
+		$this->assertSame( 'delete_comment', $caps->delete_comment );
+		$this->assertSame( 'moderate_comment', $caps->moderate_comment );
+	}
+
+	/**
+	 * Primitive capabilities may be shared with a post type or with core, by design.
+	 *
+	 * A plural name shared with a post type grants both to the same roles. The singular
+	 * names are reported, as a post type without `map_meta_cap` checks them as primitives.
+	 *
+	 * @ticket 35214
+	 *
+	 * @expectedIncorrectUsage register_comment_type
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_allows_shared_primitive_capabilities(): void {
+		register_post_type(
+			'sec_widget',
+			array(
+				'capability_type' => 'sec_widget',
+				'map_meta_cap'    => false,
+			)
+		);
+
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'sec_widget',
+				'capabilities'    => array(
+					'moderate_comments' => 'edit_others_posts',
+				),
+			)
+		);
+
+		unregister_post_type( 'sec_widget' );
+
+		$this->assertSame( 'edit_comment', $caps->edit_comment, 'A name the post type checks as a primitive should not be advertised as a meta capability.' );
+		$this->assertSame( 'edit_sec_widgets', $caps->edit_comments, 'A primitive shared with a post type should be kept.' );
+		$this->assertSame( 'edit_others_posts', $caps->moderate_comments, 'A core primitive should be kept.' );
+	}
+
+	/**
+	 * A registered comment type object can be passed back in without a TypeError.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_accepts_a_registered_comment_type_object(): void {
+		$comment_type = $this->get_registered_comment_type( 'comment' );
+
+		$caps = get_comment_type_capabilities( $comment_type );
+
+		$this->assertEquals( $comment_type->cap, $caps );
+		$this->assertSame( 'comment', $comment_type->capability_type, 'The passed object should not be modified.' );
+	}
+
+	/**
+	 * A registered type's plural base and overrides survive passing the object back in.
+	 *
+	 * @ticket 66734
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_returns_the_stored_capabilities_of_a_registered_type(): void {
+		register_comment_type(
+			'story',
+			array(
+				'capability_type' => array( 'story', 'stories' ),
+				'capabilities'    => array( 'moderate_comments' => 'manage_stories' ),
+			)
+		);
+
+		$comment_type = $this->get_registered_comment_type( 'story' );
+		$caps         = get_comment_type_capabilities( $comment_type );
+
+		$this->assertSame( 'edit_stories', $caps->edit_comments );
+		$this->assertSame( 'manage_stories', $caps->moderate_comments );
+		$this->assertEquals( $comment_type->cap, $caps );
+		$this->assertNotSame( $comment_type->cap, $caps, 'Changing the result should not change the registered type.' );
+	}
+
+	/**
+	 * The arguments object is not modified.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_does_not_modify_args(): void {
+		$args = (object) array(
+			'capability_type' => 'review',
+			'capabilities'    => array(),
+		);
+
+		get_comment_type_capabilities( $args );
+
+		$this->assertSame( 'review', $args->capability_type );
+	}
+
+	/**
+	 * A primitive capability override that core or a post type maps as a meta capability is ignored.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 * @covers ::_is_reserved_comment_type_meta_cap
+	 *
+	 * @dataProvider data_colliding_primitive_capability_overrides
+	 *
+	 * @param string $key        Generic primitive capability key.
+	 * @param string $capability Colliding capability name.
+	 */
+	public function test_get_comment_type_capabilities_ignores_colliding_primitive_capability_override( string $key, string $capability ): void {
+		$this->setExpectedIncorrectUsage( 'register_comment_type' );
+
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'review',
+				'capabilities'    => array( $key => $capability ),
+			)
+		);
+
+		$this->assertSame( str_replace( 'comment', 'review', $key ), $caps->$key );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ string, string }>
+	 */
+	public function data_colliding_primitive_capability_overrides(): array {
+		return array(
+			'edit_post'    => array( 'edit_comments', 'edit_post' ),
+			'edit_comment' => array( 'edit_comments', 'edit_comment' ),
+			'delete_post'  => array( 'delete_others_comments', 'delete_post' ),
+			'edit_user'    => array( 'moderate_comments', 'edit_user' ),
+			'edit_term'    => array( 'edit_others_comments', 'edit_term' ),
+			'read_page'    => array( 'delete_comments', 'read_page' ),
+		);
+	}
+
+	/**
+	 * A post type with the 'comment' base does not reserve the comment meta capabilities.
+	 *
+	 * Such a post type maps `edit_comment` and `delete_comment`; without the exemption
+	 * every comment type with the default base would raise a notice, including the
+	 * built-ins re-registered on a locale change.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 * @covers ::_is_reserved_comment_type_meta_cap
+	 * @covers ::create_initial_comment_types
+	 */
+	public function test_post_type_with_comment_base_does_not_reserve_comment_meta_caps(): void {
+		global $post_type_meta_caps;
+
+		$original_meta_caps = $post_type_meta_caps;
+
+		register_post_type(
+			'sec_comment_cpt',
+			array(
+				'capability_type' => 'comment',
+				'map_meta_cap'    => true,
+			)
+		);
+
+		$reserved = array(
+			_is_reserved_comment_type_meta_cap( 'edit_comment' ),
+			_is_reserved_comment_type_meta_cap( 'delete_comment' ),
+			_is_reserved_comment_type_meta_cap( 'moderate_comment' ),
+		);
+
+		$caps = get_comment_type_capabilities(
+			(object) array(
+				'capability_type' => 'comment',
+				'capabilities'    => array( 'delete_comment' => 'delete_comment' ),
+			)
+		);
+
+		register_comment_type( 'sec_review', array( 'label' => 'Reviews' ) );
+
+		/** This action is documented in wp-includes/class-wp-locale-switcher.php */
+		do_action( 'change_locale', 'en_US' );
+
+		unregister_comment_type( 'sec_review' );
+		unregister_post_type( 'sec_comment_cpt' );
+		$post_type_meta_caps = $original_meta_caps;
+
+		$this->assertSame( array( false, false, false ), $reserved, 'The comment meta capabilities should not be reserved.' );
+		$this->assertSame( 'edit_comment', $caps->edit_comment );
+		$this->assertSame( 'delete_comment', $caps->delete_comment );
+		$this->assertSame( 'edit_comment', $this->get_registered_comment_type( 'comment' )->cap->edit_comment );
+	}
+
+	/**
+	 * Every meta capability map_meta_cap() handles, other than the comment ones, is reserved.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers ::_is_reserved_comment_type_meta_cap
+	 */
+	public function test_reserved_meta_caps_cover_map_meta_cap(): void {
+		$function = new ReflectionFunction( 'map_meta_cap' );
+		$file     = $function->getFileName();
+		$this->assertIsString( $file, 'The file that declares map_meta_cap() should be known.' );
+
+		$lines = file( $file );
+		$this->assertIsArray( $lines, 'The file that declares map_meta_cap() should be readable.' );
+
+		$source = implode(
+			'',
+			array_slice(
+				$lines,
+				$function->getStartLine() - 1,
+				$function->getEndLine() - $function->getStartLine() + 1
+			)
+		);
+
+		preg_match_all( "/^\s*case '([a-z_]+)':/m", $source, $matches );
+
+		$cases = array_diff( $matches[1], array( 'edit_comment', 'delete_comment', 'moderate_comment' ) );
+		$this->assertNotEmpty( $cases, 'The map_meta_cap() cases should be found.' );
+
+		$missing = array_filter(
+			$cases,
+			static function ( string $capability ): bool {
+				return ! _is_reserved_comment_type_meta_cap( $capability );
+			}
+		);
+
+		$this->assertSame( array(), array_values( $missing ), 'Every map_meta_cap() case should be reserved.' );
+
+		// Block capabilities are mapped from a list instead of a case.
+		preg_match_all( "/^\s*'([a-z_]+_blocks)',$/m", $source, $matches );
+		$this->assertNotEmpty( $matches[1], 'The block capabilities should be found.' );
+
+		foreach ( $matches[1] as $capability ) {
+			$this->assertTrue( _is_reserved_comment_type_meta_cap( $capability ), "The {$capability} capability should be reserved." );
+		}
+
+		$this->assertFalse( _is_reserved_comment_type_meta_cap( 'edit_comment' ), 'The comment meta capabilities should not be reserved.' );
+	}
+
+	/**
+	 * A filter returning malformed capability arguments does not break registration.
+	 *
+	 * @ticket 35214
+	 *
+	 * @covers WP_Comment_Type::set_props
+	 */
+	public function test_register_comment_type_survives_malformed_capability_arguments_from_filter(): void {
+		$this->setExpectedIncorrectUsage( 'register_comment_type' );
+
+		add_filter(
+			'register_foo_comment_type_args',
+			static function ( array $args ): array {
+				$args['capability_type'] = new stdClass();
+				$args['capabilities']    = null;
+				return $args;
+			}
+		);
+
+		$comment_type = register_comment_type( 'foo', array( 'capability_type' => 'review' ) );
+
+		$this->assertInstanceOf( 'WP_Comment_Type', $comment_type );
+		$this->assertSame( 'comment', $comment_type->capability_type );
+		$this->assertSame( 'edit_comment', $comment_type->cap->edit_comment );
+	}
+
+	/**
 	 * Comment types are never hierarchical, so a 'hierarchical' argument has no effect
 	 * on the labels.
 	 *
