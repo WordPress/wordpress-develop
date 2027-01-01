@@ -1310,6 +1310,14 @@ class WP_Posts_List_Table extends WP_List_Table {
 			}
 		} else {
 			$status = __( 'Last Modified' );
+			$t_time = sprintf(
+				/* translators: 1: Post date, 2: Post time. */
+				__( '%1$s at %2$s' ),
+				/* translators: Post date format. See https://www.php.net/manual/datetime.format.php */
+				get_the_modified_time( __( 'Y/m/d' ), $post ),
+				/* translators: Post time format. See https://www.php.net/manual/datetime.format.php */
+				get_the_modified_time( __( 'g:i a' ), $post )
+			);
 		}
 
 		/**
