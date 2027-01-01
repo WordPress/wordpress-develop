@@ -609,10 +609,14 @@ function wp_reset_vars( $vars ) {
  * Displays the given administration message.
  *
  * @since 2.1.0
+ * @since 7.3.0 Added the `$display` parameter and a return value.
  *
  * @param string|WP_Error $message The message to display, or a WP_Error object.
+ * @param bool            $display Optional. Whether to print the message and flush all output
+ *                                 buffers. Default true.
+ * @return string|void The message HTML if `$display` is false.
  */
-function show_message( $message ) {
+function show_message( $message, $display = true ) {
 	if ( is_wp_error( $message ) ) {
 		if ( $message->get_error_data() && is_string( $message->get_error_data() ) ) {
 			$message = $message->get_error_message() . ': ' . $message->get_error_data();
@@ -621,7 +625,13 @@ function show_message( $message ) {
 		}
 	}
 
-	echo "<p>$message</p>\n";
+	$output = "<p>$message</p>\n";
+
+	if ( ! $display ) {
+		return $output;
+	}
+
+	echo $output;
 	wp_ob_end_flush_all();
 	flush();
 }
