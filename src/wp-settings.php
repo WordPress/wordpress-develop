@@ -194,6 +194,7 @@ require ABSPATH . WPINC . '/class-wp-theme.php';
 require ABSPATH . WPINC . '/class-wp-theme-json-schema.php';
 require ABSPATH . WPINC . '/class-wp-theme-json-data.php';
 require ABSPATH . WPINC . '/class-wp-theme-json.php';
+require ABSPATH . WPINC . '/class-wp-theme-json-sanitizer.php';
 require ABSPATH . WPINC . '/class-wp-theme-json-resolver.php';
 require ABSPATH . WPINC . '/class-wp-duotone.php';
 require ABSPATH . WPINC . '/global-styles-and-settings.php';
@@ -524,6 +525,10 @@ $GLOBALS['wp_plugin_paths'] = array();
 // To make get_plugin_data() available for both network-activated and site-activated plugins, see #62244 and #64249.
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 
+// Register before any plugin loads, since default comment queries read the registry to leave out notes and reactions.
+// @plugin authors: warning: these get registered again on the init hook.
+create_initial_comment_types();
+
 // Load must-use plugins.
 foreach ( wp_get_mu_plugins() as $mu_plugin ) {
 	$_wp_plugin_file = $mu_plugin;
@@ -593,11 +598,10 @@ wp_ssl_constants();
 // Create common globals.
 require ABSPATH . WPINC . '/vars.php';
 
-// Make taxonomies, posts, and comment types available to plugins and themes.
+// Make taxonomies and posts available to plugins and themes.
 // @plugin authors: warning: these get registered again on the init hook.
 create_initial_taxonomies();
 create_initial_post_types();
-create_initial_comment_types();
 
 wp_start_scraping_edited_file_errors();
 
