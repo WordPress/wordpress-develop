@@ -45,9 +45,9 @@
 	function prependElement(container, element) {
 		if (container.firstChild.nextSibling) {
 			return container.insertBefore(element, container.firstChild.nextSibling);
-		} else {
-			return container.appendChild(element);
 		}
+
+		return container.appendChild(element);
 	}
 
 	/**

@@ -696,11 +696,11 @@
 				return false;
 			}
 
-			data['do'] = 'scale';
+			data.do = 'scale';
 			data.fwidth = fw;
 			data.fheight = fh;
 		} else if ( 'restore' === action ) {
-			data['do'] = 'restore';
+			data.do = 'restore';
 		} else {
 			return false;
 		}

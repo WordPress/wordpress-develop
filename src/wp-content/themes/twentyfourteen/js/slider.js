@@ -456,9 +456,9 @@
 
 			if ( dir === 'next' ) {
 				return ( slider.currentSlide === slider.last ) ? 0 : slider.currentSlide + 1;
-			} else {
-				return ( slider.currentSlide === 0 ) ? slider.last : slider.currentSlide - 1;
 			}
+
+			return ( slider.currentSlide === 0 ) ? slider.last : slider.currentSlide - 1;
 		};
 
 		slider.setProps = function( pos, special, dur ) {

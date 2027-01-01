@@ -282,24 +282,20 @@
 						modelInstance.prototype.args = _.extend( modelInstance.prototype.args, routeEndpoint.args );
 					}
 				}
-			} else {
+			} else if ( _.includes( routeEndpoint.methods, 'GET' ) ) {
 
 				// Add GET method as model options.
-				if ( _.includes( routeEndpoint.methods, 'GET' ) ) {
+				// Add any non-empty args, merging them into the defaults object.
+				if ( ! _.isEmpty( routeEndpoint.args ) ) {
 
-					// Add any non-empty args, merging them into the defaults object.
-					if ( ! _.isEmpty( routeEndpoint.args ) ) {
+					// Set as default if no defaults yet.
+					if ( _.isEmpty( modelInstance.prototype.options ) ) {
+						modelInstance.prototype.options = routeEndpoint.args;
+					} else {
 
-						// Set as default if no defaults yet.
-						if ( _.isEmpty( modelInstance.prototype.options ) ) {
-							modelInstance.prototype.options = routeEndpoint.args;
-						} else {
-
-							// We already have options, merge these new args in.
-							modelInstance.prototype.options = _.extend( modelInstance.prototype.options, routeEndpoint.args );
-						}
+						// We already have options, merge these new args in.
+						modelInstance.prototype.options = _.extend( modelInstance.prototype.options, routeEndpoint.args );
 					}
-
 				}
 			}
 
@@ -929,11 +925,11 @@
 
 					// Proxy the call to the original save function.
 					return Backbone.Model.prototype.save.call( this, attrs, options );
-				} else {
-
-					// Otherwise bail, disallowing action.
-					return false;
 				}
+
+
+				// Otherwise bail, disallowing action.
+				return false;
 			},
 
 			/**
@@ -948,11 +944,11 @@
 
 					// Proxy the call to the original save function.
 					return Backbone.Model.prototype.destroy.call( this, options );
-				} else {
-
-					// Otherwise bail, disallowing action.
-					return false;
 				}
+
+
+				// Otherwise bail, disallowing action.
+				return false;
 			}
 
 		}
@@ -1141,9 +1137,9 @@
 					 null === this.state.totalObjects ||
 					 null === this.state.currentPage ) {
 					return null;
-				} else {
-					return ( this.state.currentPage < this.state.totalPages );
 				}
+
+				return ( this.state.currentPage < this.state.totalPages );
 			}
 		}
 	);

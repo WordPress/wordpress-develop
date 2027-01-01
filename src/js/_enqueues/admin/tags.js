@@ -57,10 +57,8 @@ jQuery( function($) {
 					// If there is neither a next row or a previous row, focus the tag input field.
 					if ( nextFocus.length < 1 && prevFocus.length < 1 ) {
 						nextFocus = $( '#tag-name' ).trigger( 'focus' );
-					} else {
-						if ( nextFocus.length < 1 ) {
-							nextFocus = prevFocus;
-						}
+					} else if ( nextFocus.length < 1 ) {
+						nextFocus = prevFocus;
 					}
 					tr.fadeOut('normal', function() {
 						tr.remove();

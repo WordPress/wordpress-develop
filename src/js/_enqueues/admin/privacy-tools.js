@@ -264,13 +264,11 @@ jQuery( function( $ ) {
 					summaryMessage = __( 'Personal data was found for this user but was not erased.' );
 					classes = 'notice-warning';
 				}
+			} else if ( false === hasRetained ) {
+				summaryMessage = __( 'All of the personal data found for this user was erased.' );
 			} else {
-				if ( false === hasRetained ) {
-					summaryMessage = __( 'All of the personal data found for this user was erased.' );
-				} else {
-					summaryMessage = __( 'Personal data was found for this user but some of the personal data found was not erased.' );
-					classes = 'notice-warning';
-				}
+				summaryMessage = __( 'Personal data was found for this user but some of the personal data found was not erased.' );
+				classes = 'notice-warning';
 			}
 			appendResultsAfterRow( $requestRow, classes, summaryMessage, messages );
 

@@ -302,7 +302,7 @@ AttachmentsBrowser = View.extend(/** @lends wp.media.view.AttachmentsBrowser.pro
 					}
 
 					selection.each( function( model ) {
-						if ( ! model.get( 'nonces' )['delete'] ) {
+						if ( ! model.get( 'nonces' ).delete ) {
 							removed.push( model );
 							return;
 						}
@@ -352,7 +352,7 @@ AttachmentsBrowser = View.extend(/** @lends wp.media.view.AttachmentsBrowser.pro
 						}
 
 						selection.each( function( model ) {
-							if ( ! model.get( 'nonces' )['delete'] ) {
+							if ( ! model.get( 'nonces' ).delete ) {
 								removed.push( model );
 								return;
 							}

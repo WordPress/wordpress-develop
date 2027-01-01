@@ -233,7 +233,7 @@
 				classes.push( 'size-' + props.size );
 			}
 
-			img['class'] = _.compact( classes ).join(' ');
+			img.class = _.compact( classes ).join(' ');
 
 			// Generate `img` tag options.
 			options = {

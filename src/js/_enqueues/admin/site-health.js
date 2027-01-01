@@ -135,13 +135,11 @@ jQuery( function( $ ) {
 						passed = false;
 					}
 				}
-			} else {
-				if ( 'undefined' === typeof( issue[ key ] ) ||
+			} else if ( 'undefined' === typeof( issue[ key ] ) ||
 					value !== typeof( issue[ key ] )
 				) {
 					passed = false;
 				}
-			}
 		}
 
 		return passed;

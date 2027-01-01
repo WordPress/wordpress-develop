@@ -795,9 +795,9 @@ jQuery( function($) {
 			) {
 				$timestampdiv.find('.timestamp-wrap').addClass('form-invalid');
 				return false;
-			} else {
-				$timestampdiv.find('.timestamp-wrap').removeClass('form-invalid');
 			}
+
+			$timestampdiv.find('.timestamp-wrap').removeClass('form-invalid');
 
 			// Determine what the publish should be depending on the date and post status.
 			if ( attemptedDate > currentDate ) {

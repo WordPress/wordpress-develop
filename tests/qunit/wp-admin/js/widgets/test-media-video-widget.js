@@ -63,7 +63,7 @@
 
 		videoWidgetModelInstance = new VideoWidgetModel();
 		_.each( videoWidgetModelInstance.attributes, function( value, key ) {
-			assert.equal( value, VideoWidgetModel.prototype.schema[ key ][ 'default' ], 'Should properly set default for ' + key );
+			assert.equal( value, VideoWidgetModel.prototype.schema[ key ].default, 'Should properly set default for ' + key );
 		});
 	});
 

@@ -99,9 +99,9 @@ media.compare = function( a, b, ac, bc ) {
 			return 0;
 		}
 		return ac > bc ? -1 : 1;
-	} else {
-		return a > b ? -1 : 1;
 	}
+
+	return a > b ? -1 : 1;
 };
 
 _.extend( media, /** @lends wp.media */{
@@ -178,12 +178,12 @@ _.extend( media, /** @lends wp.media */{
 				width : Math.round( maxHeight * width / height ),
 				height: maxHeight
 			};
-		} else {
-			return {
-				width : width,
-				height: height
-			};
 		}
+
+		return {
+			width : width,
+			height: height
+		};
 	},
 	/**
 	 * Truncates a string by injecting an ellipsis into the middle.

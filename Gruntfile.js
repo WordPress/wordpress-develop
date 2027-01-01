@@ -312,9 +312,9 @@ module.exports = function(grunt) {
 
 					if ( isBareCleanSweep ) {
 						return gutenbergUnversionedFiles;
-					} else {
-						return gutenbergUnversionedFiles.concat( gutenbergVersionedFiles );
 					}
+
+					return gutenbergUnversionedFiles.concat( gutenbergVersionedFiles );
 				},
 			},
 

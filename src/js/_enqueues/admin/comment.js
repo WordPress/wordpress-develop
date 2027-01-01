@@ -73,9 +73,9 @@ jQuery( function($) {
 		if ( newD.getFullYear() != aa || (1 + newD.getMonth()) != mm || newD.getDate() != jj || newD.getMinutes() != mn ) {
 			$timestampwrap.addClass( 'form-invalid' );
 			return;
-		} else {
-			$timestampwrap.removeClass( 'form-invalid' );
 		}
+
+		$timestampwrap.removeClass( 'form-invalid' );
 
 		$timestamp.html(
 			wp.i18n.__( 'Submitted on:' ) + ' <b>' +

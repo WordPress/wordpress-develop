@@ -354,9 +354,9 @@ window.wp = window.wp || {};
 				return deferred;
 
 			// Otherwise, fall back to `Backbone.sync()`.
-			} else {
-				return Backbone.Model.prototype.sync.apply( this, arguments );
 			}
+
+			return Backbone.Model.prototype.sync.apply( this, arguments );
 		}
 	});
 
@@ -488,14 +488,14 @@ window.wp = window.wp || {};
 				this.receiveDiff( diff );
 				return $.Deferred().resolve().promise();
 			// Otherwise, fetch the diff.
-			} else {
-				if ( options.immediate ) {
-					return this._ensureDiff();
-				} else {
-					this._debouncedEnsureDiff();
-					return $.Deferred().reject().promise();
-				}
 			}
+
+			if ( options.immediate ) {
+				return this._ensureDiff();
+			}
+
+			this._debouncedEnsureDiff();
+			return $.Deferred().reject().promise();
 		},
 
 		// A simple wrapper around `updateDiff` to prevent the change event's

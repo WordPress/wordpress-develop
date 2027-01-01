@@ -144,7 +144,7 @@ Attachment = View.extend(/** @lends wp.media.view.Attachment.prototype */{
 
 		options.can = {};
 		if ( options.nonces ) {
-			options.can.remove = !! options.nonces['delete'];
+			options.can.remove = !! options.nonces.delete;
 			options.can.save = !! options.nonces.update;
 		}
 

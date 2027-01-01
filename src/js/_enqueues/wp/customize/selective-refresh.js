@@ -299,9 +299,9 @@ wp.customize.selectiveRefresh = ( function( $, api ) {
 				return partial.params.settings;
 			} else if ( partial.params.primarySetting ) {
 				return [ partial.params.primarySetting ];
-			} else {
-				return [ partial.id ];
 			}
+
+			return [ partial.id ];
 		},
 
 		/**

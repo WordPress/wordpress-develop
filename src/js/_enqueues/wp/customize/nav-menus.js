@@ -693,13 +693,13 @@
 				inputError.slideDown( 'fast' );
 				wp.a11y.speak( inputError.text() );
 				return;
-			} else {
-				container.removeClass( 'form-invalid' );
-				itemName.attr('aria-invalid', 'false');
-				itemName.removeAttr('aria-describedby');
-				inputError.hide();
-				container.find( '.accordion-section-title' ).addClass( 'loading' );
 			}
+
+			container.removeClass( 'form-invalid' );
+			itemName.attr('aria-invalid', 'false');
+			itemName.removeAttr('aria-describedby');
+			inputError.hide();
+			container.find( '.accordion-section-title' ).addClass( 'loading' );
 
 			panel.addingNew = true;
 			itemName.attr( 'disabled', 'disabled' );
@@ -1536,9 +1536,9 @@
 			control.setting.validate = function( value ) {
 				if ( '' === value ) {
 					return 0;
-				} else {
-					return parseInt( value, 10 );
 				}
+
+				return parseInt( value, 10 );
 			};
 
 			// Create and Edit menu buttons.
@@ -2126,9 +2126,9 @@
 			var control = this, settingValue = control.setting();
 			if ( settingValue && settingValue.nav_menu_term_id ) {
 				return api.control( 'nav_menu[' + settingValue.nav_menu_term_id + ']' );
-			} else {
-				return null;
 			}
+
+			return null;
 		},
 
 		/**

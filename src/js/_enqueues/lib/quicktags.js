@@ -515,16 +515,14 @@ window.edToolbar = function(){};
 				} else {
 					sel.text = t.tagStart + sel.text + endTag;
 				}
+			} else if ( !t.tagEnd ) {
+				sel.text = t.tagStart;
+			} else if ( t.isOpen(ed) === false ) {
+				sel.text = t.tagStart;
+				t.openTag(element, ed);
 			} else {
-				if ( !t.tagEnd ) {
-					sel.text = t.tagStart;
-				} else if ( t.isOpen(ed) === false ) {
-					sel.text = t.tagStart;
-					t.openTag(element, ed);
-				} else {
-					sel.text = endTag;
-					t.closeTag(element, ed);
-				}
+				sel.text = endTag;
+				t.closeTag(element, ed);
 			}
 			canvas.focus();
 		} else if ( canvas.selectionStart || canvas.selectionStart === 0 ) { // FF, WebKit, Opera.
@@ -548,19 +546,17 @@ window.edToolbar = function(){};
 					canvas.value = l + t.tagStart + i + endTag + r;
 					cursorPos += t.tagStart.length + endTag.length;
 				}
+			} else if ( !t.tagEnd ) {
+				canvas.value = l + t.tagStart + r;
+				cursorPos = startPos + t.tagStart.length;
+			} else if ( t.isOpen(ed) === false ) {
+				canvas.value = l + t.tagStart + r;
+				t.openTag(element, ed);
+				cursorPos = startPos + t.tagStart.length;
 			} else {
-				if ( !t.tagEnd ) {
-					canvas.value = l + t.tagStart + r;
-					cursorPos = startPos + t.tagStart.length;
-				} else if ( t.isOpen(ed) === false ) {
-					canvas.value = l + t.tagStart + r;
-					t.openTag(element, ed);
-					cursorPos = startPos + t.tagStart.length;
-				} else {
-					canvas.value = l + endTag + r;
-					cursorPos = startPos + endTag.length;
-					t.closeTag(element, ed);
-				}
+				canvas.value = l + endTag + r;
+				cursorPos = startPos + endTag.length;
+				t.closeTag(element, ed);
 			}
 
 			canvas.selectionStart = cursorPos;
