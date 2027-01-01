@@ -40,9 +40,10 @@ test.describe( 'Manage applications passwords', () => {
 		const [ app ] = await applicationPasswords.get();
 		expect( app['name']).toBe( TEST_APPLICATION_NAME );
 
-		const successMessage = page.getByRole( 'alert' );
+		const successMessage = page.locator( '.new-application-password-notice' );
 
 		await expect( successMessage ).toHaveClass( /notice-success/ );
+		await expect( successMessage ).toBeFocused();
 		await expect(
 			successMessage
 		).toContainText(
@@ -69,10 +70,8 @@ test.describe( 'Manage applications passwords', () => {
 		await revokeButton.click();
 
 		await expect(
-			page.getByRole( 'alert' )
-		).toContainText(
-			'Application password revoked.'
-		);
+			page.locator( '.notice', { hasText: 'Application password revoked.' } )
+		).toBeFocused();
 
 		const response = await applicationPasswords.get();
 		expect( response ).toEqual([]);
@@ -92,10 +91,8 @@ test.describe( 'Manage applications passwords', () => {
 		await revokeAllButton.click();
 
 		await expect(
-			page.getByRole( 'alert' )
-		).toContainText(
-			'All application passwords revoked.'
-		);
+			page.locator( '.notice', { hasText: 'All application passwords revoked.' } )
+		).toBeFocused();
 
 		const response = await applicationPasswords.get();
 		expect( response ).toEqual([]);
@@ -118,7 +115,7 @@ class ApplicationPasswords {
 		await newPasswordField.fill( applicationName );
 
 		await this.page.getByRole( 'button', { name: 'Add Application Password' } ).click();
-		await expect( this.page.getByRole( 'alert' ) ).toBeVisible();
+		await expect( this.page.locator( '.new-application-password-notice' ) ).toBeVisible();
 	}
 
 	async get() {

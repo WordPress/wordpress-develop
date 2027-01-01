@@ -122,7 +122,6 @@
 					'<strong></strong>'
 				);
 				$notice = $( '<div></div>' )
-					.attr( 'role', 'alert' )
 					.attr( 'tabindex', -1 )
 					.addClass( 'notice notice-success notice-alt' )
 					.append( $( '<p></p>' ).addClass( 'application-password-display' ).html( message ) )
@@ -195,7 +194,6 @@
 		wp.hooks.doAction( 'wp_application_passwords_reject_app', context );
 
 		var $notice = $( '<div></div>' )
-			.attr( 'role', 'alert' )
 			.attr( 'tabindex', -1 )
 			.addClass( 'notice notice-info' )
 			.append( $( '<p></p>' ).text( wp.i18n.__( 'You have not approved this connection. No data has been shared with the application.' ) ) );
