@@ -348,7 +348,7 @@ window.wp = window.wp || {};
 				shortcodeMatch, // Define local scope for the variable to be used in the loop below.
 				shortcodesDetails = [];
 
-			while ( shortcodeMatch = shortcodeDetailsRegexp.exec( content ) ) {
+			while ( ( shortcodeMatch = shortcodeDetailsRegexp.exec( content ) ) ) {
 				/**
 				 * Check if the shortcode should be shown as plain text.
 				 *
@@ -381,7 +381,7 @@ window.wp = window.wp || {};
 				'(^|[\\n\\r][\\n\\r]|<p>)(https?:\\/\\/[^\s"]+?)(<\\/p>\s*|[\\n\\r][\\n\\r]|$)', 'gi'
 			);
 
-			while ( shortcodeMatch = urlRegexp.exec( content ) ) {
+			while ( ( shortcodeMatch = urlRegexp.exec( content ) ) ) {
 				shortcodeInfo = {
 					shortcodeName: 'url',
 					showAsPlainText: false,

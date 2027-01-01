@@ -250,7 +250,8 @@ window.wp = window.wp || {};
 
 			views = views || [];
 
-			if ( existing = this.get( selector ) ) {
+			existing = this.get( selector );
+			if ( existing ) {
 				views = _.isArray( views ) ? views : [ views ];
 				this._views[ selector ] = views.length ? _.difference( existing, views ) : [];
 			}

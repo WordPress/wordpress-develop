@@ -7,11 +7,10 @@
 /**
  * Adds common WordPress functionality to the window.
  *
- * @param {JQueryStatic} $         The jQuery object.
- * @param {Object}       window    The window object.
- * @param {*}            undefined Unused.
+ * @param {JQueryStatic} $      The jQuery object.
+ * @param {Object}       window The window object.
  */
-( function( $, window, undefined ) {
+( function( $, window ) {
 	var $document = $( document ),
 		$window = $( window ),
 		$body = $( document.body ),
@@ -542,6 +541,7 @@ window.showNotice = {
 	 * @return {boolean} Returns true if the message is confirmed.
 	 */
 	warn : function() {
+		// eslint-disable-next-line @wordpress/i18n-no-collapsible-whitespace
 		if ( confirm( __( 'You are about to permanently delete these items from your site.\nThis action cannot be undone.\n\'Cancel\' to stop, \'OK\' to delete.' ) ) ) {
 			return true;
 		}
@@ -1292,7 +1292,7 @@ $( function() {
 		dismissible = ( data.dismissible && data.dismissible === true ) ? ' is-dismissible' : '';
 		type        = ( data.type ) ? data.type : 'info';
 
-		$adminNotice = '<div id="' + data.id + '" class="notice notice-' + data.type + dismissible + '"><p>' + data.message + '</p></div>';
+		$adminNotice = '<div id="' + data.id + '" class="notice notice-' + type + dismissible + '"><p>' + data.message + '</p></div>';
 
 		// Check if this admin notice already exists.
 		if ( ! $notice.length ) {

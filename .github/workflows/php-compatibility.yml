@@ -21,7 +21,6 @@ on:
       - '!.env.example'
       - '!.git-blame-ignore-revs'
       - '!.gitignore'
-      - '!.jshintrc'
       - '!.mailmap'
       - '!docker-compose.yml'
       - '!jsdoc.conf.json'

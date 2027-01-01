@@ -296,7 +296,7 @@
 
 		args = _.extend( {}, { allowAdminAjax: false }, options || {} );
 
-		if ( 'javascript:' === element.protocol ) { // jshint ignore:line
+		if ( 'javascript:' === element.protocol ) {
 			return true;
 		}
 

@@ -1011,7 +1011,7 @@
 	 * @param {string} response.errorMessage The error that occurred.
 	 */
 	wp.updates.updatePluginError = function( response ) {
-		var $pluginRow, $card, $message, errorMessage, buttonText, ariaLabel,
+		var $card, $message, errorMessage, buttonText, ariaLabel,
 			$adminBarUpdates = $( '#wp-admin-bar-updates' );
 
 		if ( ! wp.updates.isValidResponse( response, 'update' ) ) {
@@ -1029,7 +1029,7 @@
 		);
 
 		if ( 'plugins' === pagenow || 'plugins-network' === pagenow ) {
-			$pluginRow = $( 'tr[data-plugin="' + response.plugin + '"]' ).removeClass( 'is-enqueued' );
+			$( 'tr[data-plugin="' + response.plugin + '"]' ).removeClass( 'is-enqueued' );
 
 			if ( response.plugin ) {
 				$message = $( 'tr[data-plugin="' + response.plugin + '"]' ).find( '.update-message' );
@@ -3580,7 +3580,7 @@
 				} else {
 					wp.a11y.speak(
 						sprintf(
-							/* translators: %s: Number of plugins. */
+							/* translators: %d: Number of plugins. */
 							__( 'Number of plugins found: %d' ),
 							response.count
 						)
@@ -3676,7 +3676,7 @@
 				} else {
 					wp.a11y.speak(
 						sprintf(
-							/* translators: %s: Number of plugins. */
+							/* translators: %d: Number of plugins. */
 							__( 'Number of plugins found: %d' ),
 							response.count
 						)

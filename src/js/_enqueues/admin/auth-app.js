@@ -116,11 +116,13 @@
 
 				window.location = url;
 			} else {
-				message = wp.i18n.sprintf(
-					/* translators: %s: Application name. */
-					'<label for="new-application-password-value">' + wp.i18n.__( 'Your new password for %s is:' ) + '</label>',
-					'<strong></strong>'
-				);
+				message = '<label for="new-application-password-value">' +
+					wp.i18n.sprintf(
+						/* translators: %s: Application name. */
+						wp.i18n.__( 'Your new password for %s is:' ),
+						'<strong></strong>'
+					) +
+					'</label>';
 				$notice = $( '<div></div>' )
 					.attr( 'role', 'alert' )
 					.attr( 'tabindex', -1 )

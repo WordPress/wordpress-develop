@@ -1130,7 +1130,7 @@
 		onChangeActive: function( active, args ) {
 			var construct = this,
 				headContainer = construct.headContainer,
-				duration, expandedOtherPanel;
+				duration;
 
 			if ( args.unchanged ) {
 				if ( args.completeCallback ) {
@@ -1145,7 +1145,6 @@
 				// If this is a panel is not currently expanded but another panel is expanded, do not animate.
 				api.panel.each(function ( panel ) {
 					if ( panel !== construct && panel.expanded() ) {
-						expandedOtherPanel = panel;
 						duration = 0;
 					}
 				});
