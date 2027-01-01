@@ -2084,7 +2084,11 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	 *                         | ext-token "=" ext-value
 	 *     ext-token           = <the characters in token, followed by "*">
 	 *
+	 * When a header value has both a `filename` and a `filename*` parameter,
+	 * the `filename*` parameter is used, unless it cannot be decoded.
+	 *
 	 * @since 4.7.0
+	 * @since 7.3.0 Added support for the `filename*` parameter.
 	 *
 	 * @link https://tools.ietf.org/html/rfc2388
 	 * @link https://tools.ietf.org/html/rfc6266
@@ -2118,6 +2122,15 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 				$attributes[ trim( $key ) ] = trim( $value );
 			}
 
+			if ( isset( $attributes['filename*'] ) ) {
+				$extended_filename = self::decode_extended_filename( $attributes['filename*'] );
+
+				if ( null !== $extended_filename ) {
+					$filename = $extended_filename;
+					continue;
+				}
+			}
+
 			if ( empty( $attributes['filename'] ) ) {
 				continue;
 			}
@@ -2128,6 +2141,40 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			if ( str_starts_with( $filename, '"' ) && str_ends_with( $filename, '"' ) ) {
 				$filename = substr( $filename, 1, -1 );
 			}
+		}
+
+		return $filename;
+	}
+
+	/**
+	 * Decodes the value of an extended `filename*` parameter.
+	 *
+	 * The value has the form `charset'language'value`, in which the value is
+	 * percent-encoded, as per RFC 8187. UTF-8 is the only supported charset.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @link https://datatracker.ietf.org/doc/html/rfc8187#section-3.2
+	 *
+	 * @param string $value Value of the `filename*` parameter.
+	 * @return string|null Decoded filename, or null if the value cannot be decoded.
+	 */
+	private static function decode_extended_filename( string $value ): ?string {
+		$parts = explode( "'", $value, 3 );
+
+		if ( 3 !== count( $parts ) || 'utf-8' !== strtolower( $parts[0] ) ) {
+			return null;
+		}
+
+		$filename = rawurldecode( $parts[2] );
+
+		if ( '' === $filename || ! wp_is_valid_utf8( $filename ) ) {
+			return null;
+		}
+
+		// Percent-encoding must not be a way to get control characters into a filename.
+		if ( preg_match( '/[\x00-\x1F\x7F]/', $filename ) ) {
+			return null;
 		}
 
 		return $filename;

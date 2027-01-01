@@ -302,6 +302,106 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		);
 	}
 
+	/**
+	 * Tests that a valid extended `filename*` parameter is decoded and preferred
+	 * to the plain `filename` parameter, and that an invalid one is ignored.
+	 *
+	 * @ticket 60349
+	 *
+	 * @covers WP_REST_Attachments_Controller::get_filename_from_disposition
+	 *
+	 * @dataProvider data_parse_disposition_extended_filename
+	 *
+	 * @param string      $header   Content-Disposition header value.
+	 * @param string|null $expected Expected filename, or null if there is none.
+	 */
+	public function test_parse_disposition_extended_filename( $header, $expected ) {
+		$parsed = WP_REST_Attachments_Controller::get_filename_from_disposition( array( $header ) );
+		$this->assertSame( $expected, $parsed );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string, 1: string|null }>
+	 */
+	public static function data_parse_disposition_extended_filename() {
+		return array(
+			'extended filename'                         => array(
+				"attachment; filename*=UTF-8''%D1%82%D0%B0%D1%82%D0%B0%D1%82%D0%B0.jpg",
+				'татата.jpg',
+			),
+			'lowercase charset'                         => array(
+				"attachment; filename*=utf-8''%E2%82%AC%20rates.jpg",
+				'€ rates.jpg',
+			),
+			'language tag'                              => array(
+				"attachment; filename*=UTF-8'en'%E2%82%AC%20rates.jpg",
+				'€ rates.jpg',
+			),
+			'whitespace around the equals sign'         => array(
+				"attachment; filename* = UTF-8''%E2%82%AC%20rates.jpg",
+				'€ rates.jpg',
+			),
+			'plus sign is not a space'                  => array(
+				"attachment; filename*=UTF-8''a+b.jpg",
+				'a+b.jpg',
+			),
+			'extended filename after a plain filename'  => array(
+				"attachment; filename=\"EURO rates.jpg\"; filename*=UTF-8''%E2%82%AC%20rates.jpg",
+				'€ rates.jpg',
+			),
+			'extended filename before a plain filename' => array(
+				"attachment; filename*=UTF-8''%E2%82%AC%20rates.jpg; filename=\"EURO rates.jpg\"",
+				'€ rates.jpg',
+			),
+			'unsupported charset with a fallback'       => array(
+				"attachment; filename=\"ete.jpg\"; filename*=ISO-8859-1''%E9t%E9.jpg",
+				'ete.jpg',
+			),
+			'unsupported charset without a fallback'    => array(
+				"attachment; filename*=ISO-8859-1''%E9t%E9.jpg",
+				null,
+			),
+			'unsupported charset with UTF-8 bytes'      => array(
+				"attachment; filename=\"ete.jpg\"; filename*=ISO-8859-1''%C3%A9t%C3%A9.jpg",
+				'ete.jpg',
+			),
+			'bytes that are not valid UTF-8'            => array(
+				"attachment; filename=\"ete.jpg\"; filename*=UTF-8''%E9t%E9.jpg",
+				'ete.jpg',
+			),
+			'no charset'                                => array(
+				'attachment; filename="rates.jpg"; filename*=%E2%82%AC%20rates.jpg',
+				'rates.jpg',
+			),
+			'no language delimiter'                     => array(
+				"attachment; filename=\"rates.jpg\"; filename*=UTF-8'%E2%82%AC%20rates.jpg",
+				'rates.jpg',
+			),
+			'empty value'                               => array(
+				"attachment; filename=\"rates.jpg\"; filename*=UTF-8''",
+				'rates.jpg',
+			),
+			'null byte'                                 => array(
+				"attachment; filename=\"rates.jpg\"; filename*=UTF-8''rates.php%00.jpg",
+				'rates.jpg',
+			),
+			'line break'                                => array(
+				"attachment; filename=\"rates.jpg\"; filename*=UTF-8''euro%0Arates.jpg",
+				'rates.jpg',
+			),
+			'delete character'                          => array(
+				"attachment; filename=\"rates.jpg\"; filename*=UTF-8''euro%7Frates.jpg",
+				'rates.jpg',
+			),
+			'percent-encoding in a plain filename'      => array(
+				'attachment; filename="%E2%82%AC%20rates.jpg"',
+				'%E2%82%AC%20rates.jpg',
+			),
+		);
+	}
+
 	public function test_context_param() {
 		// Collection.
 		$request  = new WP_REST_Request( 'OPTIONS', '/wp/v2/media' );
@@ -1567,6 +1667,30 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$this->assertSame( 'Without a description, my attachment is descriptionless.', $attachment->post_content );
 		$this->assertSame( 'Alt text is stored outside post schema.', $data['alt_text'] );
 		$this->assertSame( 'Alt text is stored outside post schema.', get_post_meta( $attachment->ID, '_wp_attachment_image_alt', true ) );
+	}
+
+	/**
+	 * Tests that a file uploaded with an extended `filename*` parameter is
+	 * stored under the decoded filename.
+	 *
+	 * @ticket 60349
+	 *
+	 * @covers WP_REST_Attachments_Controller::create_item
+	 *
+	 * @requires function imagejpeg
+	 */
+	public function test_create_item_with_extended_filename() {
+		wp_set_current_user( self::$author_id );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/media' );
+		$request->set_header( 'Content-Type', 'image/jpeg' );
+		$request->set_header( 'Content-Disposition', "attachment; filename*=UTF-8''%D1%82%D0%B0%D1%82%D0%B0%D1%82%D0%B0.jpg" );
+		$request->set_body( file_get_contents( self::$test_file ) );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 201, $response->get_status() );
+		$this->assertSame( 'татата.jpg', wp_basename( get_attached_file( $data['id'] ) ) );
 	}
 
 	public function test_create_item_default_filename_title() {
