@@ -59,9 +59,16 @@ class WP_Widget_Block extends WP_Widget {
 	public function widget( $args, $instance ) {
 		$instance = wp_parse_args( $instance, $this->default_instance );
 
+		$classname = $this->get_dynamic_classname( $instance['content'] );
+
+		$custom_classname = $this->get_widget_group_classname( $instance['content'] );
+		if ( '' !== $custom_classname ) {
+			$classname .= ' ' . $custom_classname;
+		}
+
 		echo str_replace(
 			'widget_block',
-			$this->get_dynamic_classname( $instance['content'] ),
+			$classname,
 			$args['before_widget']
 		);
 
@@ -165,6 +172,39 @@ class WP_Widget_Block extends WP_Widget {
 		 *                           e.g. 'core/paragraph'.
 		 */
 		return apply_filters( 'widget_block_dynamic_classname', $classname, $block_name );
+	}
+
+	/**
+	 * Gets the custom class names of a Widget Group block in the widget.
+	 *
+	 * Unlike other blocks, the Widget Group block has no wrapper element of its
+	 * own: the widget's container stands in for it, so that its markup matches
+	 * a classic widget. Its "Additional CSS class(es)" are added to that
+	 * container instead.
+	 *
+	 * @since 7.3.0
+	 *
+	 * The class names are kept as entered, like the custom class names of other
+	 * blocks, and escaped for use in an HTML attribute.
+	 *
+	 * @param string $content The HTML content of the current block widget.
+	 * @return string The escaped class names, separated by spaces, or an empty
+	 *                string if the widget isn't a Widget Group with class names.
+	 */
+	private function get_widget_group_classname( $content ) {
+		$blocks = parse_blocks( $content );
+
+		if (
+			! isset( $blocks[0]['blockName'], $blocks[0]['attrs']['className'] ) ||
+			'core/widget-group' !== $blocks[0]['blockName'] ||
+			! is_string( $blocks[0]['attrs']['className'] )
+		) {
+			return '';
+		}
+
+		$classnames = preg_split( '/\s+/', $blocks[0]['attrs']['className'], -1, PREG_SPLIT_NO_EMPTY );
+
+		return esc_attr( implode( ' ', array_unique( $classnames ) ) );
 	}
 
 	/**

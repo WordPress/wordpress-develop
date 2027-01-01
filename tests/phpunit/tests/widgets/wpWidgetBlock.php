@@ -300,6 +300,76 @@ class Tests_Widgets_wpWidgetBlock extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the Additional CSS class(es) of a Widget Group are added to the widget's container.
+	 *
+	 * @ticket 67097
+	 *
+	 * @covers WP_Widget_Block::widget
+	 * @covers WP_Widget_Block::get_widget_group_classname
+	 *
+	 * @dataProvider data_widget_group_classname
+	 *
+	 * @param string $content            The widget content.
+	 * @param string $expected_classname The expected class attribute of the container.
+	 */
+	public function test_widget_group_classname( $content, $expected_classname ) {
+		$output    = $this->render( array( 'content' => $content ) );
+		$processor = new WP_HTML_Tag_Processor( $output );
+
+		$this->assertTrue( $processor->next_tag( 'SECTION' ) );
+		$this->assertSame( $expected_classname, $processor->get_attribute( 'class' ) );
+		$this->assertFalse( $processor->next_tag( 'SECTION' ), 'The Widget Group should not get a second container.' );
+	}
+
+	/**
+	 * Data provider for test_widget_group_classname().
+	 *
+	 * @return array[]
+	 */
+	public function data_widget_group_classname() {
+		$paragraph = '<!-- wp:paragraph --><p>Grouped</p><!-- /wp:paragraph -->';
+
+		return array(
+			'widget group with a class'                  => array(
+				'content'            => '<!-- wp:widget-group {"className":"my-group"} -->' . $paragraph . '<!-- /wp:widget-group -->',
+				'expected_classname' => 'widget widget_block my-group',
+			),
+			'widget group with several classes'          => array(
+				'content'            => '<!-- wp:widget-group {"className":"my-group  is-featured"} -->' . $paragraph . '<!-- /wp:widget-group -->',
+				'expected_classname' => 'widget widget_block my-group is-featured',
+			),
+			'widget group with a repeated class'         => array(
+				'content'            => '<!-- wp:widget-group {"className":"my-group my-group"} -->' . $paragraph . '<!-- /wp:widget-group -->',
+				'expected_classname' => 'widget widget_block my-group',
+			),
+			'widget group with unsafe characters'        => array(
+				'content'            => '<!-- wp:widget-group {"className":"my-group \u0022\u003e\u003cscript\u003e"} -->' . $paragraph . '<!-- /wp:widget-group -->',
+				'expected_classname' => 'widget widget_block my-group "><script>',
+			),
+			'widget group with special characters'       => array(
+				'content'            => '<!-- wp:widget-group {"className":"md:flex w-1/2 hover:underline"} -->' . $paragraph . '<!-- /wp:widget-group -->',
+				'expected_classname' => 'widget widget_block md:flex w-1/2 hover:underline',
+			),
+			'widget group without a class'               => array(
+				'content'            => '<!-- wp:widget-group -->' . $paragraph . '<!-- /wp:widget-group -->',
+				'expected_classname' => 'widget widget_block',
+			),
+			'widget group with an empty class'           => array(
+				'content'            => '<!-- wp:widget-group {"className":"  "} -->' . $paragraph . '<!-- /wp:widget-group -->',
+				'expected_classname' => 'widget widget_block',
+			),
+			'widget group with a non-string class'       => array(
+				'content'            => '<!-- wp:widget-group {"className":["my-group"]} -->' . $paragraph . '<!-- /wp:widget-group -->',
+				'expected_classname' => 'widget widget_block',
+			),
+			'paragraph with a class keeps its own class' => array(
+				'content'            => '<!-- wp:paragraph {"className":"my-paragraph"} --><p class="my-paragraph">Hi</p><!-- /wp:paragraph -->',
+				'expected_classname' => 'widget widget_block widget_text',
+			),
+		);
+	}
+
+	/**
 	 * Tests that update() preserves unfiltered HTML when the user has the unfiltered_html capability.
 	 *
 	 * @ticket 65819
