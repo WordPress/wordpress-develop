@@ -185,6 +185,15 @@ img[data-mce-selected]::selection {
 	background: transparent;
 }
 
+/* Don't show the link boundary when an image in the link is selected, or the editor is not focused. */
+.mce-content-body a[data-mce-selected]:has(img[data-mce-selected]),
+.mce-content-body:not(:focus) a[data-mce-selected]:has(img) {
+	padding: 0;
+	margin: 0;
+	box-shadow: none;
+	background: transparent;
+}
+
 .mce-content-body code {
 	padding: 2px 4px;
 	margin: 0;
