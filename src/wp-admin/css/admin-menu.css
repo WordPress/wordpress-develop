@@ -702,8 +702,8 @@ li#wp-admin-bar-menu-toggle {
 		position: fixed;
 	}
 
-	.auto-fold #adminmenuback,
-	.auto-fold #adminmenuwrap {
+	#adminmenuback,
+	#adminmenuwrap {
 		display: none;
 	}
 
