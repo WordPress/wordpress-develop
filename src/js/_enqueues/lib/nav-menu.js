@@ -459,9 +459,9 @@
 			case 'down':
 				// Does this item have sub items?
 				if ( thisItemChildren ) {
-					items = thisItem.add( thisItemChildren ),
-						nextItem = menuItems.eq( items.length + thisItemPosition ),
-						nextItemChildren = 0 !== nextItem.childMenuItems().length;
+					items = thisItem.add( thisItemChildren );
+					nextItem = menuItems.eq( items.length + thisItemPosition );
+					nextItemChildren = 0 !== nextItem.childMenuItems().length;
 
 					if ( nextItemChildren ) {
 						newDepth = parseInt( nextItem.menuItemDepth(), 10 ) + 1;
@@ -723,31 +723,31 @@
 			}
 
 			if ( ! isPrimaryMenuItem ) {
-				thisLink = menuItem.find( '.menus-move-left' ),
+				thisLink = menuItem.find( '.menus-move-left' );
 				thisLinkText = menus.outFrom.replace( '%s', prevItemNameLeft );
 				thisLink.attr( 'aria-label', menus.moveOutFrom.replace( '%s', prevItemNameLeft ) ).text( thisLinkText ).css( 'display', 'inline' );
 			}
 
 			if ( 0 !== position ) {
 				if ( menuItem.find( '.menu-item-data-parent-id' ).val() !== menuItem.prev().find( '.menu-item-data-db-id' ).val() ) {
-					thisLink = menuItem.find( '.menus-move-right' ),
+					thisLink = menuItem.find( '.menus-move-right' );
 					thisLinkText = menus.under.replace( '%s', prevItemNameRight );
 					thisLink.attr( 'aria-label', menus.moveUnder.replace( '%s', prevItemNameRight ) ).text( thisLinkText ).css( 'display', 'inline' );
 				}
 			}
 
 			if ( isPrimaryMenuItem ) {
-				primaryItems = $( '.menu-item-depth-0' ),
-				itemPosition = primaryItems.index( menuItem ) + 1,
-				totalMenuItems = primaryItems.length,
+				primaryItems = $( '.menu-item-depth-0' );
+				itemPosition = primaryItems.index( menuItem ) + 1;
+				totalMenuItems = primaryItems.length;
 				// String together help text for primary menu items.
 				title = menus.menuFocus.replace( '%1$s', itemName ).replace( '%2$s', menuItemType ).replace( '%3$d', itemPosition ).replace( '%4$d', totalMenuItems );
 			} else {
-				parentItem = menuItem.prevAll( '.menu-item-depth-' + parseInt( depth - 1, 10 ) ).first(),
-				parentItemId = parentItem.find( '.menu-item-data-db-id' ).val(),
-				parentItemName = parentItem.find( '.menu-item-title' ).text(),
-				subItems = $( '.menu-item .menu-item-data-parent-id[value="' + parentItemId + '"]' ),
-				totalSubItems = subItems.length,
+				parentItem = menuItem.prevAll( '.menu-item-depth-' + parseInt( depth - 1, 10 ) ).first();
+				parentItemId = parentItem.find( '.menu-item-data-db-id' ).val();
+				parentItemName = parentItem.find( '.menu-item-title' ).text();
+				subItems = $( '.menu-item .menu-item-data-parent-id[value="' + parentItemId + '"]' );
+				totalSubItems = subItems.length;
 				itemPosition = $( subItems.parents('.menu-item').get().reverse() ).index( menuItem ) + 1;
 
 				// String together help text for sub menu items.
@@ -980,8 +980,13 @@
 				change: function(e, ui) {
 					// Make sure the placeholder is inside the menu.
 					// Otherwise fix it, or we're in trouble.
-					if( ! ui.placeholder.parent().hasClass('menu') )
-						(prev.length) ? prev.after( ui.placeholder ) : api.menuList.prepend( ui.placeholder );
+					if ( ! ui.placeholder.parent().hasClass( 'menu' ) ) {
+						if ( prev.length ) {
+							prev.after( ui.placeholder );
+						} else {
+							api.menuList.prepend( ui.placeholder );
+						}
+					}
 
 					updateSharedVars(ui);
 				},
@@ -1772,6 +1777,7 @@
 
 		eventOnClickMenuDelete : function() {
 			// Delete warning AYS.
+			// eslint-disable-next-line @wordpress/i18n-no-collapsible-whitespace
 			if ( window.confirm( wp.i18n.__( 'You are about to permanently delete this menu.\n\'Cancel\' to stop, \'OK\' to delete.' ) ) ) {
 				window.onbeforeunload = null;
 				return true;
@@ -1805,7 +1811,7 @@
 			$item;
 
 			if( ! $items.length ) {
-				let noResults = wp.i18n.__( 'No results found.' );
+				const noResults = wp.i18n.__( 'No results found.' );
 				const li = $( '<li>' );
 				const p = $( '<p>', { text: noResults } );
 				li.append( p );
@@ -1839,7 +1845,14 @@
 			});
 
 			$('.categorychecklist', panel).html( $items );
-			wp.a11y.speak( wp.i18n.sprintf( wp.i18n.__( '%d Search Results Found' ), $items.length ), 'assertive' );
+			wp.a11y.speak(
+				wp.i18n.sprintf(
+					/* translators: %d: Number of search results found. */
+					wp.i18n.__( '%d Search Results Found' ),
+					$items.length
+				),
+				'assertive'
+			);
 			$( '.spinner', panel ).removeClass( 'is-active' );
 			wrapper.removeClass( 'has-no-menu-item' );
 

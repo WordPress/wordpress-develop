@@ -70,7 +70,8 @@ async function validator( text, options ) {
 				to: CodeMirror.Pos( line, enhancedError.column ),
 			} ) );
 		} else {
-			console.warn( '[CodeMirror] Unable to lint JavaScript:', error ); // jshint ignore:line
+			// eslint-disable-next-line no-console
+			console.warn( '[CodeMirror] Unable to lint JavaScript:', error );
 		}
 	}
 

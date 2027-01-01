@@ -1,4 +1,4 @@
-/* global wp, sinon */
+/* global sinon */
 
 jQuery( function() {
 	QUnit.module('Custom Header: ChoiceList', {

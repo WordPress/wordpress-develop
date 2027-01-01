@@ -129,6 +129,7 @@ test( 'copies suggested policy text without tutorial or toolbar text', async ( {
 			navigator.clipboard.writeText( 'Clipboard sentinel' )
 		);
 		if ( attempt > 0 ) {
+			// eslint-disable-next-line playwright/no-conditional-expect
 			await expect(
 				panel.getByText( 'Copied!', { exact: true } )
 			).toBeVisible();

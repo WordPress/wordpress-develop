@@ -3,6 +3,7 @@ name: Coding Standards
 on:
   # JSHint was introduced in WordPress 3.8.
   # PHPCS checking was introduced in WordPress 5.1.
+  # ESLint was introduced in WordPress 7.3, replacing JSHint.
   push:
     branches:
       - trunk
@@ -28,7 +29,7 @@ on:
       - '!tsconfig.json'
       - '!typings/**'
       - '!wp-cli.yml'
-      # File types that PHPCS and JSHint do not inspect.
+      # File types that PHPCS and ESLint do not inspect.
       - '!**.crt'
       - '!**.css'
       - '!**.dat'
@@ -50,14 +51,6 @@ on:
       - '!**.xml'
       - '!**.yaml'
       - '!**.yml'
-      # JavaScript outside the JSHint targets and all tooling are not inspected.
-      - '!tests/e2e/**.js'
-      - '!tests/performance/**.js'
-      - '!tools/**'
-      - '!.eslintrc-jsdoc.js'
-      - '!.prettierrc.js'
-      - '!eslint.config.js'
-      - '!webpack.config.js'
       # Other workflows do not affect these checks.
       - '!.github/**'
       # Re-include configuration and workflow files that affect these checks.
@@ -66,7 +59,7 @@ on:
       - '.nvmrc'
       - 'Gruntfile.js'
       - 'composer.*'
-      - '**.jshintrc'
+      - 'eslint.config.js'
       - 'phpcs.xml.dist'
       - '.github/actions/setup-npm/**'
       - '.github/workflows/coding-standards.yml'
@@ -101,9 +94,9 @@ jobs:
       )
 
   # Runs the JavaScript coding standards checks.
-  jshint:
+  eslint:
     name: Coding standards
-    uses: ./.github/workflows/reusable-coding-standards-javascript.yml
+    uses: $/.github/workflows/reusable-coding-standards-javascript-v2.yml
     permissions:
       contents: read
     if: |
@@ -121,7 +114,7 @@ jobs:
     permissions:
       actions: read
       contents: read
-    needs: [ phpcs, jshint ]
+    needs: [ phpcs, eslint ]
     if: ${{ github.repository == 'WordPress/wordpress-develop' && github.event_name != 'pull_request' && always() }}
     with:
       calling_status: ${{ contains( needs.*.result, 'cancelled' ) && 'cancelled' || contains( needs.*.result, 'failure' ) && 'failure' || 'success' }}
@@ -136,7 +129,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       actions: write
-    needs: [ phpcs, jshint, slack-notifications ]
+    needs: [ phpcs, eslint, slack-notifications ]
     if: |
       always() &&
       github.repository == 'WordPress/wordpress-develop' &&

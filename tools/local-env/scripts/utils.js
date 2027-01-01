@@ -1,5 +1,3 @@
-/* jshint node:true */
-
 const { spawnSync } = require( 'node:child_process' );
 const { constants, copyFileSync, existsSync } = require( 'node:fs' );
 const { join } = require( 'node:path' );

@@ -1,5 +1,3 @@
-/* jshint node:true */
-
 const dotenv = require( 'dotenv' );
 const dotenvExpand = require( 'dotenv-expand' );
 const local_env_utils = require( './utils' );

@@ -97,14 +97,12 @@
 			if (this.get('random')) {
 				api('header_image').set(this.get('header').random);
 				api('header_image_data').set(this.get('header').random);
+			} else if (this.get('header').defaultName) {
+				api('header_image').set(this.get('header').url);
+				api('header_image_data').set(this.get('header').defaultName);
 			} else {
-				if (this.get('header').defaultName) {
-					api('header_image').set(this.get('header').url);
-					api('header_image_data').set(this.get('header').defaultName);
-				} else {
-					api('header_image').set(this.get('header').url);
-					api('header_image_data').set(this.get('header'));
-				}
+				api('header_image').set(this.get('header').url);
+				api('header_image_data').set(this.get('header'));
 			}
 
 			api.HeaderTool.combinedList.trigger('control:setImage', this);

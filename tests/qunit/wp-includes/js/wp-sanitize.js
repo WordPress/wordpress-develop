@@ -1,5 +1,3 @@
-/* global wp */
-
 QUnit.module( 'wp.sanitize.stripTags' );
 
 QUnit.test( 'stripTags should return empty string for null input', function( assert ) {

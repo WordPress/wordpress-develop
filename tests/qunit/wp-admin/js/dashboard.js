@@ -1,4 +1,4 @@
-/* global wp, sinon, JSON */
+/* global sinon */
 var communityEventsData, dateI18n, pagenow;
 
 jQuery( document ).ready( function () {

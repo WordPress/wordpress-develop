@@ -58,7 +58,8 @@
 		}
 
 		for ( tagName in attr ) {
-			if ( tags = html.match( new RegExp( '<' + tagName + ' [^>]+>', 'g' ) ) ) {
+			tags = html.match( new RegExp( '<' + tagName + ' [^>]+>', 'g' ) );
+			if ( tags ) {
 				for ( tag in tags ) {
 					array = attr[tagName].split(' ');
 

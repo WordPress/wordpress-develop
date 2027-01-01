@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-/* global AbortSignal */
 
 /**
  * Download Gutenberg Repository Script.

@@ -2,7 +2,7 @@
  * @output wp-admin/js/dashboard.js
  */
 
-/* global pagenow, ajaxurl, postboxes, wpActiveEditor:true, ajaxWidgets */
+/* global pagenow, ajaxurl, postboxes, ajaxWidgets */
 /* global ajaxPopulateWidgets, quickPressLoad */
 window.wp = window.wp || {};
 window.communityEventsData = window.communityEventsData || {};
@@ -183,7 +183,7 @@ jQuery( function($) {
 		$( '#publish' ).on( 'click', function() { act.val( 'post-quickpress-publish' ); } );
 
 		$( '#quick-press' ).on( 'click focusin', function() {
-			wpActiveEditor = 'content';
+			window.wpActiveEditor = 'content';
 		} );
 
 		autoResizeTextarea();
@@ -557,14 +557,14 @@ jQuery( function( $ ) {
 			} else if ( templateParams.unknownCity ) {
 				template = wp.template( 'community-events-could-not-locate' );
 				$( '.community-events-could-not-locate' ).html( template( templateParams ) );
+				/*
+				 * These specific examples were chosen to highlight the fact that a
+				 * state is not needed, even for cities whose name is not unique.
+				 * It would be too cumbersome to include that in the instructions
+				 * to the user, so it's left as an implication.
+				 */
 				wp.a11y.speak(
 					sprintf(
-						/*
-						 * These specific examples were chosen to highlight the fact that a
-						 * state is not needed, even for cities whose name is not unique.
-						 * It would be too cumbersome to include that in the instructions
-						 * to the user, so it's left as an implication.
-						 */
 						/*
 						 * translators: %s is the name of the city we couldn't locate.
 						 * Replace the examples with cities related to your locale. Test that

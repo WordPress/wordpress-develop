@@ -1,7 +1,3 @@
-/* globals wp */
-/* jshint qunit: true */
-/* eslint-env qunit */
-
 ( function () {
 	'use strict';
 

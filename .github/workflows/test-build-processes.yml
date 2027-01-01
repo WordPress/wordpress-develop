@@ -25,7 +25,6 @@ on:
       - '!typings/**'
       - '!wp-cli.yml'
       # Configuration for unrelated checks.
-      - '!.eslintrc-jsdoc.js'
       - '!.prettierrc.js'
       - '!.version-support-*.json'
       - '!eslint.config.js'

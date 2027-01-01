@@ -1,4 +1,4 @@
-/* global twentyTwentyBgColors, twentyTwentyPreviewEls, jQuery, _, wp */
+/* global twentyTwentyBgColors, twentyTwentyPreviewEls */
 /**
  * Customizer enhancements for a better user experience.
  *

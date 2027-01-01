@@ -3,9 +3,9 @@
  *
  * @since 6.5.0
  * @output wp-admin/js/site-icon.js
+ *
+ * @param {JQueryStatic} $ The jQuery object.
  */
-
-/* global jQuery, wp */
 
 ( function ( $ ) {
 	var $chooseButton = $( '#choose-from-library-button' ),

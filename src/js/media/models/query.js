@@ -153,13 +153,13 @@ Query = Attachments.extend(/** @lends wp.media.model.Query.prototype */{
 			return wp.media.ajax( options );
 
 		// Otherwise, fall back to `Backbone.sync()`.
-		} else {
-			/**
-			 * Call wp.media.model.Attachments.sync or Backbone.sync
-			 */
-			fallback = Attachments.prototype.sync ? Attachments.prototype : Backbone;
-			return fallback.sync.apply( this, arguments );
 		}
+
+		/**
+		 * Call wp.media.model.Attachments.sync or Backbone.sync
+		 */
+		fallback = Attachments.prototype.sync ? Attachments.prototype : Backbone;
+		return fallback.sync.apply( this, arguments );
 	}
 }, /** @lends wp.media.model.Query */{
 	/**

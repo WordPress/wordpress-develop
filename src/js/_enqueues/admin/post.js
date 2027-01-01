@@ -4,8 +4,8 @@
  * @output wp-admin/js/post.js
  */
 
- /* global ajaxurl, wpAjax, postboxes, pagenow, tinymce, alert, deleteUserSetting, ClipboardJS */
- /* global theList:true, theExtraList:true, getUserSetting, setUserSetting, commentReply, commentsBox */
+ /* global ajaxurl, wpAjax, postboxes, pagenow, tinymce, deleteUserSetting, ClipboardJS */
+ /* global getUserSetting, setUserSetting, commentReply, commentsBox */
  /* global WPSetThumbnailHTML, wptitlehint */
 
 // Backward compatibility: prevent fatal errors.
@@ -72,7 +72,7 @@ window.wp = window.wp || {};
 					if ( 'object' == typeof r && r.responses[0] ) {
 						$('#the-comment-list').append( r.responses[0].data );
 
-						theList = theExtraList = null;
+						window.theList = window.theExtraList = null;
 						$( 'a[className*=\':\']' ).off();
 
 						// If the offset is over the total number of comments we cannot fetch any more, so hide the button.
@@ -551,11 +551,15 @@ jQuery( function($) {
 
 	// Multiple taxonomies.
 	if ( $('#tagsdiv-post_tag').length ) {
-		window.tagBox && window.tagBox.init();
+		if ( window.tagBox ) {
+			window.tagBox.init();
+		}
 	} else {
 		$('.meta-box-sortables').children('div.postbox').each(function(){
 			if ( this.id.indexOf('tagsdiv-') === 0 ) {
-				window.tagBox && window.tagBox.init();
+				if ( window.tagBox ) {
+					window.tagBox.init();
+				}
 				return false;
 			}
 		});
@@ -595,8 +599,8 @@ jQuery( function($) {
 			}
 			if ( event.type === 'keyup' && ( event.key === 'ArrowRight' || event.key === 'ArrowLeft' ) ) {
 				$(this).attr( 'tabindex', '-1' );
-				let next = $(this).parent('li').next();
-				let prev = $(this).parent('li').prev();
+				const next = $(this).parent('li').next();
+				const prev = $(this).parent('li').prev();
 				if ( next.length > 0 ) {
 					next.find('a').removeAttr( 'tabindex');
 					next.find('a').trigger( 'focus' );
@@ -795,9 +799,9 @@ jQuery( function($) {
 			) {
 				$timestampdiv.find('.timestamp-wrap').addClass('form-invalid');
 				return false;
-			} else {
-				$timestampdiv.find('.timestamp-wrap').removeClass('form-invalid');
 			}
+
+			$timestampdiv.find('.timestamp-wrap').removeClass('form-invalid');
 
 			// Determine what the publish should be depending on the date and post status.
 			if ( attemptedDate > currentDate ) {
@@ -1281,7 +1285,9 @@ jQuery( function($) {
 				return;
 			}
 
-			wp.autosave && wp.autosave.server.triggerSave();
+			if ( wp.autosave ) {
+				wp.autosave.server.triggerSave();
+			}
 			event.preventDefault();
 		}
 	});

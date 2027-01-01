@@ -279,9 +279,8 @@ window.addComment = ( function( window ) {
 		if ( supportsDataset ) {
 			return element.dataset[attribute];
 		}
-		else {
-			return element.getAttribute( 'data-' + attribute );
-		}
+
+		return element.getAttribute( 'data-' + attribute );
 	}
 
 	/**

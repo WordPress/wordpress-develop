@@ -1112,9 +1112,9 @@
 				return input.find( 'option:selected' ).map( function () {
 					return $( this ).val();
 				} ).get();
-			} else {
-				return input.val();
 			}
+
+			return input.val();
 		},
 
 		/**
@@ -1680,9 +1680,9 @@
 					var activeSectionCount = getActiveSectionCount();
 					if ( 0 === activeSectionCount ) {
 						return true;
-					} else {
-						return activeSectionCount !== api.Widgets.data.registeredSidebars.length;
 					}
+
+					return activeSectionCount !== api.Widgets.data.registeredSidebars.length;
 				};
 
 				/**
@@ -2012,9 +2012,9 @@
 			if ( 0 === widgetControls.length || ( 1 === api.Widgets.registeredSidebars.length && widgetControls.length <= 1 ) ) {
 				this.container.find( '.reorder-toggle' ).hide();
 				return;
-			} else {
-				this.container.find( '.reorder-toggle' ).show();
 			}
+
+			this.container.find( '.reorder-toggle' ).show();
 
 			$( widgetControls ).each( function () {
 				$( this.container )
@@ -2263,7 +2263,7 @@
 		if ( control ) {
 			control.highlightSectionAndControl();
 		}
-	},
+	};
 
 	/**
 	 * Focus a widget control.
@@ -2276,7 +2276,7 @@
 		if ( control ) {
 			control.focus();
 		}
-	},
+	};
 
 	/**
 	 * Given a widget control, find the sidebar widgets control that contains it.

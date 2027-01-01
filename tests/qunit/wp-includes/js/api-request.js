@@ -1,4 +1,3 @@
-/* global wp, JSON */
 ( function( QUnit ) {
 	var originalWpApiSettings = window.wpApiSettings;
 	var originalRootUrl = window.wpApiSettings.root;
