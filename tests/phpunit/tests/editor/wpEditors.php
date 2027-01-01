@@ -12,6 +12,191 @@ if ( ! class_exists( '_WP_Editors', false ) ) {
 class Tests_Editor_wpEditors extends WP_UnitTestCase {
 
 	/**
+	 * Tests that a CSP nonce can be added to the editor settings, translations,
+	 * and initialization script, in the order the browser receives them.
+	 *
+	 * @ticket 66857
+	 *
+	 * @covers ::editor_js
+	 * @covers ::print_tinymce_scripts
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_editor_js_prints_filterable_inline_scripts() {
+		add_filter( 'user_can_richedit', '__return_true' );
+		add_filter(
+			'wp_inline_script_attributes',
+			static function ( array $attributes ): array {
+				$attributes['nonce'] = 'test-editor-nonce';
+				return $attributes;
+			}
+		);
+
+		$settings = _WP_Editors::parse_settings( 'content', array() );
+		_WP_Editors::editor_settings( 'content', $settings );
+
+		$processor = new WP_HTML_Tag_Processor( get_echo( array( _WP_Editors::class, 'editor_js' ) ) );
+		$scripts   = array();
+		while ( $processor->next_tag( 'SCRIPT' ) ) {
+			if ( null !== $processor->get_attribute( 'src' ) ) {
+				continue;
+			}
+
+			$this->assertSame( 'test-editor-nonce', $processor->get_attribute( 'nonce' ) );
+			$scripts[] = $processor->get_modifiable_text();
+		}
+
+		$this->assertCount( 3, $scripts );
+		$this->assertStringContainsString( 'tinyMCEPreInit =', $scripts[0] );
+		$this->assertStringContainsString( 'tinymce.addI18n(', $scripts[1] );
+		$this->assertStringContainsString( 'tinymce.init(', $scripts[2] );
+		$this->assertStringContainsString( 'quicktags(', $scripts[2] );
+	}
+
+	/**
+	 * Tests that TinyMCE callbacks keep their original source when safe to embed.
+	 *
+	 * @ticket 66857
+	 *
+	 * @covers ::editor_js
+	 *
+	 * @dataProvider data_editor_js_callbacks
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 *
+	 * @param string $callback JavaScript supplied by a plugin.
+	 * @param string $expected Expected callback in the pre-initialization script.
+	 */
+	public function test_editor_js_preserves_callback_source( $callback, $expected ) {
+		add_filter( 'user_can_richedit', '__return_true' );
+		add_filter(
+			'tiny_mce_before_init',
+			static function ( array $settings ) use ( $callback ): array {
+				$settings['setup'] = $callback;
+				return $settings;
+			}
+		);
+		add_filter(
+			'wp_inline_script_attributes',
+			static function ( array $attributes ): array {
+				$attributes['nonce'] = 'test-editor-nonce';
+				return $attributes;
+			}
+		);
+
+		$settings = _WP_Editors::parse_settings( 'content', array() );
+		_WP_Editors::editor_settings( 'content', $settings );
+
+		$processor = new WP_HTML_Tag_Processor( get_echo( array( _WP_Editors::class, 'editor_js' ) ) );
+		$this->assertTrue( $processor->next_tag( 'SCRIPT' ) );
+		$this->assertSame( 'test-editor-nonce', $processor->get_attribute( 'nonce' ) );
+		$this->assertStringContainsString( 'setup:' . $expected, $processor->get_modifiable_text() );
+	}
+
+	/**
+	 * Data provider for test_editor_js_preserves_callback_source().
+	 *
+	 * @return array
+	 */
+	public static function data_editor_js_callbacks() {
+		$raw = 'function() { return String.raw`<script>`; }';
+
+		return array(
+			'raw template with an opening tag' => array( $raw, $raw ),
+			'mixed case and CRLF line breaks'  => array(
+				"function() {\r\nreturn String.raw`<ScRiPt type='text/plain'>`;\r\n}",
+				"function() {\nreturn String.raw`<ScRiPt type='text/plain'>`;\n}",
+			),
+			'embedded closing tag'             => array(
+				'function() { return "<script></script>"; }',
+				'function() { return "<\u0073cript></\u0073cript>"; }',
+			),
+			'double-escaped script data'       => array(
+				'function() { return "<!--<script>"; }',
+				'function() { return "<!--<\u0073cript>"; }',
+			),
+		);
+	}
+
+	/**
+	 * Tests that the legacy language script receives a nonce before TinyMCE starts.
+	 *
+	 * @ticket 66857
+	 *
+	 * @covers ::editor_js
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_editor_js_prints_legacy_language_script_before_initialization() {
+		add_filter( 'user_can_richedit', '__return_true' );
+		add_filter(
+			'mce_external_plugins',
+			static function () {
+				return array( 'legacy' => content_url( 'plugins/legacy/plugin.js' ) );
+			}
+		);
+		add_filter(
+			'mce_external_languages',
+			static function () {
+				return array( 'legacy' => DIR_TESTDATA . '/languages/plugins/legacy-tinymce.php' );
+			}
+		);
+		add_filter(
+			'wp_script_attributes',
+			static function ( array $attributes ): array {
+				$attributes['nonce'] = 'test-external-nonce';
+				return $attributes;
+			}
+		);
+
+		$settings = _WP_Editors::parse_settings( 'content', array() );
+		_WP_Editors::editor_settings( 'content', $settings );
+
+		$processor = new WP_HTML_Tag_Processor( get_echo( array( _WP_Editors::class, 'editor_js' ) ) );
+		$scripts   = array();
+		while ( $processor->next_tag( 'SCRIPT' ) ) {
+			$src = $processor->get_attribute( 'src' );
+			if ( is_string( $src ) && str_contains( $src, '/langs/wp-langs-en.js' ) ) {
+				$this->assertSame( 'test-external-nonce', $processor->get_attribute( 'nonce' ) );
+				$scripts[] = 'language';
+			} elseif ( null === $src && str_contains( $processor->get_modifiable_text(), 'tinymce.init(' ) ) {
+				$scripts[] = 'init';
+			}
+		}
+
+		$this->assertSame( array( 'language', 'init' ), $scripts );
+	}
+
+	/**
+	 * Tests that the default settings script accepts a nonce even without TinyMCE.
+	 *
+	 * @ticket 66857
+	 *
+	 * @covers ::print_default_editor_scripts
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_print_default_editor_scripts_without_richedit_supports_a_nonce() {
+		add_filter( 'user_can_richedit', '__return_false' );
+		add_filter(
+			'wp_inline_script_attributes',
+			static function ( array $attributes ): array {
+				$attributes['nonce'] = 'test-editor-nonce';
+				return $attributes;
+			}
+		);
+
+		$processor = new WP_HTML_Tag_Processor( get_echo( array( _WP_Editors::class, 'print_default_editor_scripts' ) ) );
+		$this->assertTrue( $processor->next_tag( 'SCRIPT' ) );
+		$this->assertSame( 'test-editor-nonce', $processor->get_attribute( 'nonce' ) );
+		$this->assertStringContainsString( 'window.wp.editor.getDefaultSettings', $processor->get_modifiable_text() );
+		$this->assertStringNotContainsString( 'tinyMCEPreInit', $processor->get_modifiable_text() );
+	}
+
+	/**
 	 * @covers ::wp_link_query
 	 */
 	public function test_wp_link_query_returns_false_when_nothing_found() {

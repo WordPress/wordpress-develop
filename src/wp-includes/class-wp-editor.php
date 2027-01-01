@@ -976,38 +976,36 @@ final class _WP_Editors {
 			$settings = '{}';
 		}
 
-		?>
-		<script>
-		window.wp = window.wp || {};
-		window.wp.editor = window.wp.editor || {};
-		window.wp.editor.getDefaultSettings = function() {
-			return {
-				tinymce: <?php echo $settings; ?>,
-				quicktags: {
-					buttons: 'strong,em,link,ul,ol,li,code'
-				}
+		$script = <<<JS
+			window.wp = window.wp || {};
+			window.wp.editor = window.wp.editor || {};
+			window.wp.editor.getDefaultSettings = function() {
+				return {
+					tinymce: {$settings},
+					quicktags: {
+						buttons: 'strong,em,link,ul,ol,li,code'
+					}
+				};
 			};
-		};
-
-		<?php
+			JS;
 
 		if ( $user_can_richedit ) {
+			$baseurl = wp_json_encode( self::get_baseurl(), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
 			$suffix  = SCRIPT_DEBUG ? '' : '.min';
-			$baseurl = self::get_baseurl();
 
-			?>
-			var tinyMCEPreInit = {
-				baseURL: "<?php echo $baseurl; ?>",
-				suffix: "<?php echo $suffix; ?>",
-				mceInit: {},
-				qtInit: {},
-				load_ext: function(url,lang){var sl=tinymce.ScriptLoader;sl.markDone(url+'/langs/'+lang+'.js');sl.markDone(url+'/langs/'+lang+'_dlg.js');}
-			};
-			<?php
+			$script .= <<<JS
+
+				var tinyMCEPreInit = {
+					baseURL: {$baseurl},
+					suffix: "{$suffix}",
+					mceInit: {},
+					qtInit: {},
+					load_ext: function(url,lang){var sl=tinymce.ScriptLoader;sl.markDone(url+'/langs/'+lang+'.js');sl.markDone(url+'/langs/'+lang+'_dlg.js');}
+				};
+				JS;
 		}
-		?>
-		</script>
-		<?php
+
+		wp_print_inline_script_tag( $script );
 
 		if ( $user_can_richedit ) {
 			self::print_tinymce_scripts();
@@ -1555,7 +1553,48 @@ final class _WP_Editors {
 
 		wp_print_scripts( array( 'wp-tinymce' ) );
 
-		echo "<script>\n" . self::wp_mce_translation() . "</script>\n";
+		wp_print_inline_script_tag( self::wp_mce_translation() );
+	}
+
+	/**
+	 * Prints the editor settings while preserving the source of plugin callbacks.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $script The TinyMCE and Quicktags pre-initialization script.
+	 */
+	private static function print_editor_init_script( $script ) {
+		/*
+		 * The inline script helper escapes opening SCRIPT tags, which changes
+		 * the value of tagged template literals such as String.raw`<script>`.
+		 */
+		if ( false === stripos( $script, '<script' ) ) {
+			wp_print_inline_script_tag( $script );
+			return;
+		}
+
+		// The HTML parser normalizes line endings when reading the script text.
+		$data      = "\n" . trim( $script, "\n\r " ) . "\n";
+		$expected  = str_replace( array( "\r\n", "\r" ), "\n", $data );
+		$processor = new WP_HTML_Tag_Processor( "<script>{$data}</script>" );
+
+		// Fall back to escaping if the parser does not read the entire script as its text.
+		if ( ! $processor->next_tag( 'SCRIPT' ) || $expected !== $processor->get_modifiable_text() ) {
+			wp_print_inline_script_tag( $script );
+			return;
+		}
+
+		/** This filter is documented in wp-includes/script-loader.php */
+		$attributes = apply_filters( 'wp_inline_script_attributes', array(), $data );
+
+		// As in wp_get_inline_script_tag(), keep the first occurrence of each attribute.
+		foreach ( $attributes as $name => $value ) {
+			if ( null === $processor->get_attribute( $name ) ) {
+				$processor->set_attribute( $name, $value ?? true );
+			}
+		}
+
+		echo "{$processor->get_updated_html()}\n";
 	}
 
 	/**
@@ -1610,33 +1649,32 @@ final class _WP_Editors {
 		 * @param array $mce_settings TinyMCE settings array.
 		 */
 		do_action( 'before_wp_tiny_mce', self::$mce_settings );
-		?>
 
-		<script>
-		tinyMCEPreInit = {
-			baseURL: "<?php echo $baseurl; ?>",
-			suffix: "<?php echo $suffix; ?>",
-			<?php
+		// Preserve function-valued settings produced by _parse_init().
+		$baseurl_json     = wp_json_encode( $baseurl, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES );
+		$drag_drop_upload = self::$drag_drop_upload ? 'dragDropUpload: true,' : '';
+		$ref_init         = self::_parse_init( $ref );
 
-			if ( self::$drag_drop_upload ) {
-				echo 'dragDropUpload: true,';
-			}
-
-			?>
-			mceInit: <?php echo $mce_init; ?>,
-			qtInit: <?php echo $qt_init; ?>,
-			ref: <?php echo self::_parse_init( $ref ); ?>,
-			load_ext: function(url,lang){var sl=tinymce.ScriptLoader;sl.markDone(url+'/langs/'+lang+'.js');sl.markDone(url+'/langs/'+lang+'_dlg.js');}
-		};
-		</script>
-		<?php
+		self::print_editor_init_script(
+			<<<JS
+			tinyMCEPreInit = {
+				baseURL: {$baseurl_json},
+				suffix: "{$suffix}",
+				{$drag_drop_upload}
+				mceInit: {$mce_init},
+				qtInit: {$qt_init},
+				ref: {$ref_init},
+				load_ext: function(url,lang){var sl=tinymce.ScriptLoader;sl.markDone(url+'/langs/'+lang+'.js');sl.markDone(url+'/langs/'+lang+'_dlg.js');}
+			};
+			JS
+		);
 
 		if ( $tmce_on ) {
 			self::print_tinymce_scripts();
 
 			if ( self::$ext_plugins ) {
 				// Load the old-format English strings to prevent unsightly labels in old style popups.
-				echo "<script src='{$baseurl}/langs/wp-langs-en.js?$version'></script>\n";
+				wp_print_script_tag( array( 'src' => "{$baseurl}/langs/wp-langs-en.js?$version" ) );
 			}
 		}
 
@@ -1650,20 +1688,12 @@ final class _WP_Editors {
 		 */
 		do_action( 'wp_tiny_mce_init', self::$mce_settings );
 
-		?>
-		<script>
-		<?php
-
-		if ( self::$ext_plugins ) {
-			echo self::$ext_plugins . "\n";
-		}
-
+		$script = self::$ext_plugins ? self::$ext_plugins . "\n" : '';
 		if ( ! is_admin() ) {
-			echo 'var ajaxurl = "' . admin_url( 'admin-ajax.php', 'relative' ) . '";';
+			$script .= 'var ajaxurl = ' . wp_json_encode( admin_url( 'admin-ajax.php', 'relative' ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ";\n";
 		}
 
-		?>
-
+		$script .= <<<'JS'
 		( function() {
 			var initialized = [];
 			var initialize  = function() {
@@ -1720,8 +1750,8 @@ final class _WP_Editors {
 				}
 			}
 		}());
-		</script>
-		<?php
+		JS;
+		wp_print_inline_script_tag( $script );
 
 		if ( in_array( 'wplink', self::$plugins, true ) || in_array( 'link', self::$qt_buttons, true ) ) {
 			self::wp_link_dialog();
