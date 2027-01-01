@@ -3796,7 +3796,15 @@ function wp_kses_decode_entities( $content ) {
  * @return string
  */
 function _wp_kses_decode_entities_chr( $matches ) {
-	return chr( $matches[1] );
+	$codepoint = (int) $matches[1];
+
+	// A byte is 0-255. Anything else (including a value larger than PHP_INT_MAX,
+	// which would otherwise throw a TypeError from chr()) is not a decodable byte.
+	if ( $codepoint < 0 || $codepoint > 255 ) {
+		return $matches[0];
+	}
+
+	return chr( $codepoint );
 }
 
 /**
@@ -3810,6 +3818,12 @@ function _wp_kses_decode_entities_chr( $matches ) {
  * @return string
  */
 function _wp_kses_decode_entities_chr_hexdec( $matches ) {
+	// A byte is 0x00-0xFF: at most two significant hex digits. A longer value is out
+	// of range, and passing it to hexdec()/chr() errors as of PHP 8.6, so bail first.
+	if ( strlen( ltrim( $matches[1], '0' ) ) > 2 ) {
+		return $matches[0];
+	}
+
 	return chr( hexdec( $matches[1] ) );
 }
 
