@@ -119,7 +119,7 @@ EditAttachments = MediaFrame.extend(/** @lends wp.media.view.MediaFrame.EditAtta
 				// Remove the keydown event.
 				$( 'body' ).off( 'keydown.media-modal' );
 				// Move focus back to the original item in the grid if possible.
-				$( 'li.attachment[data-id="' + this.model.get( 'id' ) +'"]' ).trigger( 'focus' );
+				$( 'li.attachment[data-id="' + ( this.library.at( this.getCurrentIndex() ) || this.model ).id + '"]' ).trigger( 'focus' );
 				this.resetRoute();
 				// Cancel any pending navigation announcement.
 				this.announceMediaItemDebounced.cancel();
@@ -257,7 +257,18 @@ EditAttachments = MediaFrame.extend(/** @lends wp.media.view.MediaFrame.EditAtta
 	},
 
 	getCurrentIndex: function() {
-		return this.library.indexOf( this.model );
+		var index = this.library.indexOf( this.model ),
+			versionIds;
+
+		// The library only lists the current version of an image, so use its position for the others.
+		if ( -1 === index ) {
+			versionIds = _.pluck( this.model.get( 'versions' ), 'id' );
+			index = this.library.findIndex( function( attachment ) {
+				return _.contains( versionIds, attachment.id );
+			} );
+		}
+
+		return index;
 	},
 
 	hasNext: function() {

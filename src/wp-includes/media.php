@@ -4608,6 +4608,87 @@ function wp_plupload_default_settings() {
 }
 
 /**
+ * Prepares the versions of an attachment for JS and for the Media Library screens.
+ *
+ * @since 7.3.0
+ *
+ * @see wp_get_attachment_version_ids()
+ *
+ * @param int $attachment_id ID of any version.
+ * @return array<int, array<string, mixed>> {
+ *     The versions the current user can read, oldest first. Empty when there is no other version.
+ *
+ *     @type array ...$0 {
+ *         @type int    $id            Attachment ID.
+ *         @type string $label         Name of the version: 'Original', or 'Edit' and a number.
+ *         @type bool   $isOriginal    Whether this is the image that was uploaded.
+ *         @type bool   $isCurrent     Whether the Media Library lists this version.
+ *         @type bool   $canSetCurrent Whether the current user can make this the current version.
+ *         @type int    $width         Width in pixels.
+ *         @type int    $height        Height in pixels.
+ *         @type string $dateFormatted Date the version was created.
+ *         @type string $thumbnail     URL of a preview image.
+ *     }
+ * }
+ *
+ * @phpstan-return list<array{
+ *     id: int,
+ *     label: string,
+ *     isOriginal: bool,
+ *     isCurrent: bool,
+ *     canSetCurrent: bool,
+ *     width: int,
+ *     height: int,
+ *     dateFormatted: string,
+ *     thumbnail: string,
+ * }>
+ */
+function wp_prepare_attachment_versions_for_js( int $attachment_id ): array {
+	$version_ids = array_filter(
+		wp_get_attachment_version_ids( $attachment_id ),
+		static function ( int $version_id ): bool {
+			return current_user_can( 'read_post', $version_id );
+		}
+	);
+
+	if ( count( $version_ids ) < 2 ) {
+		return array();
+	}
+
+	$current_id  = wp_get_current_attachment_version_id( $attachment_id );
+	$edit_number = 0;
+	$versions    = array();
+
+	foreach ( $version_ids as $version_id ) {
+		$metadata = wp_get_attachment_metadata( $version_id );
+
+		// Edits record the image they were made from. Uploads do not.
+		$is_original = empty( $metadata['parent_image'] );
+
+		if ( ! $is_original ) {
+			++$edit_number;
+		}
+
+		$versions[] = array(
+			'id'            => $version_id,
+			'label'         => $is_original
+				? __( 'Original' )
+				/* translators: %d: Position of the edit, starting at 1. */
+				: sprintf( __( 'Edit %d' ), $edit_number ),
+			'isOriginal'    => $is_original,
+			'isCurrent'     => $version_id === $current_id,
+			'canSetCurrent' => _wp_can_set_current_attachment_version( $version_id ),
+			'width'         => (int) ( $metadata['width'] ?? 0 ),
+			'height'        => (int) ( $metadata['height'] ?? 0 ),
+			'dateFormatted' => (string) get_the_date( '', $version_id ),
+			'thumbnail'     => (string) wp_get_attachment_image_url( $version_id, 'medium' ),
+		);
+	}
+
+	return $versions;
+}
+
+/**
  * Prepares an attachment post object for JS, where it is expected
  * to be JSON-encoded and fit into an Attachment model.
  *
@@ -4703,6 +4784,7 @@ function wp_prepare_attachment_for_js( $attachment ) {
 			'edit'   => false,
 		),
 		'editLink'      => false,
+		'versions'      => wp_prepare_attachment_versions_for_js( $attachment->ID ),
 		'meta'          => false,
 	);
 

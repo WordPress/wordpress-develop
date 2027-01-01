@@ -373,6 +373,7 @@ function wp_print_media_templates() {
 
 	<?php // Template for the Attachment Details two columns layout. ?>
 	<script type="text/html" id="tmpl-attachment-details-two-column">
+		<# var version = _.findWhere( data.versions, { id: data.id } ); #>
 		<div class="attachment-media-view {{ data.orientation }}">
 			<?php
 			if ( isset( $_GET['error'] ) && 'deprecated' === $_GET['error'] ) {
@@ -422,6 +423,9 @@ function wp_print_media_templates() {
 				<# } #>
 
 				<div class="attachment-actions">
+					<# if ( version && version.canSetCurrent && ! version.isCurrent ) { #>
+					<button type="button" class="button button-primary set-current-version"><?php _e( 'Set as current version' ); ?></button>
+					<# } #>
 					<# if ( 'image' === data.type && ! data.uploading && data.sizes && data.can.save ) { #>
 					<button type="button" class="button edit-attachment"><?php _e( 'Edit Image' ); ?></button>
 					<# } else if ( 'pdf' === data.subtype && data.sizes ) { #>
@@ -429,6 +433,40 @@ function wp_print_media_templates() {
 					<# } #>
 				</div>
 			</div>
+			<# if ( version ) { #>
+			<div class="attachment-versions">
+				<h2><?php _e( 'Versions' ); ?></h2>
+				<p>
+					<?php _e( 'Select a version to view it. The current version is the one listed in the Media Library.' ); ?>
+					<?php _e( 'Posts and pages that already use another version do not change.' ); ?>
+				</p>
+				<div class="attachment-versions-error notice notice-error inline hidden"><p></p></div>
+				<ul>
+					<# _.each( data.versions, function( item ) { #>
+					<li>
+						<button type="button" class="attachment-version" data-version-id="{{ item.id }}" <# if ( item.id === data.id ) { #>aria-current="true"<# } #>>
+							<span class="attachment-version-thumbnail"><img src="{{ item.thumbnail }}" alt="" /></span>
+							<span class="attachment-version-label">
+								<strong>{{ item.label }}</strong>
+								<# if ( item.isCurrent ) { #>
+								<span class="attachment-version-current"><?php _ex( 'Current', 'attachment version' ); ?></span>
+								<# } #>
+							</span>
+							<# if ( item.width && item.height ) { #>
+							<span>
+								<?php
+								/* translators: 1: A number of pixels wide, 2: A number of pixels tall. */
+								printf( __( '%1$s by %2$s pixels' ), '{{ item.width }}', '{{ item.height }}' );
+								?>
+							</span>
+							<# } #>
+							<span>{{ item.dateFormatted }}</span>
+						</button>
+					</li>
+					<# } ); #>
+				</ul>
+			</div>
+			<# } #>
 		</div>
 		<div class="attachment-info">
 			<span class="settings-save-status" role="status">
@@ -458,6 +496,18 @@ function wp_print_media_templates() {
 							<a href="{{ data.uploadedToLink }}">{{ data.uploadedToTitle }}</a>
 						<# } else { #>
 							{{ data.uploadedToTitle }}
+						<# } #>
+					</div>
+				<# } #>
+				<# if ( version ) { #>
+					<div class="version"><strong><?php _e( 'Version:' ); ?></strong>
+						<# if ( version.isCurrent ) { #>
+							<?php
+							/* translators: %s: Name of the version, for example 'Original' or 'Edit 2'. */
+							printf( __( '%s (current)' ), '{{ version.label }}' );
+							?>
+						<# } else { #>
+							{{ version.label }}
 						<# } #>
 					</div>
 				<# } #>
@@ -585,10 +635,10 @@ function wp_print_media_templates() {
 						<# if ( 'trash' === data.status ) { #>
 							<button type="button" class="button-link untrash-attachment"><?php _e( 'Restore from Trash' ); ?></button>
 						<# } else { #>
-							<button type="button" class="button-link trash-attachment"><?php _e( 'Move to Trash' ); ?></button>
+							<button type="button" class="button-link trash-attachment"><# if ( version ) { #><?php _e( 'Move this version to Trash' ); ?><# } else { #><?php _e( 'Move to Trash' ); ?><# } #></button>
 						<# } #>
 					<?php else : ?>
-						<button type="button" class="button-link delete-attachment"><?php _e( 'Delete permanently' ); ?></button>
+						<button type="button" class="button-link delete-attachment"><# if ( version ) { #><?php _e( 'Delete this version permanently' ); ?><# } else { #><?php _e( 'Delete permanently' ); ?><# } #></button>
 					<?php endif; ?>
 				<# } #>
 			</div>
@@ -624,6 +674,9 @@ function wp_print_media_templates() {
 					</div>
 				<# } #>
 			</div>
+			<# if ( data.versionsLabel ) { #>
+				<span class="attachment-versions-badge" id="attachment-versions-badge-{{ data.id }}"><span class="dashicons dashicons-backup" aria-hidden="true"></span> {{ data.versionsLabel }}</span>
+			<# } #>
 			<# if ( data.buttons.close ) { #>
 				<button type="button" class="button-link attachment-close"><span class="media-modal-icon" aria-hidden="true"></span><span class="screen-reader-text">
 					<?php

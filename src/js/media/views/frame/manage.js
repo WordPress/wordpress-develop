@@ -86,7 +86,46 @@ Manage = MediaFrame.extend(/** @lends wp.media.view.MediaFrame.Manage.prototype 
 		this.render();
 		this.bindSearchHandler();
 
+		this.listenTo( wp.media.model.Attachments.all, 'destroy', this.replaceDeletedVersion );
+
 		wp.media.frames.browse = this;
+	},
+
+	/**
+	 * Lists the new current version of an image after the listed one is deleted.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {wp.media.model.Attachment} deleted The deleted attachment.
+	 */
+	replaceDeletedVersion: function( deleted ) {
+		var library = this.state().get( 'library' ),
+			ids = _.without( _.pluck( deleted.get( 'versions' ), 'id' ), deleted.id ),
+			remaining;
+
+		if ( ! ids.length ) {
+			return;
+		}
+
+		// This fails when the other versions were deleted too. There is nothing to list then.
+		remaining = wp.media.attachment( ids[0] );
+		remaining.fetch().done( function() {
+			var versions = remaining.get( 'versions' ),
+				current = _.findWhere( versions, { isCurrent: true } ),
+				attachment = current ? wp.media.attachment( current.id ) : remaining;
+
+			_.each( ids, function( id ) {
+				var version = wp.media.model.Attachments.all.get( id );
+
+				if ( version ) {
+					version.set( 'versions', versions );
+				}
+			} );
+
+			$.when( attachment.get( 'url' ) || attachment.fetch() ).done( function() {
+				library.showVersion( attachment );
+			} );
+		} );
 	},
 
 	/**

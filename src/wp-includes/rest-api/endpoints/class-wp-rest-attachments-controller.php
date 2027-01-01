@@ -1378,6 +1378,15 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		update_post_meta( $new_attachment_id, '_wp_attachment_edit_root_id', $edit_root_id );
 
 		/**
+		 * Forget any earlier choice, so the new edit becomes the current version.
+		 *
+		 * @var positive-int $edit_root_id
+		 */
+		if ( current_user_can( 'edit_post', $edit_root_id ) ) {
+			delete_post_meta( $edit_root_id, '_wp_attachment_current_version_id' );
+		}
+
+		/**
 		 * Filters the meta data for the new image created by editing an existing image.
 		 *
 		 * @since 5.5.0

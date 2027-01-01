@@ -115,6 +115,11 @@ class WP_Media_List_Table extends WP_List_Table {
 			$not_in = array_merge( array_values( $_REQUEST['post__not_in'] ), $not_in );
 		}
 
+		// List every image once, as its current version.
+		/** @var array<string, mixed> $query_vars */
+		$query_vars = wp_edit_attachments_query_vars( $_REQUEST );
+		$not_in     = array_merge( $not_in, _wp_get_superseded_attachment_ids( $query_vars ) );
+
 		if ( ! empty( $not_in ) ) {
 			$_REQUEST['post__not_in'] = $not_in;
 		}
@@ -368,6 +373,10 @@ class WP_Media_List_Table extends WP_List_Table {
 		$posts_columns['title']  = _x( 'File', 'column name' );
 		$posts_columns['author'] = __( 'Author' );
 
+		if ( _wp_get_attachment_version_groups() ) {
+			$posts_columns['versions'] = _x( 'Versions', 'column name' );
+		}
+
 		$taxonomies = get_taxonomies_for_attachments( 'objects' );
 		$taxonomies = wp_filter_object_list( $taxonomies, array( 'show_admin_column' => true ), 'and', 'name' );
 
@@ -548,6 +557,31 @@ class WP_Media_List_Table extends WP_List_Table {
 		} else {
 			echo '<span aria-hidden="true">&#8212;</span><span class="screen-reader-text">' . __( '(no author)' ) . '</span>';
 		}
+	}
+
+	/**
+	 * Handles the versions column output.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_Post $post The current WP_Post object.
+	 */
+	public function column_versions( WP_Post $post ): void {
+		$versions = $this->is_trash ? array() : wp_prepare_attachment_versions_for_js( $post->ID );
+
+		if ( ! $versions ) {
+			echo '<span aria-hidden="true">&#8212;</span><span class="screen-reader-text">' . __( 'No other versions' ) . '</span>';
+			return;
+		}
+
+		$edits = count( wp_list_filter( $versions, array( 'isOriginal' => false ) ) );
+
+		printf(
+			'<button type="button" class="button-link attachment-versions-toggle hide-if-no-js" aria-expanded="false" aria-controls="attachment-versions-%1$d"><span class="dashicons dashicons-backup" aria-hidden="true"></span> %2$s</button>',
+			$post->ID,
+			/* translators: %s: Number of edited versions of an image. */
+			sprintf( _n( '%s edit', '%s edits', $edits ), number_format_i18n( $edits ) )
+		);
 	}
 
 	/**
@@ -776,6 +810,15 @@ class WP_Media_List_Table extends WP_List_Table {
 				<?php $this->single_row_columns( $post ); ?>
 			</tr>
 			<?php
+			if ( ! $this->is_trash && wp_prepare_attachment_versions_for_js( $post->ID ) ) {
+				// The extra hidden row keeps the striping of the rows below.
+				?>
+				<tr class="hidden"></tr>
+				<tr id="attachment-versions-<?php echo $post->ID; ?>" class="attachment-versions-row hidden">
+					<td colspan="<?php echo $this->get_column_count(); ?>"><?php wp_attachment_versions_list( $post->ID ); ?></td>
+				</tr>
+				<?php
+			}
 		endwhile;
 	}
 
@@ -800,7 +843,8 @@ class WP_Media_List_Table extends WP_List_Table {
 	 * @return array<string, string> An array of row actions.
 	 */
 	private function _get_row_actions( $post, $att_title ) {
-		$actions = array();
+		$actions      = array();
+		$has_versions = (bool) wp_get_attachment_version_ids( $post->ID );
 
 		if ( ! $this->is_trash && current_user_can( 'edit_post', $post->ID ) ) {
 			$actions['edit'] = sprintf(
@@ -826,8 +870,8 @@ class WP_Media_List_Table extends WP_List_Table {
 					'<a href="%s" class="submitdelete aria-button-if-js" aria-label="%s">%s</a>',
 					esc_url( wp_nonce_url( "post.php?action=trash&amp;post=$post->ID", 'trash-post_' . $post->ID ) ),
 					/* translators: %s: Attachment title. */
-					esc_attr( sprintf( __( 'Move &#8220;%s&#8221; to the Trash' ), $att_title ) ),
-					_x( 'Trash', 'verb' )
+					esc_attr( sprintf( $has_versions ? __( 'Move this version of &#8220;%s&#8221; to the Trash' ) : __( 'Move &#8220;%s&#8221; to the Trash' ), $att_title ) ),
+					$has_versions ? __( 'Trash This Version' ) : _x( 'Trash', 'verb' )
 				);
 			}
 
@@ -839,8 +883,8 @@ class WP_Media_List_Table extends WP_List_Table {
 					esc_url( wp_nonce_url( "post.php?action=delete&amp;post=$post->ID", 'delete-post_' . $post->ID ) ),
 					$show_confirmation,
 					/* translators: %s: Attachment title. */
-					esc_attr( sprintf( __( 'Delete &#8220;%s&#8221; permanently' ), $att_title ) ),
-					__( 'Delete Permanently' )
+					esc_attr( sprintf( $has_versions ? __( 'Delete this version of &#8220;%s&#8221; permanently' ) : __( 'Delete &#8220;%s&#8221; permanently' ), $att_title ) ),
+					$has_versions ? __( 'Delete This Version' ) : __( 'Delete Permanently' )
 				);
 			}
 		}

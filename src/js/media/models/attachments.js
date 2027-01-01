@@ -308,6 +308,25 @@ var Attachments = Backbone.Collection.extend(/** @lends wp.media.model.Attachmen
 	_validateAllHandler: function( attachments, options ) {
 		return this.validateAll( attachments, options );
 	},
+
+	/**
+	 * Lists one version of an image in place of the others.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param {wp.media.model.Attachment} attachment The version to list.
+	 */
+	showVersion: function( attachment ) {
+		var ids = _.without( _.pluck( attachment.get( 'versions' ), 'id' ), attachment.id );
+
+		// Removing an attachment from a mirrored collection leaves it in this one, and the reverse.
+		_.each( _.compact( [ this.mirroring, this ] ), function( collection ) {
+			collection.remove( collection.filter( function( other ) {
+				return _.contains( ids, other.id );
+			} ) );
+			collection.add( attachment );
+		} );
+	},
 	/**
 	 * Starts mirroring another attachments collection, clearing out any models already in the collection.
 	 *

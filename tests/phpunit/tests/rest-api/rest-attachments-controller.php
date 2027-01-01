@@ -7178,6 +7178,43 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * @requires function imagejpeg
+	 */
+	public function test_editing_an_image_makes_the_new_edit_current(): void {
+		wp_set_current_user( self::$superadmin_id );
+		$attachment = self::factory()->attachment->create_upload_object( self::$test_file );
+		$this->assertIsInt( $attachment );
+		$this->edit_image_and_get_new_id( $attachment );
+		wp_set_current_attachment_version( $attachment );
+
+		$edited = $this->edit_image_and_get_new_id( $attachment );
+
+		$this->assertSame( $edited, wp_get_current_attachment_version_id( $attachment ) );
+	}
+
+	/**
+	 * @requires function imagejpeg
+	 */
+	public function test_editing_a_copy_keeps_the_chosen_version_of_an_image_the_user_cannot_edit(): void {
+		wp_set_current_user( self::$superadmin_id );
+		$attachment = self::factory()->attachment->create_upload_object( self::$test_file );
+		$this->assertIsInt( $attachment );
+		$copy = $this->edit_image_and_get_new_id( $attachment );
+		wp_update_post(
+			array(
+				'ID'          => $copy,
+				'post_author' => self::$author_id,
+			)
+		);
+		wp_set_current_attachment_version( $attachment );
+
+		wp_set_current_user( self::$author_id );
+		$this->edit_image_and_get_new_id( $copy );
+
+		$this->assertSame( $attachment, wp_get_current_attachment_version_id( $attachment ) );
+	}
+
+	/**
 	 * @ticket 65987
 	 */
 	public function test_edit_root_schema() {
