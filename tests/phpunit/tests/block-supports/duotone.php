@@ -250,7 +250,6 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	/**
 	 * Tests that a number is limited to the given range.
 	 *
-	 * @ticket 64113
 	 * @dataProvider data_colord_clamp
 	 * @covers ::colord_clamp
 	 */
@@ -283,7 +282,6 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	/**
 	 * Tests that a hue is normalized to a positive angle of at most 360 degrees.
 	 *
-	 * @ticket 64113
 	 * @dataProvider data_colord_clamp_hue
 	 * @covers ::colord_clamp_hue
 	 */
@@ -317,7 +315,6 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	/**
 	 * Tests that hex colors are converted to RGBA values.
 	 *
-	 * @ticket 64113
 	 * @dataProvider data_colord_parse_hex
 	 * @covers ::colord_parse_hex
 	 */
@@ -408,7 +405,6 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	/**
 	 * Tests that RGB[A] color strings are converted to RGBA values.
 	 *
-	 * @ticket 64113
 	 * @dataProvider data_colord_parse_rgba_string
 	 * @covers ::colord_parse_rgba_string
 	 */
@@ -510,7 +506,6 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	/**
 	 * Tests that HSL[A] color strings are converted to RGBA values.
 	 *
-	 * @ticket 64113
 	 * @dataProvider data_colord_parse_hsla_string
 	 * @covers ::colord_parse_hsla_string
 	 */
@@ -649,7 +644,6 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 	/**
 	 * Tests that each supported color format is recognized.
 	 *
-	 * @ticket 64113
 	 * @dataProvider data_colord_parse
 	 * @covers ::colord_parse
 	 */
