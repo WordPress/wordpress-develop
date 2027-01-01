@@ -266,6 +266,7 @@ function update_metadata( $meta_type, $object_id, $meta_key, $meta_value, $prev_
 	if ( empty( $meta_ids ) ) {
 		return add_metadata( $meta_type, $object_id, $raw_meta_key, $passed_value );
 	}
+	$meta_ids = array_map( 'intval', $meta_ids );
 
 	$_meta_value = $meta_value;
 	$meta_value  = maybe_serialize( $meta_value );
@@ -496,10 +497,12 @@ function delete_metadata( $meta_type, $object_id, $meta_key, $meta_value = '', $
 	 *
 	 * @since 3.1.0
 	 *
-	 * @param string[] $meta_ids    An array of metadata entry IDs to delete.
-	 * @param int      $object_id   ID of the object metadata is for.
-	 * @param string   $meta_key    Metadata key.
-	 * @param mixed    $_meta_value Metadata value.
+	 * @param array<int|string> $meta_ids    An array of metadata entry IDs to delete.
+	 * @param int               $object_id   ID of the object metadata is for.
+	 * @param string            $meta_key    Metadata key.
+	 * @param mixed             $_meta_value Metadata value.
+	 *
+	 * @phpstan-param non-empty-list<int|decimal-int-string> $meta_ids
 	 */
 	do_action( "delete_{$meta_type}_meta", $meta_ids, $object_id, $meta_key, $_meta_value );
 
@@ -546,10 +549,12 @@ function delete_metadata( $meta_type, $object_id, $meta_key, $meta_value = '', $
 	 *
 	 * @since 2.9.0
 	 *
-	 * @param string[] $meta_ids    An array of metadata entry IDs to delete.
-	 * @param int      $object_id   ID of the object metadata is for.
-	 * @param string   $meta_key    Metadata key.
-	 * @param mixed    $_meta_value Metadata value.
+	 * @param array<int|string> $meta_ids    An array of metadata entry IDs to delete.
+	 * @param int               $object_id   ID of the object metadata is for.
+	 * @param string            $meta_key    Metadata key.
+	 * @param mixed             $_meta_value Metadata value.
+	 *
+	 * @phpstan-param non-empty-list<int|decimal-int-string> $meta_ids
 	 */
 	do_action( "deleted_{$meta_type}_meta", $meta_ids, $object_id, $meta_key, $_meta_value );
 
