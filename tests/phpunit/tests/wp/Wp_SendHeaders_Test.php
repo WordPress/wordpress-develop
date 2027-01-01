@@ -84,4 +84,24 @@ class Wp_SendHeaders_Test extends WP_UnitTestCase {
 		$this->assertFalse( $password_status_with_password );
 		$this->assertArrayHasKey( 'Cache-Control', $headers_with_password );
 	}
+
+	/**
+	 * Tests that an array feed query var is not treated as a feed.
+	 *
+	 * @ticket 64507
+	 */
+	public function test_send_headers_ignores_array_feed_query_var() {
+		add_filter(
+			'wp_headers',
+			function ( $headers ) {
+				$this->headers_sent = $headers;
+				return $headers;
+			}
+		);
+
+		$this->go_to( home_url( '/?feed[]=rss2' ) );
+
+		$this->assertArrayHasKey( 'Content-Type', $this->headers_sent );
+		$this->assertStringStartsWith( get_option( 'html_type' ), $this->headers_sent['Content-Type'] );
+	}
 }
