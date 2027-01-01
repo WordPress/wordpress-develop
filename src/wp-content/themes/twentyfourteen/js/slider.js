@@ -105,14 +105,12 @@
 					var type = 'control-paging',
 						j = 1,
 						item,
-						slide,
 						i;
 
 					slider.controlNavScaffold = $( '<ol class="' + namespace + 'control-nav ' + namespace + type + '"></ol>' );
 
 					if ( slider.pagingCount > 1 ) {
 						for ( i = 0; i < slider.pagingCount; i++ ) {
-							slide = slider.slides.eq( i );
 							item = '<a>' + j + '</a>';
 							slider.controlNavScaffold.append( '<li>' + item + '</li>' );
 							j++;

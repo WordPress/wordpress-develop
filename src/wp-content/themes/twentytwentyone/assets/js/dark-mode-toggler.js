@@ -1,4 +1,5 @@
-function toggleDarkMode() { // jshint ignore:line
+/* exported toggleDarkMode */
+function toggleDarkMode() {
 	var toggler = document.getElementById( 'dark-mode-toggler' );
 
 	if ( 'false' === toggler.getAttribute( 'aria-pressed' ) ) {

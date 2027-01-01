@@ -66,7 +66,7 @@
 				height = parseInt( data.value, 10 );
 				if ( height > 1000 ) {
 					height = 1000;
-				} else if ( ~~height < 200 ) {
+				} else if ( isNaN( height ) || height < 200 ) {
 					height = 200;
 				}
 

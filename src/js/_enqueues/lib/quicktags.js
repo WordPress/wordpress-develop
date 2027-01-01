@@ -27,8 +27,6 @@
 
 window.edButtons = [];
 
-/* jshint ignore:start */
-
 /**
  * Back-compat
  *
@@ -47,8 +45,6 @@ window.edShowButton = function(){};
 window.edShowLinks = function(){};
 window.edSpell = function(){};
 window.edToolbar = function(){};
-
-/* jshint ignore:end */
 
 (function(){
 	// Private stuff is prefixed with an underscore.
@@ -260,11 +256,10 @@ window.edToolbar = function(){};
 		 * @param {string} instanceId The ID of the Quicktags instance to initialize buttons for.
 		 */
 		function _init( instanceId ) {
-			var canvas, name, settings, theButtons, html, ed, id, i, use,
+			var name, settings, theButtons, html, ed, id, i, use,
 				defaults = ',strong,em,link,block,del,ins,img,ul,ol,li,code,more,close,';
 
 			ed = t.instances[instanceId];
-			canvas = ed.canvas;
 			name = ed.name;
 			settings = ed.settings;
 			html = '';

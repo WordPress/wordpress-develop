@@ -53,7 +53,6 @@ on:
       - '!tests/e2e/**.js'
       - '!tests/performance/**.js'
       - '!tools/**'
-      - '!.eslintrc-jsdoc.js'
       - '!.prettierrc.js'
       - '!eslint.config.js'
       # Other workflows do not affect these tests.
@@ -67,7 +66,6 @@ on:
       - 'tools/gutenberg/**'
       - 'tools/vendors/**'
       - 'tools/webpack/**'
-      - '.jshintrc'
       - 'tests/qunit/**'
       - '.github/actions/setup-npm/**'
       - '.github/workflows/javascript-tests.yml'

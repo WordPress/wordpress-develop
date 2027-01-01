@@ -1805,7 +1805,7 @@
 			$item;
 
 			if( ! $items.length ) {
-				let noResults = wp.i18n.__( 'No results found.' );
+				const noResults = wp.i18n.__( 'No results found.' );
 				const li = $( '<li>' );
 				const p = $( '<p>', { text: noResults } );
 				li.append( p );

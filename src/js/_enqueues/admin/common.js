@@ -7,11 +7,10 @@
 /**
  * Adds common WordPress functionality to the window.
  *
- * @param {JQueryStatic} $         The jQuery object.
- * @param {Object}       window    The window object.
- * @param {*}            undefined Unused.
+ * @param {JQueryStatic} $      The jQuery object.
+ * @param {Object}       window The window object.
  */
-( function( $, window, undefined ) {
+( function( $, window ) {
 	var $document = $( document ),
 		$window = $( window ),
 		$body = $( document.body ),
@@ -1292,7 +1291,7 @@ $( function() {
 		dismissible = ( data.dismissible && data.dismissible === true ) ? ' is-dismissible' : '';
 		type        = ( data.type ) ? data.type : 'info';
 
-		$adminNotice = '<div id="' + data.id + '" class="notice notice-' + data.type + dismissible + '"><p>' + data.message + '</p></div>';
+		$adminNotice = '<div id="' + data.id + '" class="notice notice-' + type + dismissible + '"><p>' + data.message + '</p></div>';
 
 		// Check if this admin notice already exists.
 		if ( ! $notice.length ) {
