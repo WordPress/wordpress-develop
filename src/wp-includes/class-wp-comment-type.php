@@ -22,6 +22,7 @@
  *     labels?:             string[],
  *     description?:        string,
  *     exclude_by_default?: bool,
+ *     render_callback?:    callable|null,
  *     _builtin?:           bool,
  *     ...
  * }

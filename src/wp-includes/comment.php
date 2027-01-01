@@ -467,6 +467,7 @@ function create_initial_comment_types(): void {
  *     labels?:             string[],
  *     description?:        string,
  *     exclude_by_default?: bool,
+ *     render_callback?:    callable|null,
  *     _builtin?:           bool,
  *     ...
  * } $args
