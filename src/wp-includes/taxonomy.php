@@ -3343,10 +3343,15 @@ function wp_unique_term_slug( $slug, $term ) {
 			$slug = wp_truncate_slug( $slug . $parent_suffix, 200 );
 		}
 
+		$taxonomy_join = '';
+		if ( get_option( 'db_version' ) >= 30133 ) {
+			$taxonomy_join = $wpdb->prepare( " INNER JOIN $wpdb->term_taxonomy AS tt ON t.term_id = tt.term_id AND tt.taxonomy = %s", $term->taxonomy );
+		}
+
 		if ( ! empty( $term->term_id ) ) {
-			$query = $wpdb->prepare( "SELECT slug FROM $wpdb->terms WHERE slug = %s AND term_id != %d", $slug, $term->term_id );
+			$query = $wpdb->prepare( "SELECT t.slug FROM $wpdb->terms AS t$taxonomy_join WHERE t.slug = %s AND t.term_id != %d", $slug, $term->term_id ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		} else {
-			$query = $wpdb->prepare( "SELECT slug FROM $wpdb->terms WHERE slug = %s", $slug );
+			$query = $wpdb->prepare( "SELECT t.slug FROM $wpdb->terms AS t$taxonomy_join WHERE t.slug = %s", $slug ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		}
 
 		if ( $wpdb->get_var( $query ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
@@ -3356,7 +3361,7 @@ function wp_unique_term_slug( $slug, $term ) {
 				$numeric_suffix = "-$num";
 				$alt_slug       = wp_truncate_slug( $slug, 200 - strlen( $numeric_suffix ) ) . $numeric_suffix;
 				++$num;
-				$slug_check = $wpdb->get_var( $wpdb->prepare( "SELECT slug FROM $wpdb->terms WHERE slug = %s", $alt_slug ) );
+				$slug_check = $wpdb->get_var( $wpdb->prepare( "SELECT t.slug FROM $wpdb->terms AS t$taxonomy_join WHERE t.slug = %s", $alt_slug ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			} while ( $slug_check );
 			$slug = $alt_slug;
 		}
