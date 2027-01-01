@@ -4351,11 +4351,15 @@
 		},
 
 		pausePlayer: function () {
-			this.player && this.player.pause();
+			if ( this.player ) {
+				this.player.pause();
+			}
 		},
 
 		cleanupPlayer: function () {
-			this.player && wp.media.mixin.removePlayer( this.player );
+			if ( this.player ) {
+				wp.media.mixin.removePlayer( this.player );
+			}
 		},
 
 		/**

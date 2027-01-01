@@ -2171,7 +2171,11 @@
 		} else {
 			$notice = $( '.theme-info .notice' ).add( $theme.find( '.notice' ) );
 
-			$( 'body.modal-open' ).length ? $( '.load-customize:visible' ).trigger( 'focus' ) : $theme.find( '.load-customize' ).trigger( 'focus');
+			if ( $( 'body.modal-open' ).length ) {
+				$( '.load-customize:visible' ).trigger( 'focus' );
+			} else {
+				$theme.find( '.load-customize' ).trigger( 'focus' );
+			}
 		}
 
 		wp.updates.addAdminNotice( {

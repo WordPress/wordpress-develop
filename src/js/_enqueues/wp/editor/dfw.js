@@ -186,7 +186,9 @@
 				 * @return {void}
 				 */
 				hideFloatPanels = _.debounce( function() {
-					! $( '.mce-floatpanel:hover' ).length && window.tinymce.ui.FloatPanel.hideAll();
+					if ( ! $( '.mce-floatpanel:hover' ).length ) {
+						window.tinymce.ui.FloatPanel.hideAll();
+					}
 					$( '.mce-tooltip' ).hide();
 				}, 1000, true );
 
@@ -861,7 +863,9 @@
 			mceBind();
 
 			// Adjust when entering or exiting fullscreen mode.
-			fullscreen && fullscreen.pubsub.subscribe( 'hidden', fullscreenHide );
+			if ( fullscreen ) {
+				fullscreen.pubsub.subscribe( 'hidden', fullscreenHide );
+			}
 
 			if ( mceEditor ) {
 				mceEditor.settings.wp_autoresize_on = true;
@@ -913,11 +917,15 @@
 			mceUnbind();
 
 			// Adjust when entering or exiting fullscreen mode.
-			fullscreen && fullscreen.pubsub.unsubscribe( 'hidden', fullscreenHide );
+			if ( fullscreen ) {
+				fullscreen.pubsub.unsubscribe( 'hidden', fullscreenHide );
+			}
 
 			// Reset all CSS.
 			$.each( [ $visualTop, $textTop, $tools, $menuBar, $bottom, $statusBar, $contentWrap, $visualEditor, $textEditor, $sideSortables ], function( i, element ) {
-				element && element.attr( 'style', '' );
+				if ( element ) {
+					element.attr( 'style', '' );
+				}
 			});
 
 			fixedTop = fixedBottom = fixedSideTop = fixedSideBottom = false;

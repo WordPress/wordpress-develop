@@ -1769,7 +1769,11 @@ module.exports = function(grunt) {
 
 			if ( set.length ) {
 				fs.stat( dir = set.shift(), function( error ) {
-					error ? find( set ) : run( path.basename( dir ).substr( 1 ) );
+					if ( error ) {
+						find( set );
+					} else {
+						run( path.basename( dir ).substr( 1 ) );
+					}
 				} );
 			} else {
 				runAllTasks();

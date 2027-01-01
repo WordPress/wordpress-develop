@@ -551,11 +551,15 @@ jQuery( function($) {
 
 	// Multiple taxonomies.
 	if ( $('#tagsdiv-post_tag').length ) {
-		window.tagBox && window.tagBox.init();
+		if ( window.tagBox ) {
+			window.tagBox.init();
+		}
 	} else {
 		$('.meta-box-sortables').children('div.postbox').each(function(){
 			if ( this.id.indexOf('tagsdiv-') === 0 ) {
-				window.tagBox && window.tagBox.init();
+				if ( window.tagBox ) {
+					window.tagBox.init();
+				}
 				return false;
 			}
 		});
@@ -1281,7 +1285,9 @@ jQuery( function($) {
 				return;
 			}
 
-			wp.autosave && wp.autosave.server.triggerSave();
+			if ( wp.autosave ) {
+				wp.autosave.server.triggerSave();
+			}
 			event.preventDefault();
 		}
 	});

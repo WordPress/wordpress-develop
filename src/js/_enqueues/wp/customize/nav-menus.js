@@ -1677,17 +1677,17 @@
 				totalMenuItems = $( '#menu-to-edit li' ).length;
 
 			if ( isPrimaryMenuItem ) {
-				primaryItems = $( '.menu-item-depth-0' ),
-				itemPosition = primaryItems.index( menuItem ) + 1,
-				totalMenuItems = primaryItems.length,
+				primaryItems = $( '.menu-item-depth-0' );
+				itemPosition = primaryItems.index( menuItem ) + 1;
+				totalMenuItems = primaryItems.length;
 				// String together help text for primary menu items.
 				title = menus.menuFocus.replace( '%1$s', itemName ).replace( '%2$s', menuItemType ).replace( '%3$d', itemPosition ).replace( '%4$d', totalMenuItems );
 			} else {
-				parentItem = menuItem.prevAll( '.menu-item-depth-' + parseInt( depth - 1, 10 ) ).first(),
-				parentItemId = parentItem.find( '.menu-item-data-db-id' ).val(),
-				parentItemName = parentItem.find( '.menu-item-title' ).text(),
-				subItems = $( '.menu-item .menu-item-data-parent-id[value="' + parentItemId + '"]' ),
-				totalSubItems = subItems.length,
+				parentItem = menuItem.prevAll( '.menu-item-depth-' + parseInt( depth - 1, 10 ) ).first();
+				parentItemId = parentItem.find( '.menu-item-data-db-id' ).val();
+				parentItemName = parentItem.find( '.menu-item-title' ).text();
+				subItems = $( '.menu-item .menu-item-data-parent-id[value="' + parentItemId + '"]' );
+				totalSubItems = subItems.length;
 				itemPosition = $( subItems.parents( '.menu-item' ).get().reverse() ).index( menuItem ) + 1;
 
 				// String together help text for sub menu items.

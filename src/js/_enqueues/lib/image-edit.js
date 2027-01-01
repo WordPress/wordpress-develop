@@ -679,9 +679,9 @@
 		};
 
 		if ( 'scale' === action ) {
-			w = $('#imgedit-scale-width-' + postid),
-			h = $('#imgedit-scale-height-' + postid),
-			fw = t.intval(w.val()),
+			w = $('#imgedit-scale-width-' + postid);
+			h = $('#imgedit-scale-height-' + postid);
+			fw = t.intval(w.val());
 			fh = t.intval(h.val());
 
 			if ( fw < 1 ) {

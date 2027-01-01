@@ -2263,7 +2263,7 @@
 		if ( control ) {
 			control.highlightSectionAndControl();
 		}
-	},
+	};
 
 	/**
 	 * Focus a widget control.
@@ -2276,7 +2276,7 @@
 		if ( control ) {
 			control.focus();
 		}
-	},
+	};
 
 	/**
 	 * Given a widget control, find the sidebar widgets control that contains it.

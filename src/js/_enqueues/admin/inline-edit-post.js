@@ -182,7 +182,11 @@ window.wp = window.wp || {};
 	 */
 	toggle : function(el){
 		var t = this;
-		$( t.what + t.getId( el ) ).css( 'display' ) === 'none' ? t.revert() : t.edit( el );
+		if ( $( t.what + t.getId( el ) ).css( 'display' ) === 'none' ) {
+			t.revert();
+		} else {
+			t.edit( el );
+		}
 	},
 
 	/**
@@ -243,7 +247,9 @@ window.wp = window.wp || {};
 			var checked = $( '#category_' + id ).text().split( ',' );
 
 			checked.forEach( function( cid ) {
-				categories[ cid ] || ( categories[ cid ] = 0 );
+				if ( ! categories[ cid ] ) {
+					categories[ cid ] = 0;
+				}
 				// Just record that this category is checked.
 				categories[ cid ]++;
 			} );

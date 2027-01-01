@@ -107,6 +107,7 @@ module.exports = [
 			'no-undef-init': 'error',
 			'no-unreachable': 'error',
 			'no-unsafe-negation': 'error',
+			'no-unused-expressions': 'error',
 			'no-useless-computed-key': 'error',
 			'no-useless-constructor': 'error',
 			'no-useless-return': 'error',

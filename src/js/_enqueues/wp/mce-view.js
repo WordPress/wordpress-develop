@@ -338,7 +338,9 @@
 			}
 
 			// We're about to rerender all views of this instance, so unbind rendered views.
-			force && this.unbind();
+			if ( force ) {
+				this.unbind();
+			}
 
 			// Replace any left over markers.
 			this.replaceMarkers();
@@ -499,7 +501,9 @@
 						editor.dom.add( node, 'span', { 'class': 'wpview-end' } );
 					} );
 
-					callback && callback.call( this, editor, node );
+					if ( callback ) {
+						callback.call( this, editor, node );
+					}
 				}, rendered );
 			}
 		},
@@ -679,7 +683,9 @@
 					}
 				}
 
-				callback && callback.call( self, editor, node );
+				if ( callback ) {
+					callback.call( self, editor, node );
+				}
 			}, rendered );
 		},
 
@@ -819,7 +825,9 @@
 			var type = this.type,
 				frame = media[ type ].edit( text );
 
-			this.pausePlayers && this.pausePlayers();
+			if ( this.pausePlayers ) {
+				this.pausePlayers();
+			}
 
 			_.each( this.state, function( state ) {
 				frame.state( state ).on( 'update', function( selection ) {
