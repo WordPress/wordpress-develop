@@ -1047,7 +1047,7 @@ function _comment_type_uses_own_capabilities( ?WP_Comment_Type $comment_type, st
 /**
  * Validates a comment type `capability_type` argument and returns its bases.
  *
- * An invalid base, or one that generates a reserved meta capability, falls back
+ * An invalid base, or one that generates a reserved capability name, falls back
  * to 'comment' with a _doing_it_wrong() notice.
  *
  * @since 7.3.0
@@ -1093,16 +1093,27 @@ function _get_comment_type_capability_bases( $capability_type ): array {
 		$plural_base   = 'comments';
 	}
 
-	// A meta capability that already means something else would be checked against the wrong object.
-	foreach ( array( 'edit_', 'delete_', 'moderate_' ) as $prefix ) {
-		if ( _is_reserved_comment_type_meta_cap( $prefix . $singular_base ) ) {
+	$generated = array(
+		'edit_comment'           => 'edit_' . $singular_base,
+		'delete_comment'         => 'delete_' . $singular_base,
+		'moderate_comment'       => 'moderate_' . $singular_base,
+		'edit_comments'          => 'edit_' . $plural_base,
+		'edit_others_comments'   => 'edit_others_' . $plural_base,
+		'delete_comments'        => 'delete_' . $plural_base,
+		'delete_others_comments' => 'delete_others_' . $plural_base,
+		'moderate_comments'      => 'moderate_' . $plural_base,
+	);
+
+	// A name that already means something else would be checked against the wrong object.
+	foreach ( $generated as $generic => $capability ) {
+		if ( $generic !== $capability && _is_reserved_comment_type_meta_cap( $capability ) ) {
 			_doing_it_wrong(
 				'register_comment_type',
 				sprintf(
 					/* translators: 1: capability_type, 2: Capability name, 3: comment */
 					__( 'The %1$s argument generates the %2$s capability, which is already mapped by core or by a post type. The default %3$s was used instead.' ),
 					'<code>capability_type</code>',
-					'<code>' . esc_html( $prefix . $singular_base ) . '</code>',
+					'<code>' . esc_html( $capability ) . '</code>',
 					'<code>comment</code>'
 				),
 				'7.3.0'
@@ -1145,7 +1156,7 @@ function _is_reserved_comment_type_meta_cap( string $capability ): bool {
 		return true;
 	}
 
-	// Keep in sync with the cases in map_meta_cap().
+	// Keep in sync with the cases and the block capabilities in map_meta_cap().
 	$core_meta_caps = array(
 		'remove_user',
 		'promote_user',
@@ -1232,6 +1243,17 @@ function _is_reserved_comment_type_meta_cap( string $capability ): bool {
 		'delete_app_passwords',
 		'delete_app_password',
 		'edit_block_binding',
+		// Mapped to their post equivalents.
+		'edit_blocks',
+		'edit_others_blocks',
+		'publish_blocks',
+		'read_private_blocks',
+		'delete_blocks',
+		'delete_private_blocks',
+		'delete_published_blocks',
+		'delete_others_blocks',
+		'edit_private_blocks',
+		'edit_published_blocks',
 	);
 
 	return in_array( $capability, $core_meta_caps, true );

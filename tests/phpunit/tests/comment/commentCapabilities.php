@@ -969,4 +969,17 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 
 		$this->assertSame( array( 'moderate_reviews' ), map_meta_cap( 'moderate_comment', self::$admin_id, $review_id ) );
 	}
+
+	/**
+	 * A comment type cannot change how the block capabilities are mapped.
+	 *
+	 * @ticket 66734
+	 *
+	 * @expectedIncorrectUsage register_comment_type
+	 */
+	public function test_comment_type_cannot_claim_block_capabilities(): void {
+		register_comment_type( 'tip', array( 'capabilities' => array( 'edit_comment' => 'edit_blocks' ) ) );
+
+		$this->assertSame( array( 'edit_posts' ), map_meta_cap( 'edit_blocks', self::$admin_id ) );
+	}
 }

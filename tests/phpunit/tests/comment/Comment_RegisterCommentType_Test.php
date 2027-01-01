@@ -1381,6 +1381,9 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 			'comment_meta'  => array( 'comment_meta' ),
 			'block_binding' => array( 'block_binding' ),
 			'post as array' => array( array( 'post', 'stories' ) ),
+			'post plural'   => array( array( 'review', 'post' ) ),
+			'theme'         => array( 'theme' ),
+			'others_blocks' => array( array( 'review', 'others_blocks' ) ),
 		);
 	}
 
@@ -1472,6 +1475,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 			'read_post'         => array( 'edit_comment', 'read_post' ),
 			'edit_comment_meta' => array( 'edit_comment', 'edit_comment_meta' ),
 			'edit_page'         => array( 'edit_comment', 'edit_page' ),
+			'edit_blocks'       => array( 'edit_comment', 'edit_blocks' ),
 		);
 	}
 
@@ -1702,6 +1706,15 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( array(), array_values( $missing ), 'Every map_meta_cap() case should be reserved.' );
+
+		// Block capabilities are mapped from a list instead of a case.
+		preg_match_all( "/^\s*'([a-z_]+_blocks)',$/m", $source, $matches );
+		$this->assertNotEmpty( $matches[1], 'The block capabilities should be found.' );
+
+		foreach ( $matches[1] as $capability ) {
+			$this->assertTrue( _is_reserved_comment_type_meta_cap( $capability ), "The {$capability} capability should be reserved." );
+		}
+
 		$this->assertFalse( _is_reserved_comment_type_meta_cap( 'edit_comment' ), 'The comment meta capabilities should not be reserved.' );
 	}
 
