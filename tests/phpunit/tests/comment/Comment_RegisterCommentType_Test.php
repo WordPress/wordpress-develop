@@ -1035,7 +1035,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	public function test_registered_comment_type_exposes_cap_object(): void {
 		register_comment_type( 'foo', array( 'capability_type' => 'review' ) );
 
-		$cobj = get_comment_type_object( 'foo' );
+		$cobj = $this->get_registered_comment_type( 'foo' );
 
 		$this->assertSame( 'edit_reviews', $cobj->cap->edit_comments );
 		$this->assertSame( 'moderate_reviews', $cobj->cap->moderate_comments );
@@ -1049,7 +1049,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 * @covers ::get_comment_type_capabilities
 	 */
 	public function test_built_in_comment_type_capabilities_are_backward_compatible(): void {
-		$cobj = get_comment_type_object( 'comment' );
+		$cobj = $this->get_registered_comment_type( 'comment' );
 
 		$this->assertSame( 'edit_comment', $cobj->cap->edit_comment );
 		$this->assertSame( 'moderate_comments', $cobj->cap->moderate_comments );
@@ -1166,7 +1166,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		);
 
 		$this->assertObjectNotHasProperty( 'read_comment', $caps );
-		$this->assertObjectNotHasProperty( 'read_comment', get_comment_type_object( 'comment' )->cap );
+		$this->assertObjectNotHasProperty( 'read_comment', $this->get_registered_comment_type( 'comment' )->cap );
 	}
 
 	/**
@@ -1182,8 +1182,8 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 */
 	public function test_built_in_comment_types_share_the_comment_capabilities( string $comment_type ): void {
 		$this->assertEquals(
-			get_comment_type_object( 'comment' )->cap,
-			get_comment_type_object( $comment_type )->cap
+			$this->get_registered_comment_type( 'comment' )->cap,
+			$this->get_registered_comment_type( $comment_type )->cap
 		);
 	}
 
@@ -1671,10 +1671,16 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 */
 	public function test_reserved_meta_caps_cover_map_meta_cap(): void {
 		$function = new ReflectionFunction( 'map_meta_cap' );
-		$source   = implode(
+		$file     = $function->getFileName();
+		$this->assertIsString( $file, 'The file that declares map_meta_cap() should be known.' );
+
+		$lines = file( $file );
+		$this->assertIsArray( $lines, 'The file that declares map_meta_cap() should be readable.' );
+
+		$source = implode(
 			'',
 			array_slice(
-				file( $function->getFileName() ),
+				$lines,
 				$function->getStartLine() - 1,
 				$function->getEndLine() - $function->getStartLine() + 1
 			)
