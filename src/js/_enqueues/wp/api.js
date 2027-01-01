@@ -5,10 +5,9 @@
 /**
  * Initialize the WordPress REST API client.
  *
- * @param {Window}    window    The global window object.
- * @param {undefined} undefined The undefined value.
+ * @param {Window} window The global window object.
  */
-(function( window, undefined ) {
+(function( window ) {
 
 	'use strict';
 
@@ -283,24 +282,20 @@
 						modelInstance.prototype.args = _.extend( modelInstance.prototype.args, routeEndpoint.args );
 					}
 				}
-			} else {
+			} else if ( _.includes( routeEndpoint.methods, 'GET' ) ) {
 
 				// Add GET method as model options.
-				if ( _.includes( routeEndpoint.methods, 'GET' ) ) {
+				// Add any non-empty args, merging them into the defaults object.
+				if ( ! _.isEmpty( routeEndpoint.args ) ) {
 
-					// Add any non-empty args, merging them into the defaults object.
-					if ( ! _.isEmpty( routeEndpoint.args ) ) {
+					// Set as default if no defaults yet.
+					if ( _.isEmpty( modelInstance.prototype.options ) ) {
+						modelInstance.prototype.options = routeEndpoint.args;
+					} else {
 
-						// Set as default if no defaults yet.
-						if ( _.isEmpty( modelInstance.prototype.options ) ) {
-							modelInstance.prototype.options = routeEndpoint.args;
-						} else {
-
-							// We already have options, merge these new args in.
-							modelInstance.prototype.options = _.extend( modelInstance.prototype.options, routeEndpoint.args );
-						}
+						// We already have options, merge these new args in.
+						modelInstance.prototype.options = _.extend( modelInstance.prototype.options, routeEndpoint.args );
 					}
-
 				}
 			}
 
@@ -832,11 +827,6 @@
 
 })( window );
 
-/* global wpApiSettings:false */
-
-// Suppress warning about parse function's unused "options" argument:
-/* jshint unused:false */
-
 /**
  * Creates the base Backbone model for WordPress REST API.
  */
@@ -935,11 +925,11 @@
 
 					// Proxy the call to the original save function.
 					return Backbone.Model.prototype.save.call( this, attrs, options );
-				} else {
-
-					// Otherwise bail, disallowing action.
-					return false;
 				}
+
+
+				// Otherwise bail, disallowing action.
+				return false;
 			},
 
 			/**
@@ -954,11 +944,11 @@
 
 					// Proxy the call to the original save function.
 					return Backbone.Model.prototype.destroy.call( this, options );
-				} else {
-
-					// Otherwise bail, disallowing action.
-					return false;
 				}
+
+
+				// Otherwise bail, disallowing action.
+				return false;
 			}
 
 		}
@@ -999,8 +989,6 @@
 ( function() {
 
 	'use strict';
-
-	var wpApiSettings = window.wpApiSettings || {};
 
 	/**
 	 * Contains basic collection functionality such as pagination.
@@ -1149,9 +1137,9 @@
 					 null === this.state.totalObjects ||
 					 null === this.state.currentPage ) {
 					return null;
-				} else {
-					return ( this.state.currentPage < this.state.totalPages );
 				}
+
+				return ( this.state.currentPage < this.state.totalPages );
 			}
 		}
 	);
@@ -1360,13 +1348,17 @@
 
 						// Return a constructed URL based on the parent and ID.
 						url: function() {
+							var parentPath = '';
+							if ( ! _.isUndefined( this.get( 'parent' ) ) && 0 !== this.get( 'parent' ) ) {
+								parentPath = this.get( 'parent' ) + '/';
+							} else if ( ! _.isUndefined( this.get( 'parent_post' ) ) ) {
+								parentPath = this.get( 'parent_post' ) + '/';
+							}
 							var url =
 								routeModel.get( 'apiRoot' ) +
 								routeModel.get( 'versionString' ) +
 								parentName +  '/' +
-									( ( _.isUndefined( this.get( 'parent' ) ) || 0 === this.get( 'parent' ) ) ?
-										( _.isUndefined( this.get( 'parent_post' ) ) ? '' : this.get( 'parent_post' ) + '/' ) :
-										this.get( 'parent' ) + '/' ) +
+								parentPath +
 								routeName;
 
 							if ( ! _.isUndefined( this.get( 'id' ) ) ) {
@@ -1465,11 +1457,15 @@
 
 						// Function that returns a constructed URL passed on the parent.
 						url: function() {
+							var parentPath = '';
+							if ( ! _.isUndefined( this.parent ) && '' !== this.parent ) {
+								parentPath = this.parent + '/';
+							} else if ( ! _.isUndefined( this.get( 'parent_post' ) ) ) {
+								parentPath = this.get( 'parent_post' ) + '/';
+							}
 							return routeModel.get( 'apiRoot' ) + routeModel.get( 'versionString' ) +
 								parentName + '/' +
-								( ( _.isUndefined( this.parent ) || '' === this.parent ) ?
-									( _.isUndefined( this.get( 'parent_post' ) ) ? '' : this.get( 'parent_post' ) + '/' ) :
-									this.parent + '/' ) +
+								parentPath +
 								routeName;
 						},
 

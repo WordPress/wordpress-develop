@@ -20,7 +20,6 @@ on:
       - '!.mailmap'
       - '!typings/**'
       # Configuration for unrelated checks.
-      - '!.eslintrc-jsdoc.js'
       - '!.prettierrc.js'
       - '!.version-support-*.json'
       - '!eslint.config.js'

@@ -131,7 +131,7 @@ var Attachments = Backbone.Collection.extend(/** @lends wp.media.model.Attachmen
 				term = model.get( prop );
 
 			if ( ! filter ) {
-				return;
+				return false;
 			}
 
 			if ( term && ! this.filters[ prop ] ) {
@@ -139,7 +139,7 @@ var Attachments = Backbone.Collection.extend(/** @lends wp.media.model.Attachmen
 			} else if ( ! term && this.filters[ prop ] === filter ) {
 				delete this.filters[ prop ];
 			} else {
-				return;
+				return false;
 			}
 
 			// Record the change.

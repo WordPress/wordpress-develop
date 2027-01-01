@@ -766,9 +766,9 @@
 	api.utils.prioritySort = function ( a, b ) {
 		if ( a.priority() === b.priority() && typeof a.params.instanceNumber === 'number' && typeof b.params.instanceNumber === 'number' ) {
 			return a.params.instanceNumber - b.params.instanceNumber;
-		} else {
-			return a.priority() - b.priority();
 		}
+
+		return a.priority() - b.priority();
 	};
 
 	/**
@@ -938,9 +938,9 @@
 		} );
 		if ( prop ) {
 			return transitions[ prop ];
-		} else {
-			return null;
 		}
+
+		return null;
 	})();
 
 	Container = api.Class.extend(/** @lends wp.customize~Container.prototype */{
@@ -1130,7 +1130,7 @@
 		onChangeActive: function( active, args ) {
 			var construct = this,
 				headContainer = construct.headContainer,
-				duration, expandedOtherPanel;
+				duration;
 
 			if ( args.unchanged ) {
 				if ( args.completeCallback ) {
@@ -1145,7 +1145,6 @@
 				// If this is a panel is not currently expanded but another panel is expanded, do not animate.
 				api.panel.each(function ( panel ) {
 					if ( panel !== construct && panel.expanded() ) {
-						expandedOtherPanel = panel;
 						duration = 0;
 					}
 				});
@@ -1167,17 +1166,15 @@
 				}
 			} else if ( active ) {
 				headContainer.slideDown( duration, args.completeCallback );
+			} else if ( construct.expanded() ) {
+				construct.collapse({
+					duration: duration,
+					completeCallback: function() {
+						headContainer.slideUp( duration, args.completeCallback );
+					}
+				});
 			} else {
-				if ( construct.expanded() ) {
-					construct.collapse({
-						duration: duration,
-						completeCallback: function() {
-							headContainer.slideUp( duration, args.completeCallback );
-						}
-					});
-				} else {
-					headContainer.slideUp( duration, args.completeCallback );
-				}
+				headContainer.slideUp( duration, args.completeCallback );
 			}
 		},
 
@@ -1197,12 +1194,12 @@
 				params.unchanged = true;
 				self.onChangeActive( self.active.get(), params );
 				return false;
-			} else {
-				params.unchanged = false;
-				this.activeArgumentsQueue.push( params );
-				this.active.set( active );
-				return true;
 			}
+
+			params.unchanged = false;
+			this.activeArgumentsQueue.push( params );
+			this.active.set( active );
+			return true;
 		},
 
 		/**
@@ -1266,12 +1263,12 @@
 				params.unchanged = true;
 				instance.onChangeExpanded( instance.expanded.get(), params );
 				return false;
-			} else {
-				params.unchanged = false;
-				instance.expandedArgumentsQueue.push( params );
-				instance.expanded.set( expanded );
-				return true;
 			}
+
+			params.unchanged = false;
+			instance.expandedArgumentsQueue.push( params );
+			instance.expanded.set( expanded );
+			return true;
 		},
 
 		/**
@@ -1701,10 +1698,8 @@
 					api.state( 'expandedSection' ).set( false );
 				}
 
-			} else {
-				if ( args.completeCallback ) {
-					args.completeCallback();
-				}
+			} else if ( args.completeCallback ) {
+				args.completeCallback();
 			}
 		}
 	});
@@ -2056,12 +2051,10 @@
 							if ( '' === searchTerm && '' !== section.term && 'local' !== section.params.filter_type ) {
 								section.term = '';
 								section.initializeNewQuery( section.term, section.tags );
-							} else {
-								if ( 'remote' === section.params.filter_type ) {
-									section.checkTerm( section );
-								} else if ( 'local' === section.params.filter_type ) {
-									section.filterSearch( searchTerm );
-								}
+							} else if ( 'remote' === section.params.filter_type ) {
+								section.checkTerm( section );
+							} else if ( 'local' === section.params.filter_type ) {
+								section.filterSearch( searchTerm );
 							}
 							otherSection.collapse( { duration: args.duration } );
 						}
@@ -2192,13 +2185,11 @@
 						// If we have less than the requested 100 themes, it's the end of the list.
 						section.fullyLoaded = true;
 					}
+				} else if ( 0 === section.loaded ) {
+					section.container.find( '.no-themes' ).show();
+					wp.a11y.speak( section.container.find( '.no-themes' ).text() );
 				} else {
-					if ( 0 === section.loaded ) {
-						section.container.find( '.no-themes' ).show();
-						wp.a11y.speak( section.container.find( '.no-themes' ).text() );
-					} else {
-						section.fullyLoaded = true;
-					}
+					section.fullyLoaded = true;
 				}
 				if ( 'local' === section.params.filter_type ) {
 					section.updateCount(); // Count of visible theme controls.
@@ -2371,12 +2362,10 @@
 			if ( ! _.isEqual( section.tags, tags ) ) {
 				if ( section.loading ) {
 					section.nextTags = tags;
-				} else {
-					if ( 'remote' === section.params.filter_type ) {
-						section.initializeNewQuery( section.term, tags );
-					} else if ( 'local' === section.params.filter_type ) {
-						section.filterSearch( tags.join( ' ' ) );
-					}
+				} else if ( 'remote' === section.params.filter_type ) {
+					section.initializeNewQuery( section.term, tags );
+				} else if ( 'local' === section.params.filter_type ) {
+					section.filterSearch( tags.join( ' ' ) );
 				}
 			}
 		},
@@ -2823,10 +2812,8 @@
 
 				content.removeClass( 'open' );
 
-			} else {
-				if ( args.completeCallback ) {
-					args.completeCallback();
-				}
+			} else if ( args.completeCallback ) {
+				args.completeCallback();
 			}
 		}
 	});
@@ -3396,7 +3383,7 @@
 				{
 					theme: themeId,
 					changeset_uuid: api.settings.changeset.uuid,
-					'return': api.settings.url['return']
+					'return': api.settings.url.return
 				}
 			);
 
@@ -3660,7 +3647,7 @@
 
 			settings = {};
 			if ( control.params.setting ) {
-				settings['default'] = control.params.setting;
+				settings.default = control.params.setting;
 			}
 			_.extend( settings, control.params.settings );
 
@@ -3689,12 +3676,12 @@
 				} );
 
 				// Make sure settings passed as array gets associated with default.
-				if ( control.settings[0] && ! control.settings['default'] ) {
-					control.settings['default'] = control.settings[0];
+				if ( control.settings[0] && ! control.settings.default ) {
+					control.settings.default = control.settings[0];
 				}
 
 				// Identify the main setting.
-				control.setting = control.settings['default'] || null;
+				control.setting = control.settings.default || null;
 
 				control.linkElements(); // Link initial elements present in server-rendered content.
 				control.embed();
@@ -5360,11 +5347,11 @@
 				control.activate();
 				control.params.priority = 101 - matchCount; // Sort results by match count.
 				return true;
-			} else {
-				control.deactivate(); // Hide control.
-				control.params.priority = 101;
-				return false;
 			}
+
+			control.deactivate(); // Hide control.
+			control.params.priority = 101;
+			return false;
 		},
 
 		/**
@@ -7919,7 +7906,7 @@
 					urlParser.href = location.href;
 					queryParams = api.utils.parseQueryString( urlParser.search.substr( 1 ) );
 					delete queryParams.changeset_uuid;
-					queryParams['return'] = api.settings.url['return'];
+					queryParams.return = api.settings.url.return;
 					urlParser.search = $.param( queryParams );
 					location.replace( urlParser.href );
 				};
@@ -8323,7 +8310,7 @@
 					data = _.extend(
 						{
 							allowOverride: false,
-							returnUrl: api.settings.url['return'],
+							returnUrl: api.settings.url.return,
 							previewUrl: api.previewer.previewUrl.get(),
 							frontendPreviewUrl: api.previewer.getFrontendPreviewUrl()
 						},
@@ -8456,7 +8443,7 @@
 				} else {
 					queryParams.customize_autosaved = 'on';
 				}
-				queryParams['return'] = api.settings.url['return'];
+				queryParams.return = api.settings.url.return;
 				urlParser.search = $.param( queryParams );
 				return urlParser.href;
 			}
@@ -8783,14 +8770,12 @@
 
 				if ( ! lastScrollTop ) {
 					scrollDirection = 1;
+				} else if ( scrollTop === lastScrollTop ) {
+					scrollDirection = 0;
+				} else if ( scrollTop > lastScrollTop ) {
+					scrollDirection = 1;
 				} else {
-					if ( scrollTop === lastScrollTop ) {
-						scrollDirection = 0;
-					} else if ( scrollTop > lastScrollTop ) {
-						scrollDirection = 1;
-					} else {
-						scrollDirection = -1;
-					}
+					scrollDirection = -1;
 				}
 				lastScrollTop = scrollTop;
 				if ( 0 !== scrollDirection ) {
@@ -8924,7 +8909,7 @@
 		// Set the default device.
 		api.bind( 'ready', function() {
 			_.find( api.settings.previewableDevices, function( value, key ) {
-				if ( true === value['default'] ) {
+				if ( true === value.default ) {
 					api.previewedDevice.set( key );
 					return true;
 				}

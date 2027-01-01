@@ -9,7 +9,7 @@ import path from 'path';
 import { test, expect } from '../fixtures';
 import { TEST_SVG_PATH, trackUploads } from '../utils/media-pipeline';
 
-test( 'Test dismissing failed upload works correctly', async ({ page, admin }) => {
+test( 'dismissing failed upload works correctly', async ({ page, admin }) => {
 	await admin.visitAdminPage( '/media-new.php' );
 
 	// It takes a moment for the multi-file uploader to become available.
@@ -28,7 +28,7 @@ test( 'Test dismissing failed upload works correctly', async ({ page, admin }) =
 	await page.getByRole('button', { name: 'Dismiss' }).click();
 	await expect(
 		page.getByText('“sample.svg” has failed to upload.')
-	).not.toBeVisible();
+	).toBeHidden();
 } );
 
 test( 'uploads a JPEG and shows the completed attachment', async ( {

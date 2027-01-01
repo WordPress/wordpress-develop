@@ -354,9 +354,9 @@ window.wp = window.wp || {};
 				return deferred;
 
 			// Otherwise, fall back to `Backbone.sync()`.
-			} else {
-				return Backbone.Model.prototype.sync.apply( this, arguments );
 			}
+
+			return Backbone.Model.prototype.sync.apply( this, arguments );
 		}
 	});
 
@@ -488,14 +488,14 @@ window.wp = window.wp || {};
 				this.receiveDiff( diff );
 				return $.Deferred().resolve().promise();
 			// Otherwise, fetch the diff.
-			} else {
-				if ( options.immediate ) {
-					return this._ensureDiff();
-				} else {
-					this._debouncedEnsureDiff();
-					return $.Deferred().reject().promise();
-				}
 			}
+
+			if ( options.immediate ) {
+				return this._ensureDiff();
+			}
+
+			this._debouncedEnsureDiff();
+			return $.Deferred().reject().promise();
 		},
 
 		// A simple wrapper around `updateDiff` to prevent the change event's
@@ -826,9 +826,7 @@ window.wp = window.wp || {};
 		},
 
 		prepare: function() {
-			if ( _.isNull( this.model.get('revision') ) ) {
-				return;
-			} else {
+			if ( ! _.isNull( this.model.get('revision') ) ) {
 				return _.extend( { type: 'tooltip' }, {
 					attributes: this.model.get('revision').toJSON()
 				});
@@ -868,7 +866,6 @@ window.wp = window.wp || {};
 			} else {
 				this.$el.stop().fadeTo( this.el.style.opacity * 300, 0, function(){ $(this).hide(); } );
 			}
-			return;
 		}
 	});
 

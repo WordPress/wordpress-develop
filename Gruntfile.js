@@ -1,5 +1,3 @@
-/* jshint node:true */
-/* globals Set */
 var webpackConfig = require( './webpack.config' );
 var installChanged = require( 'install-changed' );
 
@@ -151,7 +149,6 @@ module.exports = function(grunt) {
 			'concat',
 			'copy',
 			'cssmin',
-			'jshint',
 			'uglify'
 		],
 		'standard': [
@@ -315,9 +312,9 @@ module.exports = function(grunt) {
 
 					if ( isBareCleanSweep ) {
 						return gutenbergUnversionedFiles;
-					} else {
-						return gutenbergUnversionedFiles.concat( gutenbergVersionedFiles );
 					}
+
+					return gutenbergUnversionedFiles.concat( gutenbergVersionedFiles );
 				},
 			},
 
@@ -671,7 +668,6 @@ module.exports = function(grunt) {
 							// If the version includes an SVN commit (-12345), it's not a released alpha/beta. Append a timestamp.
 							version = version.replace( /-[\d]{5}$/, '-' + grunt.template.today( 'yyyymmdd.HHMMss' ) );
 
-							/* jshint quotmark: true */
 							return "$wp_version = '" + version + "';";
 						});
 					}
@@ -1032,154 +1028,6 @@ module.exports = function(grunt) {
 				dest: WORKING_DIR,
 				ext: '-rtl.css',
 				src: []
-			}
-		},
-		jshint: {
-			options: grunt.file.readJSON( '.jshintrc' ),
-			grunt: {
-				src: ['Gruntfile.js']
-			},
-			tests: {
-				src: [
-					'tests/qunit/**/*.js',
-					'!tests/qunit/vendor/*',
-					'!tests/qunit/qunit.js',
-					'!tests/qunit/playwright.config.js'
-				],
-				options: grunt.file.readJSON( 'tests/qunit/.jshintrc' )
-			},
-			themes: {
-				expand: true,
-				cwd: SOURCE_DIR + 'wp-content/themes',
-				src: [
-					'twenty*/**/*.js',
-					'!twenty{eleven,twelve,thirteen}/**',
-					// Third party scripts.
-					'!twenty*/node_modules/**',
-					'!twenty{fourteen,fifteen,sixteen}/js/html5.js',
-					'!twentyseventeen/assets/js/html5.js',
-					'!twentyseventeen/assets/js/jquery.scrollTo.js'
-				]
-			},
-			media: {
-				src: [
-					SOURCE_DIR + 'js/media/**/*.js'
-				]
-			},
-			core: {
-				expand: true,
-				cwd: SOURCE_DIR,
-				src: [
-					'js/_enqueues/**/*.js',
-					// Third party scripts.
-					'!js/_enqueues/vendor/**/*.js'
-				],
-				// Remove once other JSHint errors are resolved.
-				options: {
-					curly: false,
-					eqeqeq: false
-				},
-				/*
-				 * Limit JSHint's run to a single specified file:
-				 *
-				 *    grunt jshint:core --file=filename.js
-				 *
-				 * Optionally, include the file path:
-				 *
-				 *    grunt jshint:core --file=path/to/filename.js
-				 */
-				filter: function( filepath ) {
-					var index, file = grunt.option( 'file' );
-
-					// Don't filter when no target file is specified.
-					if ( ! file ) {
-						return true;
-					}
-
-					// Normalize filepath for Windows.
-					filepath = filepath.replace( /\\/g, '/' );
-					index = filepath.lastIndexOf( '/' + file );
-
-					// Match only the filename passed from cli.
-					if ( filepath === file || ( -1 !== index && index === filepath.length - ( file.length + 1 ) ) ) {
-						return true;
-					}
-
-					return false;
-				}
-			},
-			plugins: {
-				expand: true,
-				cwd: SOURCE_DIR + 'wp-content/plugins',
-				src: [
-					'**/*.js',
-					'!**/*.min.js'
-				],
-				// Prevent traversal into these directories during glob expansion.
-				// This is much faster than using negation patterns alone.
-				ignore: [
-					'**/build/**',
-					'**/dist/**',
-					'**/gutenberg/**',
-					'**/node_modules/**',
-					'**/packages/**',
-					'**/test/**',
-					'**/vendor/**'
-				],
-				/**
-				 * Limits JSHint's run to a single specified plugin directory:
-				 *
-				 * Usage example:
-				 * grunt jshint:plugins --dir=foldername
-				 *
-				 * This also automatically skips minified files that may not have
-				 * a filename ending with `.min.js`, specifically when they have
-				 * lines longer than 500 characters.
-				 *
-				 * @param {string} dirpath Directory path.
-				 * @return {boolean} Whether the path is skipped.
-				 */
-				filter: function( dirpath ) {
-					// Bypasses folder targets so fs.readFileSync doesn't throw errors.
-					if ( ! fs.lstatSync( dirpath ).isFile() ) {
-						return false;
-					}
-
-					// If `--dir` is provided.
-					var dir = grunt.option( 'dir' );
-					if ( dir ) {
-						var normalizedPath = dirpath.replace( /\\/g, '/' );
-						var index = normalizedPath.lastIndexOf( '/' + dir );
-
-						// If a directory was requested but this file isn't in it, exclude it.
-						if ( -1 === index ) {
-							return false;
-						}
-					}
-
-					// Read the file and inspect line lengths to catch minified/bundled code.
-					var content;
-					try {
-						content = fs.readFileSync( dirpath, 'utf-8' );
-					} catch ( error ) {
-						grunt.log.writeln( 'Could not read file: ' + dirpath + ' (Error: ' + error.message + ')' );
-						return false;
-					}
-
-					var lines = content.split( '\n' );
-
-					// Cap the maximum number of iterations at 5 lines.
-					for ( const line of lines.slice( 0, 5 ) ) {
-						// Exclude files with lines longer than 500 characters.
-						if ( line.length > 500 ) {
-							grunt.log.writeln( 'Skipping minified file: ' + dirpath );
-							return false;
-						}
-					}
-
-					// File passed both independent checks: proceed with JSHint.
-    				return true;
-				}
 			}
 		},
 		jsdoc : {
@@ -1800,15 +1648,6 @@ module.exports = function(grunt) {
 	// Color schemes task.
 	grunt.registerTask('colors', 'Compiles and processes the admin color scheme stylesheets.', ['sass:colors', 'postcss:colors']);
 
-	// JSHint task.
-	grunt.registerTask( 'jshint:corejs', 'Runs JSHint on the Gruntfile, tests, bundled themes, and core JavaScript files.', [
-		'jshint:grunt',
-		'jshint:tests',
-		'jshint:themes',
-		'jshint:core',
-		'jshint:media'
-	] );
-
 	grunt.registerTask( 'restapi-jsclient', 'Runs the PHPUnit and QUnit tests for the REST API JavaScript client.', [
 		'phpunit:restapi-jsclient',
 		'qunit:compiled'
@@ -1884,8 +1723,7 @@ module.exports = function(grunt) {
 
 	grunt.registerTask( 'precommit:js', 'Builds, lints, type checks, and tests JavaScript files in preparation for a commit.', [
 		'webpack:prod',
-		'jshint:corejs',
-		'lint:jsdoc',
+		'lint:js',
 		'typecheck:js',
 		'uglify:imgareaselect',
 		'uglify:jqueryform',
@@ -2579,12 +2417,12 @@ module.exports = function(grunt) {
 		} );
 	} );
 
-	grunt.registerTask( 'lint:jsdoc', 'Runs JSDoc linting on JavaScript files.', function() {
+	grunt.registerTask( 'lint:js', 'Runs ESLint on JavaScript files.', function() {
 		var done = this.async();
 
 		grunt.util.spawn( {
 			cmd: 'npm',
-			args: [ 'run', 'lint:jsdoc' ],
+			args: [ 'run', 'lint:js' ],
 			opts: { stdio: 'inherit' }
 		}, function( error ) {
 			done( ! error );

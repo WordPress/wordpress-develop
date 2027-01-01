@@ -22,9 +22,9 @@ ButtonGroup = wp.media.View.extend(/** @lends wp.media.view.ButtonGroup.prototyp
 		this.buttons = _.map( this.options.buttons || [], function( button ) {
 			if ( button instanceof Backbone.View ) {
 				return button;
-			} else {
-				return new wp.media.view.Button( button ).render();
 			}
+
+			return new wp.media.view.Button( button ).render();
 		});
 
 		delete this.options.buttons;

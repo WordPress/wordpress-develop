@@ -1,3 +1,4 @@
+/* exported twentytwentyoneGetHexLum */
 /**
  * Gets luminance from a HEX color.
  *
@@ -7,7 +8,7 @@
  *
  * @return {number} - Returns the luminance, number between 0 and 255.
  */
-function twentytwentyoneGetHexLum( hex ) { // jshint ignore:line
+function twentytwentyoneGetHexLum( hex ) {
 	var rgb = twentytwentyoneGetRgbFromHex( hex );
 	return Math.round( ( 0.2126 * rgb.r ) + ( 0.7152 * rgb.g ) + ( 0.0722 * rgb.b ) );
 }

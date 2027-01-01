@@ -144,7 +144,7 @@ Attachment = View.extend(/** @lends wp.media.view.Attachment.prototype */{
 
 		options.can = {};
 		if ( options.nonces ) {
-			options.can.remove = !! options.nonces['delete'];
+			options.can.remove = !! options.nonces.delete;
 			options.can.save = !! options.nonces.update;
 		}
 
@@ -528,7 +528,7 @@ Attachment = View.extend(/** @lends wp.media.view.Attachment.prototype */{
 				setting, value;
 
 			if ( ! $input.length ) {
-				return;
+				return null;
 			}
 
 			setting = $(el).data('setting');
@@ -538,6 +538,8 @@ Attachment = View.extend(/** @lends wp.media.view.Attachment.prototype */{
 			if ( model.get( setting ) !== value ) {
 				return [ setting, value ];
 			}
+
+			return null;
 		}).compact().object().value();
 
 		if ( ! _.isEmpty( changed ) ) {

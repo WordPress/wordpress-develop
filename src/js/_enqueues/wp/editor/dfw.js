@@ -5,11 +5,10 @@
 /**
  * Handles the editor Distraction-Free Writing (DFW) functionality.
  *
- * @param {Window}       window    The global window object.
- * @param {JQueryStatic} $         The jQuery object.
- * @param {undefined}    undefined The undefined value.
+ * @param {Window}       window The global window object.
+ * @param {JQueryStatic} $      The jQuery object.
  */
-( function( window, $, undefined ) {
+( function( window, $ ) {
 	'use strict';
 
 	var $window = $( window ),
@@ -675,66 +674,64 @@
 					if ( windowPos + pinnedToolsTop <= postBodyTop ) {
 						$sideSortables.attr( 'style', '' );
 						fixedSideTop = fixedSideBottom = false;
-					} else {
+					} else if ( windowPos > lastScrollPosition ) {
 
 						// When scrolling down.
-						if ( windowPos > lastScrollPosition ) {
-							if ( fixedSideTop ) {
+						if ( fixedSideTop ) {
 
-								// Let it scroll.
-								fixedSideTop = false;
-								sidebarTop = $sideSortables.offset().top - heights.adminBarHeight;
-								footerTop = $footer.offset().top;
+							// Let it scroll.
+							fixedSideTop = false;
+							sidebarTop = $sideSortables.offset().top - heights.adminBarHeight;
+							footerTop = $footer.offset().top;
 
-								// Don't get over the footer.
-								if ( footerTop < sidebarTop + heights.sideSortablesHeight + sidebarBottom ) {
-									sidebarTop = footerTop - heights.sideSortablesHeight - 12;
-								}
-
-								$sideSortables.css({
-									position: 'absolute',
-									top: sidebarTop,
-									bottom: ''
-								});
-							} else if ( ! fixedSideBottom && heights.sideSortablesHeight + $sideSortables.offset().top + sidebarBottom < windowPos + heights.windowHeight ) {
-								// Pin the bottom.
-								fixedSideBottom = true;
-
-								$sideSortables.css({
-									position: 'fixed',
-									top: 'auto',
-									bottom: sidebarBottom
-								});
+							// Don't get over the footer.
+							if ( footerTop < sidebarTop + heights.sideSortablesHeight + sidebarBottom ) {
+								sidebarTop = footerTop - heights.sideSortablesHeight - 12;
 							}
 
-						// When scrolling up.
-						} else if ( windowPos < lastScrollPosition ) {
-							if ( fixedSideBottom ) {
-								// Let it scroll.
-								fixedSideBottom = false;
-								sidebarTop = $sideSortables.offset().top - sidebarBottom;
-								footerTop = $footer.offset().top;
+							$sideSortables.css({
+								position: 'absolute',
+								top: sidebarTop,
+								bottom: ''
+							});
+						} else if ( ! fixedSideBottom && heights.sideSortablesHeight + $sideSortables.offset().top + sidebarBottom < windowPos + heights.windowHeight ) {
+							// Pin the bottom.
+							fixedSideBottom = true;
 
-								// Don't get over the footer.
-								if ( footerTop < sidebarTop + heights.sideSortablesHeight + sidebarBottom ) {
-									sidebarTop = footerTop - heights.sideSortablesHeight - 12;
-								}
+							$sideSortables.css({
+								position: 'fixed',
+								top: 'auto',
+								bottom: sidebarBottom
+							});
+						}
 
-								$sideSortables.css({
-									position: 'absolute',
-									top: sidebarTop,
-									bottom: ''
-								});
-							} else if ( ! fixedSideTop && $sideSortables.offset().top >= windowPos + pinnedToolsTop ) {
-								// Pin the top.
-								fixedSideTop = true;
+					// When scrolling up.
+					} else if ( windowPos < lastScrollPosition ) {
+						if ( fixedSideBottom ) {
+							// Let it scroll.
+							fixedSideBottom = false;
+							sidebarTop = $sideSortables.offset().top - sidebarBottom;
+							footerTop = $footer.offset().top;
 
-								$sideSortables.css({
-									position: 'fixed',
-									top: pinnedToolsTop,
-									bottom: ''
-								});
+							// Don't get over the footer.
+							if ( footerTop < sidebarTop + heights.sideSortablesHeight + sidebarBottom ) {
+								sidebarTop = footerTop - heights.sideSortablesHeight - 12;
 							}
+
+							$sideSortables.css({
+								position: 'absolute',
+								top: sidebarTop,
+								bottom: ''
+							});
+						} else if ( ! fixedSideTop && $sideSortables.offset().top >= windowPos + pinnedToolsTop ) {
+							// Pin the top.
+							fixedSideTop = true;
+
+							$sideSortables.css({
+								position: 'fixed',
+								top: pinnedToolsTop,
+								bottom: ''
+							});
 						}
 					}
 				} else {
@@ -997,8 +994,6 @@
 				.add( $slug.find( 'button' ) )
 				.add( $slug.find( 'input' ) ),
 			$menuWrap = $( '#adminmenuwrap' ),
-			$editorWindow = $(),
-			$editorIframe = $(),
 			_isActive = window.getUserSetting( 'editor_expand', 'on' ) === 'on',
 			_isOn = _isActive ? window.getUserSetting( 'post_dfw' ) === 'on' : false,
 			traveledX = 0,
@@ -1545,9 +1540,6 @@
 			}
 
 			if ( editor.id === 'content' ) {
-				$editorWindow = $( editor.getWin() );
-				$editorIframe = $( editor.getContentAreaContainer() ).find( 'iframe' );
-
 				mceBind = function() {
 					editor.on( 'keydown', fadeOut );
 					editor.on( 'blur', maybeFadeIn );

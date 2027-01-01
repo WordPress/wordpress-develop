@@ -132,9 +132,9 @@ wp.customize.widgetsPreview = wp.customize.WidgetCustomizerPreview = (function( 
 				refreshDeferred.reject();
 				partial.fallback();
 				return refreshDeferred.promise();
-			} else {
-				return api.selectiveRefresh.Partial.prototype.refresh.call( partial );
 			}
+
+			return api.selectiveRefresh.Partial.prototype.refresh.call( partial );
 		},
 
 		/**

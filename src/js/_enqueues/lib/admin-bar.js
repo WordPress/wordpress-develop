@@ -20,7 +20,6 @@
 			adminBarLogout,
 			adminBarSearchForm,
 			shortlink,
-			skipLink,
 			mobileEvent,
 			adminBarSearchInput,
 			i;
@@ -34,7 +33,6 @@
 		adminBarLogout = document.querySelector( '#wp-admin-bar-logout a' );
 		adminBarSearchForm = document.getElementById( 'adminbarsearch' );
 		shortlink = document.getElementById( 'wp-admin-bar-get-shortlink' );
-		skipLink = adminBar.querySelector( '.screen-reader-shortcut' );
 		mobileEvent = /Mobile\/.+Safari/.test( navigator.userAgent ) ? 'touchstart' : 'click';
 
 		// Remove nojs class after the DOM is loaded.
