@@ -1530,6 +1530,7 @@ class WP_Theme_JSON {
 	 * @since 6.1.0 Added `features` key with block support feature level selectors.
 	 * @since 6.3.0 Refactored and stabilized selectors API.
 	 * @since 6.6.0 Updated to include block style variations from the block styles registry.
+	 * @since 7.3.0 Uses the root selector for `duotone` when `color.__experimentalDuotone` is `true`.
 	 *
 	 * @return array Block metadata.
 	 */
@@ -1578,9 +1579,12 @@ class WP_Theme_JSON {
 			if ( null === $duotone_selector ) {
 				$duotone_support = $block_type->supports['color']['__experimentalDuotone'] ?? null;
 
+				// Mirrors WP_Duotone::get_selector(), where `true` means the root selector.
 				if ( $duotone_support ) {
 					$root_selector    = wp_get_block_css_selector( $block_type );
-					$duotone_selector = static::scope_selector( $root_selector, $duotone_support );
+					$duotone_selector = is_string( $duotone_support )
+						? static::scope_selector( $root_selector, $duotone_support )
+						: $root_selector;
 				}
 			}
 
@@ -2734,6 +2738,7 @@ class WP_Theme_JSON {
 	 * @since 6.5.0 Output a `min-height: unset` rule when `aspect-ratio` is set.
 	 * @since 6.6.0 Pass current theme JSON settings to wp_get_typography_font_size_value(), and process background properties.
 	 * @since 6.7.0 `ref` resolution of background properties, and assigning custom default values.
+	 * @since 7.3.0 Output a custom duotone (a list of colors) as an SVG filter URL.
 	 *
 	 * @param array  $styles           Styles to process.
 	 * @param array  $settings         Theme settings.
@@ -2812,6 +2817,12 @@ class WP_Theme_JSON {
 					$background_size = $styles['background']['backgroundSize'] ?? null;
 					$value           = 'contain' === $background_size ? '50% 50%' : null;
 				}
+			}
+
+			// A custom duotone is a list of colors, rendered as an SVG filter by WP_Duotone.
+			if ( 'filter' === $css_property && is_array( $value ) ) {
+				$filter_id = WP_Duotone::get_custom_filter_id( $value );
+				$value     = $filter_id ? "url(#$filter_id)" : null;
 			}
 
 			// Skip if empty and not "0" or value represents array of longhand values.
@@ -4224,6 +4235,7 @@ class WP_Theme_JSON {
 	 * @since 5.8.0
 	 * @since 5.9.0 Duotone preset also has origins.
 	 * @since 6.7.0 Replace background image objects during merge.
+	 * @since 7.3.0 Replace duotone values during merge.
 	 *
 	 * @param WP_Theme_JSON $incoming Data to merge.
 	 */
@@ -4379,6 +4391,36 @@ class WP_Theme_JSON {
 			if ( isset( $content ) ) {
 				_wp_array_set( $this->theme_json, $background_image_path, $content );
 			}
+		}
+
+		if ( isset( $incoming_data['styles'] ) && is_array( $incoming_data['styles'] ) ) {
+			self::replace_duotone_values( $this->theme_json['styles'], $incoming_data['styles'] );
+		}
+	}
+
+	/**
+	 * Replaces each duotone value with the incoming one, wherever it is in the styles.
+	 *
+	 * A list of custom colors must not be merged by index with a lower
+	 * layer's list or `ref` object, so the incoming value replaces it whole.
+	 *
+	 * @internal
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array $styles          Merged styles, updated in place.
+	 * @param array $incoming_styles Incoming styles.
+	 */
+	private static function replace_duotone_values( &$styles, $incoming_styles ) {
+		foreach ( $incoming_styles as $key => $value ) {
+			if ( ! is_array( $value ) || ! isset( $styles[ $key ] ) || ! is_array( $styles[ $key ] ) ) {
+				continue;
+			}
+			if ( 'filter' === $key && isset( $value['duotone'] ) ) {
+				$styles['filter']['duotone'] = $value['duotone'];
+				continue;
+			}
+			self::replace_duotone_values( $styles[ $key ], $value );
 		}
 	}
 
@@ -4943,6 +4985,7 @@ class WP_Theme_JSON {
 	 * without the insecure styles.
 	 *
 	 * @since 5.9.0
+	 * @since 7.3.0 Keeps a custom duotone (a list of colors) when every color is valid.
 	 *
 	 * @param array $input Node to process.
 	 * @return array
@@ -4968,6 +5011,12 @@ class WP_Theme_JSON {
 
 		// Ensure indirect properties not handled by `compute_style_properties` are allowed.
 		self::remove_indirect_properties( $input, $output );
+
+		// The loop above skips arrays, so keep a custom duotone only when every color is valid.
+		$duotone = $input['filter']['duotone'] ?? null;
+		if ( is_array( $duotone ) && null !== WP_Duotone::get_custom_filter_id( $duotone ) ) {
+			_wp_array_set( $output, array( 'filter', 'duotone' ), $duotone );
+		}
 
 		return $output;
 	}
