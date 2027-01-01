@@ -185,9 +185,16 @@ switch ( $wp_list_table->current_action() ) {
 		if ( $ret && ! is_wp_error( $ret ) ) {
 			$location = add_query_arg( 'message', 3, $referer );
 		} else {
+			$error = true;
+
+			// Only pass along known error codes, so that they can be explained.
+			if ( is_wp_error( $ret ) && 'duplicate_term_slug' === $ret->get_error_code() ) {
+				$error = 'duplicate_term_slug';
+			}
+
 			$location = add_query_arg(
 				array(
-					'error'   => true,
+					'error'   => $error,
 					'message' => 5,
 				),
 				$referer
@@ -203,7 +210,7 @@ switch ( $wp_list_table->current_action() ) {
 		$screen = get_current_screen()->id;
 		$tags   = (array) $_REQUEST['delete_tags'];
 
-		/** This action is documented in wp-admin/edit.php */
+		/** This filter is documented in wp-admin/edit.php */
 		$location = apply_filters( "handle_bulk_actions-{$screen}", $location, $wp_list_table->current_action(), $tags ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores
 		break;
 }

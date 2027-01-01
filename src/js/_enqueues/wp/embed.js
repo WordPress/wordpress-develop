@@ -1,6 +1,8 @@
 /**
  * WordPress inline HTML embed
  *
+ * @param {Window}   window   The global window object.
+ * @param {Document} document The global document object.
  * @since 4.4.0
  * @output wp-includes/js/wp-embed.js
  *
@@ -28,7 +30,7 @@
 	/**
 	 * Receive embed message.
 	 *
-	 * @param {MessageEvent} e
+	 * @param {MessageEvent} e The message event.
 	 */
 	window.wp.receiveEmbedMessage = function( e ) {
 		var data = e.data;
@@ -41,8 +43,8 @@
 			return;
 		}
 
-		var iframes = document.querySelectorAll( 'iframe[data-secret="' + data.secret + '"]' ),
-			blockquotes = document.querySelectorAll( 'blockquote[data-secret="' + data.secret + '"]' ),
+		var iframes = /** @type {NodeListOf<HTMLIFrameElement>} */ ( document.querySelectorAll( 'iframe[data-secret="' + data.secret + '"]' ) ),
+			blockquotes = /** @type {NodeListOf<HTMLElement>} */ ( document.querySelectorAll( 'blockquote[data-secret="' + data.secret + '"]' ) ),
 			allowedProtocols = new RegExp( '^https?:$', 'i' ),
 			i, source, height, sourceURL, targetURL;
 
@@ -68,10 +70,10 @@
 					height = 200;
 				}
 
-				source.height = height;
+				source.height = String( height );
 			} else if ( 'link' === data.message ) {
 				/* Link to a specific URL on request. */
-				sourceURL = new URL( source.getAttribute( 'src' ) );
+				sourceURL = new URL( /** @type {string} */ ( source.getAttribute( 'src' ) ) );
 				targetURL = new URL( data.value );
 
 				if (
@@ -79,18 +81,20 @@
 					targetURL.host === sourceURL.host &&
 					document.activeElement === source
 				) {
-					window.top.location.href = data.value;
+					/** @type {Window} */ ( window.top ).location.href = data.value;
 				}
 			}
 		}
 	};
 
+	/**
+	 * Initializes the embed script on DOMContentLoaded.
+	 */
 	function onLoad() {
-		var iframes = document.querySelectorAll( 'iframe.wp-embedded-content' ),
+		var iframes = /** @type {NodeListOf<HTMLIFrameElement>} */ ( document.querySelectorAll( 'iframe.wp-embedded-content' ) ),
 			i, source, secret;
 
 		for ( i = 0; i < iframes.length; i++ ) {
-			/** @var {IframeElement} */
 			source = iframes[ i ];
 
 			secret = source.getAttribute( 'data-secret' );
@@ -106,7 +110,7 @@
 			 * loaded before wp-embed.js was loaded. When the ready message is received by the post embed window, the
 			 * window will then (re-)send the height message right away.
 			 */
-			source.contentWindow.postMessage( {
+			/** @type {Window} */ ( source.contentWindow ).postMessage( {
 				message: 'ready',
 				secret: secret
 			}, '*' );

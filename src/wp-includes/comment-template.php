@@ -488,7 +488,8 @@ function comment_author_url_link( $link_text = '', $before = '', $after = '', $c
  * @param int|WP_Post     $post      Optional. Post ID or WP_Post object. Default current post.
  * @param bool            $display   Optional. Whether to print or return the output.
  *                                   Default true.
- * @return void|string Void if `$display` argument is true, comment classes if `$display` is false.
+ * @return string|void Comment classes if `$display` is false, nothing otherwise.
+ * @phpstan-return ( $display is true ? void : string )
  */
 function comment_class( $css_class = '', $comment = null, $post = null, $display = true ) {
 	// Separates classes with a single space, collates classes for comment DIV.
@@ -608,23 +609,31 @@ function get_comment_class( $css_class = '', $comment_id = null, $post = null ) 
  * @param string         $format     Optional. PHP date format. Defaults to the 'date_format' option.
  * @param int|WP_Comment $comment_id Optional. WP_Comment or ID of the comment for which to get the date.
  *                                   Default current comment.
- * @return string The comment's date.
+ * @return string|int|false The comment's date. Integer if `$format` is 'U' or 'G', string otherwise.
+ *                          False on failure.
+ *
+ * @phpstan-return ( $format is 'U'|'G' ? int|false : string|false )
  */
 function get_comment_date( $format = '', $comment_id = 0 ) {
 	$comment = get_comment( $comment_id );
 
-	$_format = ! empty( $format ) ? $format : get_option( 'date_format' );
+	if ( null === $comment ) {
+		// For backward compatibility, failures go through the filter below.
+		$comment_date = false;
+	} else {
+		$_format = ! empty( $format ) ? $format : get_option( 'date_format' );
 
-	$comment_date = mysql2date( $_format, $comment->comment_date );
+		$comment_date = mysql2date( $_format, $comment->comment_date );
+	}
 
 	/**
 	 * Filters the returned comment date.
 	 *
 	 * @since 1.5.0
 	 *
-	 * @param string|int $comment_date Formatted date string or Unix timestamp.
-	 * @param string     $format       PHP date format.
-	 * @param WP_Comment $comment      The comment object.
+	 * @param string|int|false $comment_date Formatted date string or Unix timestamp. False on failure.
+	 * @param string           $format       PHP date format.
+	 * @param WP_Comment|null  $comment      The comment object, or null if it does not exist.
 	 */
 	return apply_filters( 'get_comment_date', $comment_date, $format, $comment );
 }
@@ -892,6 +901,9 @@ function get_comments_link( $post = 0 ) {
  *
  * @param string $deprecated   Not Used.
  * @param string $deprecated_2 Not Used.
+ *
+ * @phpstan-param '' $deprecated
+ * @phpstan-param '' $deprecated_2
  */
 function comments_link( $deprecated = '', $deprecated_2 = '' ) {
 	if ( ! empty( $deprecated ) ) {
@@ -924,7 +936,7 @@ function get_comments_number( $post = 0 ) {
 	 * @since 1.5.0
 	 *
 	 * @param string|int $comments_number A string representing the number of comments a post has, otherwise 0.
-	 * @param int        $post_id Post ID.
+	 * @param int        $post_id         Post ID.
 	 */
 	return apply_filters( 'get_comments_number', $comments_number, $post_id );
 }
@@ -1102,7 +1114,10 @@ function comment_text( $comment_id = 0, $args = array() ) {
  *                                   Default true.
  * @param int|WP_Comment $comment_id Optional. WP_Comment or ID of the comment for which to get the time.
  *                                   Default current comment.
- * @return string The formatted time.
+ * @return string|int|false The formatted time. Integer if `$format` is 'U' or 'G', string otherwise.
+ *                          False on failure, or an empty string if the comment does not exist.
+ *
+ * @phpstan-return ( $format is 'U'|'G' ? int|false|'' : string|false )
  */
 function get_comment_time( $format = '', $gmt = false, $translate = true, $comment_id = 0 ) {
 	$comment = get_comment( $comment_id );
@@ -1122,11 +1137,12 @@ function get_comment_time( $format = '', $gmt = false, $translate = true, $comme
 	 *
 	 * @since 1.5.0
 	 *
-	 * @param string|int $comment_time The comment time, formatted as a date string or Unix timestamp.
-	 * @param string     $format       PHP date format.
-	 * @param bool       $gmt          Whether the GMT date is in use.
-	 * @param bool       $translate    Whether the time is translated.
-	 * @param WP_Comment $comment      The comment object.
+	 * @param string|int|false $comment_time The comment time, formatted as a date string or Unix timestamp.
+	 *                                       False on failure.
+	 * @param string           $format       PHP date format.
+	 * @param bool             $gmt          Whether the GMT date is in use.
+	 * @param bool             $translate    Whether the time is translated.
+	 * @param WP_Comment       $comment      The comment object.
 	 */
 	return apply_filters( 'get_comment_time', $comment_time, $format, $gmt, $translate, $comment );
 }
@@ -1179,12 +1195,16 @@ function get_comment_type( $comment_id = 0 ) {
  * Displays the comment type of the current comment.
  *
  * @since 0.71
+ * @since 7.3.0 The default output for a registered comment type other than 'comment',
+ *              such as 'note', falls back to the type's singular name label.
  *
  * @param string|false $comment_text   Optional. String to display for comment type. Default false.
  * @param string|false $trackback_text Optional. String to display for trackback type. Default false.
  * @param string|false $pingback_text  Optional. String to display for pingback type. Default false.
  */
 function comment_type( $comment_text = false, $trackback_text = false, $pingback_text = false ) {
+	$comment_text_overridden = ( false !== $comment_text );
+
 	if ( false === $comment_text ) {
 		$comment_text = _x( 'Comment', 'noun' );
 	}
@@ -1203,7 +1223,14 @@ function comment_type( $comment_text = false, $trackback_text = false, $pingback
 			echo $pingback_text;
 			break;
 		default:
-			echo $comment_text;
+			// Other registered types fall back to their singular label.
+			$comment_type_object = ( $comment_text_overridden || 'comment' === $type ) ? null : get_comment_type_object( $type );
+
+			if ( $comment_type_object ) {
+				echo esc_html( $comment_type_object->labels->singular_name );
+			} else {
+				echo $comment_text;
+			}
 	}
 }
 
@@ -1239,10 +1266,16 @@ function get_trackback_url() {
  * Displays the current post's trackback URL.
  *
  * @since 0.71
+ * @since 2.5.0 Deprecated the `$deprecated_echo` argument.
  *
- * @param bool $deprecated_echo Not used.
- * @return void|string Should only be used to echo the trackback URL, use get_trackback_url()
- *                     for the result instead.
+ * @see get_trackback_url()
+ *
+ * @param true $deprecated_echo Deprecated. Use {@see get_trackback_url()}. Echo the URL or
+ *                              return it. Default true.
+ * @return string|void The trackback URL when `$deprecated_echo` is false, nothing otherwise.
+ * @phpstan-return ( $deprecated_echo is true ? void : string )
+ *
+ * @phpstan-ignore conditionalType.alwaysTrue (Typed `true` to flag the deprecated argument.)
  */
 function trackback_url( $deprecated_echo = true ) {
 	if ( true !== $deprecated_echo ) {
@@ -1272,6 +1305,8 @@ function trackback_url( $deprecated_echo = true ) {
  * @since 0.71
  *
  * @param int|string $deprecated Not used (Was $timezone = 0).
+ *
+ * @phpstan-param '' $deprecated
  */
 function trackback_rdf( $deprecated = '' ) {
 	if ( ! empty( $deprecated ) ) {
@@ -1515,10 +1550,14 @@ function comments_template( $file = '/comments.php', $separate_comments = false 
 			 * @param array $top_level_args {
 			 *     The top level query arguments for the comments template.
 			 *
-			 *     @type bool         $count   Whether to return a comment count.
-			 *     @type string|array $orderby The field(s) to order by.
-			 *     @type int          $post_id The post ID.
-			 *     @type string|array $status  The comment status to limit results by.
+			 *     @type bool               $count              Whether to return a comment count.
+			 *     @type string|array|false $orderby            The field(s) to order by, or false for no order.
+			 *     @type int                $post_id            The post ID.
+			 *     @type string|array       $status             The comment status to limit results by.
+			 *     @type int                $parent             Optional. Parent ID to limit results to, 0 for
+			 *                                                  top-level comments when comments are threaded.
+			 *     @type array<int|string>  $include_unapproved Optional. IDs or email addresses of users whose
+			 *                                                  unapproved comments are included.
 			 * }
 			 */
 			$top_level_args = apply_filters( 'comments_template_top_level_query_args', $top_level_args );
@@ -2228,8 +2267,13 @@ function _get_comment_reply_id( $post = null ) {
  *     @type bool     $echo              Whether to echo the output or return it. Default true.
  * }
  * @param WP_Comment[] $comments Optional. Array of WP_Comment objects. Default null.
- * @return void|string Void if 'echo' argument is true, or no comments to list.
- *                     Otherwise, HTML list of comments.
+ * @return string|null|void HTML list of comments when 'echo' is false, null when there are
+ *                          no comments to list. Nothing otherwise.
+ * @phpstan-return (
+ *     $args is array{ echo: false|0|''|'0', ... }
+ *         ? string|null
+ *         : ( $args is ''|'0'|array ? void : string|null )
+ * )
  */
 function wp_list_comments( $args = array(), $comments = null ) {
 	global $wp_query, $comment_alt, $comment_depth, $comment_thread_alt, $overridden_cpage, $in_comment_loop;
@@ -2274,12 +2318,12 @@ function wp_list_comments( $args = array(), $comments = null ) {
 	if ( null !== $comments ) {
 		$comments = (array) $comments;
 		if ( empty( $comments ) ) {
-			return;
+			return null;
 		}
 		if ( 'all' !== $parsed_args['type'] ) {
 			$comments_by_type = separate_comments( $comments );
 			if ( empty( $comments_by_type[ $parsed_args['type'] ] ) ) {
-				return;
+				return null;
 			}
 			$_comments = $comments_by_type[ $parsed_args['type'] ];
 		} else {
@@ -2320,7 +2364,7 @@ function wp_list_comments( $args = array(), $comments = null ) {
 				if ( 'all' !== $parsed_args['type'] ) {
 					$comments_by_type = separate_comments( $comments );
 					if ( empty( $comments_by_type[ $parsed_args['type'] ] ) ) {
-						return;
+						return null;
 					}
 
 					$_comments = $comments_by_type[ $parsed_args['type'] ];
@@ -2332,14 +2376,14 @@ function wp_list_comments( $args = array(), $comments = null ) {
 			// Otherwise, fall back on the comments from `$wp_query->comments`.
 		} else {
 			if ( empty( $wp_query->comments ) ) {
-				return;
+				return null;
 			}
 			if ( 'all' !== $parsed_args['type'] ) {
 				if ( empty( $wp_query->comments_by_type ) ) {
 					$wp_query->comments_by_type = separate_comments( $wp_query->comments );
 				}
 				if ( empty( $wp_query->comments_by_type[ $parsed_args['type'] ] ) ) {
-					return;
+					return null;
 				}
 				$_comments = $wp_query->comments_by_type[ $parsed_args['type'] ];
 			} else {

@@ -11,7 +11,10 @@
  *
  * @since 2.7.0
  *
- * @return object|array|false The response from the API on success, false on failure.
+ * @return stdClass|false The response from the API on success, false on failure.
+ *
+ * @phpstan-import-type Core_Update_Offer from Core_Upgrader
+ * @phpstan-return (stdClass&object{ response: 'latest' })|Core_Update_Offer|false
  */
 function get_preferred_from_update_core() {
 	$updates = get_core_updates();
@@ -32,9 +35,16 @@ function get_preferred_from_update_core() {
  *
  * @since 2.7.0
  *
- * @param array $options Set $options['dismissed'] to true to show dismissed upgrades too,
- *                       set $options['available'] to false to skip not-dismissed updates.
- * @return array<object>|false Array of the update objects on success, false on failure.
+ * @param array $options {
+ *     Optional. Arguments for retrieving core updates.
+ *
+ *     @type bool $available Whether to include non-dismissed updates. Default true.
+ *     @type bool $dismissed Whether to include dismissed updates. Default false.
+ * }
+ * @return stdClass[]|false Array of the update objects on success, false on failure.
+ *
+ * @phpstan-import-type Core_Update_Offer from Core_Upgrader
+ * @phpstan-return list<Core_Update_Offer&object{ dismissed: bool }>|false
  */
 function get_core_updates( $options = array() ) {
 	$options = array_merge(
@@ -88,7 +98,10 @@ function get_core_updates( $options = array() ) {
  *
  * @since 3.7.0
  *
- * @return object|false The core update offering on success, false on failure.
+ * @return stdClass|false The core update offering on success, false on failure.
+ *
+ * @phpstan-import-type Core_Update_Offer from Core_Upgrader
+ * @phpstan-return Core_Update_Offer|false
  */
 function find_core_auto_update() {
 	$updates = get_site_transient( 'update_core' );
@@ -216,7 +229,10 @@ function undismiss_core_update( $version, $locale ) {
  *
  * @param string $version Version string to find the update for.
  * @param string $locale  Locale to find the update for.
- * @return object|false The core update offering on success, false on failure.
+ * @return stdClass|false The core update offering on success, false on failure.
+ *
+ * @phpstan-import-type Core_Update_Offer from Core_Upgrader
+ * @phpstan-return Core_Update_Offer|false
  */
 function find_core_update( $version, $locale ) {
 	$from_api = get_site_transient( 'update_core' );
@@ -234,6 +250,42 @@ function find_core_update( $version, $locale ) {
 	}
 
 	return false;
+}
+
+/**
+ * Determines whether WordPress is running an alpha, beta, or release candidate build.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return bool Whether this is a development version.
+ */
+function _wp_is_development_version() {
+	return (bool) preg_match( '/alpha|beta|RC/', wp_get_wp_version() );
+}
+
+/**
+ * Gets the Gutenberg commit link for local and development environments.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global string $wp_gutenberg_hash Gutenberg commit used to build the bundled assets.
+ *
+ * @return string HTML link to the Gutenberg commit, or an empty string if hidden.
+ */
+function _wp_get_gutenberg_commit_link() {
+	global $wp_gutenberg_hash;
+
+	if ( ! $wp_gutenberg_hash || ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) ) {
+		return '';
+	}
+
+	return sprintf(
+		'<a href="%s">%s</a>',
+		esc_url( 'https://github.com/WordPress/gutenberg/commit/' . $wp_gutenberg_hash ),
+		esc_html( substr( $wp_gutenberg_hash, 0, 7 ) )
+	);
 }
 
 /**
@@ -264,9 +316,7 @@ function core_update_footer( $msg = '' ) {
 		$cur->response = '';
 	}
 
-	$is_development_version = preg_match( '/alpha|beta|RC/', wp_get_wp_version() );
-
-	if ( $is_development_version ) {
+	if ( _wp_is_development_version() ) {
 		$footer = sprintf(
 			/* translators: 1: WordPress version number, 2: URL to WordPress Updates screen. */
 			__( 'You are using a development version (%1$s). Cool! Please <a href="%2$s">stay updated</a>.' ),
@@ -274,18 +324,10 @@ function core_update_footer( $msg = '' ) {
 			network_admin_url( 'update-core.php' )
 		);
 
-		global $wp_gutenberg_hash;
-
-		if ( $wp_gutenberg_hash
-			&& in_array( wp_get_environment_type(), array( 'local', 'development' ), true )
-		) {
-			$short_hash = substr( $wp_gutenberg_hash, 0, 7 );
-			$footer    .= ' | ' . sprintf(
-				/* translators: 1: Gutenberg commit URL, 2: Short commit hash. */
-				__( 'Gutenberg <a href="%1$s">%2$s</a>' ),
-				esc_url( 'https://github.com/WordPress/gutenberg/commit/' . $wp_gutenberg_hash ),
-				esc_html( $short_hash )
-			);
+		$gutenberg_link = _wp_get_gutenberg_commit_link();
+		if ( $gutenberg_link ) {
+			/* translators: %s: Link to the Gutenberg commit used to build the bundled assets. */
+			$footer .= ' | ' . sprintf( __( 'Gutenberg %s' ), $gutenberg_link );
 		}
 
 		return $footer;
@@ -378,21 +420,6 @@ function update_right_now_message() {
 		$theme_name = sprintf( '<a href="themes.php">%1$s</a>', $theme_name );
 	}
 
-	$msg = '';
-
-	if ( current_user_can( 'update_core' ) ) {
-		$cur = get_preferred_from_update_core();
-
-		if ( isset( $cur->response ) && 'upgrade' === $cur->response ) {
-			$msg .= sprintf(
-				'<a href="%s" class="button" aria-describedby="wp-version">%s</a> ',
-				network_admin_url( 'update-core.php' ),
-				/* translators: %s: WordPress version number, or 'Latest' string. */
-				sprintf( __( 'Update to %s' ), $cur->current ? $cur->current : __( 'Latest' ) )
-			);
-		}
-	}
-
 	/* translators: 1: Version number, 2: Theme name. */
 	$content = __( 'WordPress %1$s running %2$s theme.' );
 
@@ -407,26 +434,31 @@ function update_right_now_message() {
 	 */
 	$content = apply_filters( 'update_right_now_text', $content );
 
-	global $wp_gutenberg_hash;
+	$version        = get_bloginfo( 'version', 'display' );
+	$gutenberg_link = _wp_is_development_version() ? _wp_get_gutenberg_commit_link() : '';
 
-	if ( $wp_gutenberg_hash
-		&& preg_match( '/alpha|beta|RC/', wp_get_wp_version() )
-		&& in_array( wp_get_environment_type(), array( 'local', 'development' ), true )
-	) {
-		$short_hash     = substr( $wp_gutenberg_hash, 0, 7 );
-		$version_string = sprintf(
-			/* translators: 1: WordPress version number, 2: URL to Gutenberg commit, 3: Short commit hash. */
-			__( '%1$s (built with <a href="%2$s">%3$s</a>)' ),
-			get_bloginfo( 'version', 'display' ),
-			esc_url( 'https://github.com/WordPress/gutenberg/commit/' . $wp_gutenberg_hash ),
-			esc_html( $short_hash )
-		);
-		$content = sprintf( $content, $version_string, $theme_name );
-	} else {
-		$content = sprintf( $content, get_bloginfo( 'version', 'display' ), $theme_name );
+	if ( $gutenberg_link ) {
+		/* translators: 1: WordPress version number, 2: Link to the Gutenberg commit used to build the bundled assets. */
+		$version = sprintf( __( '%1$s (built with %2$s)' ), $version, $gutenberg_link );
 	}
 
-	$msg .= '<span id="wp-version">' . $content . '</span>';
+	$msg = sprintf( '<span id="wp-version">' . $content . '</span>', $version, $theme_name );
+
+	if ( current_user_can( 'update_core' ) ) {
+		$cur = get_preferred_from_update_core();
+
+		if ( isset( $cur->response ) && 'upgrade' === $cur->response ) {
+			$msg .= sprintf(
+				'<a href="%s" class="button" aria-describedby="wp-version">%s</a>',
+				network_admin_url( 'update-core.php' ),
+				sprintf(
+					/* translators: %s: WordPress version number, or 'Latest' string. */
+					__( 'Update to %s' ),
+					$cur->current ? $cur->current : __( 'Latest' )
+				)
+			);
+		}
+	}
 
 	echo "<p id='wp-version-message'>$msg</p>";
 }
@@ -436,7 +468,41 @@ function update_right_now_message() {
  *
  * @since 2.9.0
  *
- * @return array<string, object> Array of plugin objects with available updates.
+ * @return array<string, stdClass> Array of plugin objects with available updates.
+ *
+ * @phpstan-return array<string, stdClass&object{
+ *     Name: non-empty-string,
+ *     PluginURI: string,
+ *     Version: string,
+ *     Description: string,
+ *     Author: string,
+ *     AuthorURI: string,
+ *     TextDomain: string,
+ *     DomainPath: string,
+ *     Network: bool,
+ *     RequiresWP: string,
+ *     RequiresPHP: string,
+ *     UpdateURI: string,
+ *     RequiresPlugins: string,
+ *     Title: string,
+ *     AuthorName: string,
+ *     update: stdClass&object{
+ *         id?: string,
+ *         slug?: string,
+ *         plugin?: string,
+ *         new_version: non-empty-string,
+ *         url?: string,
+ *         package?: string,
+ *         icons?: array<string, string>,
+ *         banners?: array<string, string>,
+ *         banners_rtl?: array<string, string>,
+ *         requires?: string,
+ *         tested?: string,
+ *         requires_php?: string|false|null,
+ *         upgrade_notice?: string,
+ *         autoupdate?: bool,
+ *     },
+ * }>
  */
 function get_plugin_updates() {
 	$all_plugins     = get_plugins();
@@ -445,8 +511,8 @@ function get_plugin_updates() {
 
 	foreach ( (array) $all_plugins as $plugin_file => $plugin_data ) {
 		if ( isset( $current->response[ $plugin_file ] ) ) {
-			$upgrade_plugins[ $plugin_file ]         = (object) $plugin_data;
-			$upgrade_plugins[ $plugin_file ]->update = $current->response[ $plugin_file ];
+			$plugin_data['update']           = $current->response[ $plugin_file ];
+			$upgrade_plugins[ $plugin_file ] = (object) $plugin_data;
 		}
 	}
 
@@ -676,6 +742,225 @@ function get_theme_updates() {
 	}
 
 	return $update_themes;
+}
+
+/**
+ * Gets plugin names for translation updates.
+ *
+ * @since 7.2.0
+ *
+ * @return string[] Plugin names keyed by plugin file, directory, basename, and slug.
+ */
+function wp_get_translation_update_plugin_names() {
+	require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+	$plugin_names  = array();
+	$all_plugins   = get_plugins();
+	$plugin_update = get_site_transient( 'update_plugins' );
+
+	/*
+	 * Keys are added from the least to the most reliable, so a later key replaces an
+	 * earlier one: main file names, then plugin files and directories, then the slugs
+	 * from the plugin update data. Otherwise a plugin whose main file is named after
+	 * another plugin's slug would show that plugin's name.
+	 */
+	foreach ( $all_plugins as $plugin_file => $plugin_data ) {
+		if ( isset( $plugin_data['Name'] ) ) {
+			$plugin_names[ basename( $plugin_file, '.php' ) ] = $plugin_data['Name'];
+		}
+	}
+
+	foreach ( $all_plugins as $plugin_file => $plugin_data ) {
+		$plugin_basename = dirname( $plugin_file );
+
+		if ( isset( $plugin_data['Name'] ) ) {
+			$plugin_names[ $plugin_file ] = $plugin_data['Name'];
+
+			if ( '.' !== $plugin_basename ) {
+				$plugin_names[ $plugin_basename ] = $plugin_data['Name'];
+			}
+		}
+	}
+
+	if ( is_object( $plugin_update ) ) {
+		$plugin_updates = array();
+
+		if ( ! empty( $plugin_update->response ) && is_array( $plugin_update->response ) ) {
+			$plugin_updates = array_merge( $plugin_updates, $plugin_update->response );
+		}
+
+		if ( ! empty( $plugin_update->no_update ) && is_array( $plugin_update->no_update ) ) {
+			$plugin_updates = array_merge( $plugin_updates, $plugin_update->no_update );
+		}
+
+		foreach ( $plugin_updates as $plugin_file => $plugin_data ) {
+			$plugin_data = (object) $plugin_data;
+
+			if ( ! empty( $plugin_data->slug ) && ! empty( $all_plugins[ $plugin_file ]['Name'] ) ) {
+				$plugin_names[ $plugin_data->slug ] = $all_plugins[ $plugin_file ]['Name'];
+			}
+		}
+	}
+
+	return $plugin_names;
+}
+
+/**
+ * Gets the display name for a translation update.
+ *
+ * @since 7.2.0
+ *
+ * @param object        $update       Translation update object.
+ * @param string[]|null $plugin_names Optional. Plugin names keyed by plugin file, directory,
+ *                                    basename, and slug. Default null.
+ * @return string The translation update name.
+ */
+function wp_get_translation_update_name( $update, $plugin_names = null ) {
+	$type = isset( $update->type ) ? $update->type : '';
+	$slug = isset( $update->slug ) ? $update->slug : '';
+
+	switch ( $type ) {
+		case 'core':
+			return 'WordPress'; // Not translated.
+
+		case 'theme':
+			$theme = wp_get_theme( $slug );
+			if ( $theme->exists() ) {
+				return $theme->get( 'Name' );
+			}
+			break;
+
+		case 'plugin':
+			if ( null === $plugin_names ) {
+				$plugin_names = wp_get_translation_update_plugin_names();
+			}
+
+			if ( ! empty( $plugin_names[ $slug ] ) ) {
+				return $plugin_names[ $slug ];
+			}
+			break;
+	}
+
+	return $slug;
+}
+
+/**
+ * Gets the display language for a translation update.
+ *
+ * @since 7.2.0
+ *
+ * @param string $locale Translation update locale.
+ * @return string The translation update language.
+ */
+function wp_get_translation_update_language( $locale ) {
+	$translations = get_site_transient( 'available_translations' );
+
+	if ( is_array( $translations ) && ! empty( $translations[ $locale ]['native_name'] ) ) {
+		return sprintf(
+			/* translators: 1: Native language name, 2: Locale. */
+			__( '%1$s (%2$s)' ),
+			$translations[ $locale ]['native_name'],
+			$locale
+		);
+	}
+
+	return $locale;
+}
+
+/**
+ * Gets display data for available translation updates.
+ *
+ * @since 7.2.0
+ *
+ * @return array[] {
+ *     An array of translation update display data.
+ *
+ *     @type bool   $checked       Whether the translation update is selected for installation.
+ *     @type bool   $deferred      Whether the translation update has been deferred.
+ *     @type string $id            Translation update identifier.
+ *     @type string $language      Translation update language.
+ *     @type string $language_code Translation update locale.
+ *     @type string $name          Translation update name.
+ *     @type string $slug          Translation update slug.
+ *     @type string $type          Translation update type.
+ *     @type string $version       Translation update version.
+ * }
+ */
+function wp_get_translation_update_data() {
+	$available_updates            = wp_get_translation_updates();
+	$deferred_translation_updates = wp_get_deferred_translation_updates( $available_updates );
+	$plugin_names                 = null;
+	$translation_updates          = array();
+
+	foreach ( $available_updates as $update ) {
+		$translation_update_id = wp_get_translation_update_id( $update );
+		$language              = isset( $update->language ) ? $update->language : '';
+		$type                  = isset( $update->type ) ? $update->type : '';
+		$deferred              = isset( $deferred_translation_updates[ $translation_update_id ] );
+
+		if ( 'plugin' === $type && null === $plugin_names ) {
+			$plugin_names = wp_get_translation_update_plugin_names();
+		}
+
+		$translation_updates[] = array(
+			'checked'       => ! $deferred,
+			'deferred'      => $deferred,
+			'id'            => $translation_update_id,
+			'language'      => wp_get_translation_update_language( $language ),
+			'language_code' => $language,
+			'name'          => wp_get_translation_update_name( $update, $plugin_names ),
+			'slug'          => isset( $update->slug ) ? $update->slug : '',
+			'type'          => $type,
+			'version'       => isset( $update->version ) ? $update->version : '',
+		);
+	}
+
+	return $translation_updates;
+}
+
+/**
+ * Processes a translation update selection and stores the deferred updates.
+ *
+ * Only currently available updates included in the submitted form can be selected
+ * or deferred. Previously deferred updates outside the form remain deferred, while
+ * newly available updates outside the form are left unchanged.
+ *
+ * The caller must check capabilities and the nonce before calling this function.
+ *
+ * @since 7.2.0
+ *
+ * @param string[] $translation_update_ids          Sanitized identifiers of updates included in the form.
+ * @param string[] $selected_translation_update_ids Sanitized identifiers of selected updates.
+ * @return array<string, stdClass>|false Selected current translation updates keyed by identifier, an empty array
+ *                                       if all updates in the form were deferred, or false if the form contains
+ *                                       no currently available updates. On false, stored deferrals are unchanged.
+ *
+ * @phpstan-import-type Translation_Update from Language_Pack_Upgrader
+ * @phpstan-return array<string, Translation_Update>|false
+ */
+function wp_process_translation_update_selection( $translation_update_ids, $selected_translation_update_ids ) {
+	if ( empty( $translation_update_ids ) ) {
+		return false;
+	}
+
+	$current_translation_updates = wp_get_translation_updates_by_id();
+	$translation_updates         = array_intersect_key( $current_translation_updates, array_flip( $translation_update_ids ) );
+
+	if ( empty( $translation_updates ) ) {
+		return false;
+	}
+
+	$selected_translation_updates  = array_intersect_key( $translation_updates, array_flip( $selected_translation_update_ids ) );
+	$deferred_translation_updates  = array_intersect_key(
+		$current_translation_updates,
+		wp_get_deferred_translation_updates()
+	);
+	$deferred_translation_updates  = array_diff_key( $deferred_translation_updates, $translation_updates );
+	$deferred_translation_updates += array_diff_key( $translation_updates, $selected_translation_updates );
+
+	wp_set_deferred_translation_updates( $deferred_translation_updates );
+
+	return $selected_translation_updates;
 }
 
 /**
@@ -1128,15 +1413,64 @@ function wp_is_auto_update_forced_for_item( $type, $update, $item ) {
  * Determines the appropriate auto-update message to be displayed.
  *
  * @since 5.5.0
+ * @since 7.2.0 Added the `$type` parameter. A message is now returned when
+ *              automatic updates cannot run because the filesystem requires
+ *              credentials or the site appears to be under version control.
  *
+ * @param string $type Optional. The type of update the message is for: 'plugin' or 'theme'.
+ *                     Determines which directory is checked. Default empty, which checks ABSPATH.
  * @return string The update message to be shown.
  */
-function wp_get_auto_update_message() {
+function wp_get_auto_update_message( $type = '' ) {
+	// Loads Automatic_Upgrader_Skin and WP_Automatic_Updater.
+	require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+
+	if ( ! function_exists( 'request_filesystem_credentials' ) ) {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+	}
+
+	switch ( $type ) {
+		case 'plugin':
+			$context = WP_PLUGIN_DIR;
+			break;
+		case 'theme':
+			$context = get_theme_root();
+			break;
+		default:
+			$context = ABSPATH;
+	}
+
+	/*
+	 * These mirror the checks in WP_Automatic_Updater::should_update(), which skips
+	 * the update regardless of the schedule if either one fails.
+	 */
+	$skin    = new Automatic_Upgrader_Skin();
+	$updater = new WP_Automatic_Updater();
+
+	$message = '';
+	if ( ! $skin->request_filesystem_credentials( false, $context ) ) {
+		$message = __( 'Automatic update will not run because WordPress needs FTP credentials to update files.' );
+	} elseif ( $updater->is_vcs_checkout( $context ) ) {
+		$message = __( 'Automatic update will not run because this site appears to be under version control.' );
+	}
+
+	if ( $message ) {
+		if ( current_user_can( 'view_site_health_checks' ) ) {
+			$message .= ' ' . sprintf(
+				/* translators: %s: URL to the Site Health screen. */
+				__( '<a href="%s">Learn more in Site Health</a>.' ),
+				esc_url( admin_url( 'site-health.php' ) )
+			);
+		}
+
+		return $message;
+	}
+
 	$next_update_time = wp_next_scheduled( 'wp_version_check' );
 
 	// Check if the event exists.
 	if ( false === $next_update_time ) {
-		$message = __( 'Automatic update not scheduled. There may be a problem with WP-Cron.' );
+		$message = __( 'Automatic update check not scheduled. There may be a problem with WP-Cron.' );
 	} else {
 		$time_to_next_update = human_time_diff( (int) $next_update_time );
 
@@ -1146,13 +1480,13 @@ function wp_get_auto_update_message() {
 		if ( $overdue ) {
 			$message = sprintf(
 				/* translators: %s: Duration that WP-Cron has been overdue. */
-				__( 'Automatic update overdue by %s. There may be a problem with WP-Cron.' ),
+				__( 'Automatic update check overdue by %s. There may be a problem with WP-Cron.' ),
 				$time_to_next_update
 			);
 		} else {
 			$message = sprintf(
-				/* translators: %s: Time until the next update. */
-				__( 'Automatic update scheduled in %s.' ),
+				/* translators: %s: Time until the next update check. */
+				__( 'Automatic update check scheduled in %s.' ),
 				$time_to_next_update
 			);
 		}

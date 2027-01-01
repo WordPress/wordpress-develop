@@ -1,5 +1,6 @@
 /* global wp, JSON */
 ( function( QUnit ) {
+	var originalWpApiSettings = window.wpApiSettings;
 	var originalRootUrl = window.wpApiSettings.root;
 
 	var expectedHeaders = {
@@ -9,6 +10,7 @@
 
 	QUnit.module( 'wp-api-request', {
 		afterEach: function() {
+			window.wpApiSettings = originalWpApiSettings;
 			window.wpApiSettings.root = originalRootUrl;
 		}
 	} );
@@ -182,6 +184,46 @@
 				url: 'http://localhost/index.php?rest_route=/',
 				headers: expectedHeaders
 			} );
+		}
+	);
+
+	QUnit.test(
+		'handles missing wpApiSettings with explicit url',
+		function( assert ) {
+			window.wpApiSettings = undefined;
+
+			assert.deepEqual( wp.apiRequest.buildAjaxOptions( {
+				url: 'http://localhost/wp-json/wp/v2/posts',
+				headers: {
+					'Header-Name': 'value'
+				}
+			} ), {
+				url: 'http://localhost/wp-json/wp/v2/posts',
+				headers: {
+					'Accept': 'application/json, */*;q=0.1',
+					'Header-Name': 'value'
+				}
+			} );
+		}
+	);
+
+	QUnit.test(
+		'throws when wpApiSettings is missing for path or namespace/endpoint',
+		function( assert ) {
+			window.wpApiSettings = undefined;
+
+			assert.throws( function() {
+				wp.apiRequest.buildAjaxOptions( {
+					path: '/wp/v2/posts'
+				} );
+			}, /wpApiSettings\.root/ );
+
+			assert.throws( function() {
+				wp.apiRequest.buildAjaxOptions( {
+					namespace: 'wp/v2',
+					endpoint: 'posts'
+				} );
+			}, /wpApiSettings\.root/ );
 		}
 	);
 } )( window.QUnit );

@@ -16,14 +16,14 @@
  *
  * @global string $wp_version
  */
-$wp_version = '7.1-alpha-62161-src';
+$wp_version = '7.3-alpha-65762-src';
 
 /**
  * Holds the WordPress DB revision, increments when changes are made to the WordPress DB schema.
  *
  * @global int $wp_db_version
  */
-$wp_db_version = 61833;
+$wp_db_version = 64486;
 
 /**
  * Holds the TinyMCE version.
@@ -62,7 +62,7 @@ $required_mysql_version = '5.5.5';
  * This value is set during the build process and corresponds to the
  * Gutenberg repository commit from which the bundled assets were generated.
  *
- * @since 7.1.0
+ * @since 7.3.0
  * @global string $wp_gutenberg_hash
  */
-$wp_gutenberg_hash = 'a2a354cf35e5b69c3330d6c1cfd42d8dc2efb9fd';
+$wp_gutenberg_hash = '616b106293ce00eda335743991c001e58e8f3db3';

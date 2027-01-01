@@ -21,13 +21,11 @@ class Tests_HTTP_wpGetHttpHeaders extends WP_UnitTestCase {
 	 */
 	public function test_wp_get_http_headers_valid_url() {
 		$result = wp_get_http_headers( 'http://example.com' );
-		$this->assertTrue( $result );
+		$this->assertSame( array( 'content-type' => 'text/html' ), $result );
 	}
 
 	/**
 	 * Test with an invalid URL
-	 *
-	 * @group external-http
 	 */
 	public function test_wp_get_http_headers_invalid_url() {
 		$result = wp_get_http_headers( 'not_an_url' );
@@ -35,14 +33,15 @@ class Tests_HTTP_wpGetHttpHeaders extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test to see if the deprecated argument is working
+	 * Tests that passing the deprecated argument triggers a deprecation notice and still returns headers.
 	 *
-	 * @group external-http
+	 * @ticket 66757
 	 */
 	public function test_wp_get_http_headers_deprecated_argument() {
 		$this->setExpectedDeprecated( 'wp_get_http_headers' );
 
-		wp_get_http_headers( 'does_not_matter', $deprecated = true );
+		$result = wp_get_http_headers( 'http://example.com', true );
+		$this->assertSame( array( 'content-type' => 'text/html' ), $result );
 	}
 
 	/**
@@ -55,7 +54,11 @@ class Tests_HTTP_wpGetHttpHeaders extends WP_UnitTestCase {
 	 */
 	public function mock_http_request( $response, $parsed_args, $url ) {
 		if ( 'http://example.com' === $url ) {
-			return array( 'headers' => true );
+			return array( 'headers' => array( 'content-type' => 'text/html' ) );
+		}
+
+		if ( 'not_an_url' === $url ) {
+			return new WP_Error( 'http_request_failed', 'A valid URL was not provided.' );
 		}
 
 		return $response;

@@ -87,4 +87,33 @@ class Tests_Formatting_wpTrimWords extends WP_UnitTestCase {
 		$this->assertSame( '', wp_trim_words( $this->long_text, null, '' ) );
 		$this->assertSame( 'Lorem ipsum dolor', wp_trim_words( $this->long_text, '3', '' ) );
 	}
+
+	/**
+	 * Tests that the largest integer word count returns the whole text.
+	 *
+	 * @ticket 67129
+	 */
+	public function test_works_with_php_int_max_num_words() {
+		$this->assertSame(
+			'Lorem ipsum dolor',
+			wp_trim_words( 'Lorem ipsum dolor', PHP_INT_MAX ),
+			'The whole text should be returned when counting words.'
+		);
+	}
+
+	/**
+	 * Tests that the largest integer character count returns the whole text.
+	 *
+	 * @ticket 67129
+	 */
+	public function test_works_with_php_int_max_num_words_counted_by_chars() {
+		switch_to_locale( 'ja_JP' );
+		try {
+			$actual = wp_trim_words( 'あいう', PHP_INT_MAX );
+		} finally {
+			restore_previous_locale();
+		}
+
+		$this->assertSame( 'あいう', $actual, 'The whole text should be returned when counting characters.' );
+	}
 }
