@@ -10,12 +10,69 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 		parent::set_up();
 
 		require_once ABSPATH . 'wp-admin/includes/media.php';
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		require_once ABSPATH . 'wp-admin/includes/image.php';
 	}
 
 	public function tear_down() {
 		$this->remove_added_uploads();
 
 		parent::tear_down();
+	}
+
+	/**
+	 * Short-circuits the HTTP request made by download_url().
+	 *
+	 * download_url() streams the response to the temporary file named in the request
+	 * arguments, so a preempted response must write that file itself for the rest of
+	 * media_sideload_image() to have something to work with.
+	 *
+	 * @param false|array|WP_Error $response    Whether to preempt an HTTP request's return value.
+	 * @param array                $parsed_args HTTP request arguments.
+	 * @param string               $url         The request URL.
+	 * @return array The faked response.
+	 */
+	public function mock_image_download( $response, $parsed_args, $url ) {
+		if ( ! empty( $parsed_args['filename'] ) ) {
+			copy( DIR_TESTDATA . '/images/canola.jpg', $parsed_args['filename'] );
+		}
+
+		return array(
+			'headers'  => array(),
+			'body'     => '',
+			'response' => array(
+				'code'    => 200,
+				'message' => 'OK',
+			),
+			'cookies'  => array(),
+			'filename' => isset( $parsed_args['filename'] ) ? $parsed_args['filename'] : null,
+		);
+	}
+
+	/**
+	 * Registers the mocked HTTP download for the duration of a test.
+	 */
+	protected function mock_image_downloads() {
+		add_filter( 'pre_http_request', array( $this, 'mock_image_download' ), 10, 3 );
+	}
+
+	/**
+	 * Returns the ID of the attachment sideloaded onto a post.
+	 *
+	 * @param int $post_id The parent post ID.
+	 * @return int The attachment ID, or 0 if no attachment was created.
+	 */
+	protected function get_sideloaded_attachment_id( $post_id ) {
+		$attachments = get_children(
+			array(
+				'post_parent' => $post_id,
+				'post_type'   => 'attachment',
+				'numberposts' => -1,
+				'fields'      => 'ids',
+			)
+		);
+
+		return $attachments ? (int) reset( $attachments ) : 0;
 	}
 
 	/**
@@ -178,6 +235,105 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 			'null'                        => array( 'filesize' => null ),
 			'false'                       => array( 'filesize' => false ),
 			'true'                        => array( 'filesize' => true ),
+		);
+	}
+
+	/**
+	 * Tests that the `_source_url` post meta records the URL that was requested, query string included.
+	 *
+	 * The file name is derived from the path, but the meta should store the URL as it was passed in.
+	 *
+	 * @ticket 49631
+	 * @ticket 48164
+	 *
+	 * @covers ::media_sideload_image
+	 */
+	public function test_media_sideload_image_stores_the_source_url_including_the_query_string() {
+		$this->mock_image_downloads();
+
+		$post_id = self::factory()->post->create();
+		$url     = 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.jpg?ver=1.2.3';
+
+		$attachment_id = media_sideload_image( $url, $post_id, null, 'id' );
+
+		$this->assertNotWPError( $attachment_id, 'The image should have been sideloaded.' );
+		$this->assertSame(
+			$url,
+			get_post_meta( $attachment_id, '_source_url', true ),
+			'The `_source_url` post meta should store the URL as passed, query string included.'
+		);
+		$this->assertSame(
+			'canola.jpg',
+			wp_basename( get_attached_file( $attachment_id ) ),
+			'The query string should have been stripped from the file name.'
+		);
+	}
+
+	/**
+	 * Tests that the attachment URL is returned when "src" is requested.
+	 *
+	 * @ticket 49631
+	 *
+	 * @covers ::media_sideload_image
+	 */
+	public function test_media_sideload_image_returns_the_attachment_url_for_src() {
+		$this->mock_image_downloads();
+
+		$post_id = self::factory()->post->create();
+
+		$actual = media_sideload_image( 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.jpg', $post_id, null, 'src' );
+
+		$this->assertNotWPError( $actual, 'The image should have been sideloaded.' );
+
+		$attachment_id = $this->get_sideloaded_attachment_id( $post_id );
+		$this->assertNotSame( 0, $attachment_id, 'An attachment should have been created.' );
+		$this->assertSame( wp_get_attachment_url( $attachment_id ), $actual, 'The attachment URL should have been returned.' );
+	}
+
+	/**
+	 * Tests that the returned image tag uses the description as escaped alt text.
+	 *
+	 * @ticket 49631
+	 *
+	 * @covers ::media_sideload_image
+	 *
+	 * @dataProvider data_media_sideload_image_alt_text
+	 *
+	 * @param string|null $desc     The `$desc` passed to media_sideload_image().
+	 * @param string      $expected The expected alt attribute value.
+	 */
+	public function test_media_sideload_image_uses_the_description_as_alt_text( $desc, $expected ) {
+		$this->mock_image_downloads();
+
+		$post_id = self::factory()->post->create();
+
+		$html = media_sideload_image( 'http://' . WP_TESTS_DOMAIN . '/external/source/canola.jpg', $post_id, $desc );
+
+		$this->assertNotWPError( $html, 'The image should have been sideloaded.' );
+
+		$attachment_id = $this->get_sideloaded_attachment_id( $post_id );
+		$this->assertSame(
+			sprintf( "<img src='%s' alt='%s' />", wp_get_attachment_url( $attachment_id ), $expected ),
+			$html,
+			'The image tag did not have the expected alt text.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ desc: string|null, expected: string }>
+	 */
+	public static function data_media_sideload_image_alt_text() {
+		return array(
+			'a description'  => array(
+				'desc'     => 'A "field" of canola',
+				'expected' => 'A &quot;field&quot; of canola',
+			),
+			'no description' => array(
+				'desc'     => null,
+				'expected' => '',
+			),
 		);
 	}
 }
