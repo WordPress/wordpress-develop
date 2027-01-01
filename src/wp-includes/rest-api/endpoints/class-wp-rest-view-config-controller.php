@@ -45,11 +45,13 @@ class WP_REST_View_Config_Controller extends WP_REST_Controller {
 						'kind' => array(
 							'description' => __( 'Entity kind.' ),
 							'type'        => 'string',
+							'minLength'   => 1,
 							'required'    => true,
 						),
 						'name' => array(
 							'description' => __( 'Entity name.' ),
 							'type'        => 'string',
+							'minLength'   => 1,
 							'required'    => true,
 						),
 					),
