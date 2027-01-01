@@ -19,11 +19,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Property WP_Block_Template\:\:\$author \(int\|null\) does not accept string\.$#'
-			identifier: assign.propertyType
-			count: 1
-			path: ../../../src/wp-includes/block-template-utils.php
-		-
 			message: '#^Property WP_Customize_Control\:\:\$settings \(array\) does not accept string\.$#'
 			identifier: assign.propertyType
 			count: 1
