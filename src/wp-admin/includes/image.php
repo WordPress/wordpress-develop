@@ -693,8 +693,16 @@ function wp_generate_attachment_metadata( $attachment_id, $file ) {
 			$merged_sizes['thumbnail']['crop'] = false;
 		}
 
-		// Only load PDFs in an image editor if we're processing sizes.
-		if ( ! empty( $merged_sizes ) ) {
+		/*
+		 * Only load PDFs in an image editor if we're processing sizes, or if at least one
+		 * registered intermediate size is still present in `$fallback_sizes` (for example,
+		 * when all default intermediate sizes have been disabled with 0x0 dimensions in
+		 * Media settings, in which case the `'full'` preview should still be generated).
+		 */
+		if (
+			! empty( $merged_sizes )
+			|| ( ! empty( $fallback_sizes ) && ! empty( array_intersect( $fallback_sizes, get_intermediate_image_sizes() ) ) )
+		) {
 			$editor = wp_get_image_editor( $file );
 
 			if ( ! is_wp_error( $editor ) ) { // No support for this type of file.
@@ -722,7 +730,9 @@ function wp_generate_attachment_metadata( $attachment_id, $file ) {
 					wp_update_attachment_metadata( $attachment_id, $metadata );
 
 					// Create sub-sizes saving the image meta after each.
-					$metadata = _wp_make_subsizes( $merged_sizes, $image_file, $metadata, $attachment_id );
+					if ( ! empty( $merged_sizes ) ) {
+						$metadata = _wp_make_subsizes( $merged_sizes, $image_file, $metadata, $attachment_id );
+					}
 				}
 			}
 		}

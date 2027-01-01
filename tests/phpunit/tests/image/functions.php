@@ -1079,6 +1079,363 @@ class Tests_Image_Functions extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Disables the specified default intermediate image sizes by setting their
+	 * width and height options to 0.
+	 *
+	 * @param string[] $sizes Default image size names to disable.
+	 */
+	private function disable_default_intermediate_image_sizes( array $sizes = array( 'thumbnail', 'medium', 'large' ) ) {
+		foreach ( $sizes as $size ) {
+			update_option( "{$size}_size_w", 0 );
+			update_option( "{$size}_size_h", 0 );
+		}
+	}
+
+	/**
+	 * Copies the test PDF fixture to a destination path and skips the test if
+	 * the current environment cannot render PDFs.
+	 *
+	 * @param string $destination Destination path for the copied PDF.
+	 */
+	private function prepare_pdf_test_file( $destination ) {
+		if ( ! wp_image_editor_supports( array( 'mime_type' => 'application/pdf' ) ) ) {
+			$this->markTestSkipped( 'Rendering PDFs is not supported on this system.' );
+		}
+
+		copy( DIR_TESTDATA . '/images/wordpress-gsoc-flyer.pdf', $destination );
+
+		$editor = wp_get_image_editor( $destination );
+		if ( is_wp_error( $editor ) ) {
+			unlink( $destination );
+			$this->markTestSkipped( $editor->get_error_message() );
+		}
+		unset( $editor );
+	}
+
+	/**
+	 * Tests that a full-size PDF preview is generated when all default intermediate
+	 * image sizes are disabled in Media settings, and works in Media Library, REST API,
+	 * and attachment deletion.
+	 *
+	 * @ticket 64593
+	 */
+	public function test_wp_generate_attachment_metadata_pdf_without_intermediate_sizes() {
+		$this->disable_default_intermediate_image_sizes();
+
+		$upload_dir = wp_upload_dir();
+		$test_file  = path_join( $upload_dir['path'], wp_unique_filename( $upload_dir['path'], 'wordpress-gsoc-flyer.pdf' ) );
+		$this->prepare_pdf_test_file( $test_file );
+
+		$attachment_id = 0;
+
+		try {
+			$attachment_id = self::factory()->attachment->create_object(
+				$test_file,
+				0,
+				array(
+					'post_mime_type' => 'application/pdf',
+				)
+			);
+
+			$this->assertNotWPError( $attachment_id, 'Could not create attachment - WP_Error returned.' );
+			$this->assertIsInt( $attachment_id, 'Could not create attachment - non-integer response returned.' );
+
+			$metadata = wp_generate_attachment_metadata( $attachment_id, $test_file );
+			wp_update_attachment_metadata( $attachment_id, $metadata );
+
+			$this->assertArrayHasKey( 'sizes', $metadata, 'PDF metadata should include sizes when intermediate sizes are disabled.' );
+			$this->assertSame( array( 'full' ), array_keys( $metadata['sizes'] ), 'Only the full PDF preview should be generated.' );
+
+			$preview_file = path_join( $upload_dir['path'], $metadata['sizes']['full']['file'] );
+			$this->assertFileExists( $preview_file, 'The full PDF preview JPEG should exist on disk.' );
+			$this->assertSame( 1088, $metadata['sizes']['full']['width'] );
+			$this->assertSame( 1408, $metadata['sizes']['full']['height'] );
+			$this->assertSame( 'image/jpeg', $metadata['sizes']['full']['mime-type'] );
+			$this->assertSame( wp_filesize( $preview_file ), $metadata['sizes']['full']['filesize'] );
+			$this->assertSame( wp_filesize( $test_file ), $metadata['filesize'] );
+
+			// Verify image_downsize() / wp_get_attachment_image_src() for full and intermediate size requests.
+			$image_src = wp_get_attachment_image_src( $attachment_id, 'full' );
+			$this->assertIsArray( $image_src );
+			$this->assertStringEndsWith( $metadata['sizes']['full']['file'], $image_src[0] );
+			$this->assertSame( 1088, $image_src[1] );
+			$this->assertSame( 1408, $image_src[2] );
+
+			$thumb_src = wp_get_attachment_image_src( $attachment_id, 'thumbnail' );
+			$this->assertIsArray( $thumb_src );
+			$this->assertStringEndsWith( $metadata['sizes']['full']['file'], $thumb_src[0] );
+			$this->assertFalse( $thumb_src[3] );
+
+			// Verify Media Library JS payload.
+			$js_data = wp_prepare_attachment_for_js( $attachment_id );
+			$this->assertArrayHasKey( 'sizes', $js_data );
+			$this->assertSame( array( 'full' ), array_keys( $js_data['sizes'] ) );
+			$this->assertStringEndsWith( $metadata['sizes']['full']['file'], $js_data['sizes']['full']['url'] );
+
+			// Verify REST API media_details.sizes.full.
+			$rest_response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id ) );
+			$rest_data     = $rest_response->get_data();
+			$this->assertSame( 200, $rest_response->get_status() );
+			$this->assertArrayHasKey( 'sizes', $rest_data['media_details'] );
+			$this->assertSame( array( 'full' ), array_keys( $rest_data['media_details']['sizes'] ) );
+			$this->assertStringEndsWith( $metadata['sizes']['full']['file'], $rest_data['media_details']['sizes']['full']['source_url'] );
+
+			// Verify derived preview file is removed on permanent deletion.
+			wp_delete_attachment( $attachment_id, true );
+			$this->assertFileDoesNotExist( $preview_file, 'The derived PDF preview JPEG should be deleted with the attachment.' );
+		} finally {
+			if ( $attachment_id && get_post( $attachment_id ) ) {
+				wp_delete_attachment( $attachment_id, true );
+			}
+			if ( file_exists( $test_file ) ) {
+				unlink( $test_file );
+			}
+		}
+	}
+
+	/**
+	 * Tests that generating a full-size PDF preview without intermediate sizes
+	 * does not overwrite an existing JPEG file with the same base name.
+	 *
+	 * @ticket 64593
+	 */
+	public function test_wp_generate_attachment_metadata_pdf_without_intermediate_sizes_preserves_existing_file() {
+		$this->disable_default_intermediate_image_sizes();
+
+		$temp_dir      = get_temp_dir();
+		$test_file     = $temp_dir . 'wordpress-gsoc-flyer-existing.pdf';
+		$existing_jpeg = $temp_dir . 'wordpress-gsoc-flyer-existing-pdf.jpg';
+		$this->prepare_pdf_test_file( $test_file );
+
+		file_put_contents( $existing_jpeg, 'existing-jpeg-sentinel' );
+
+		$metadata = array();
+
+		try {
+			$attachment_id = self::factory()->attachment->create_object(
+				$test_file,
+				0,
+				array(
+					'post_mime_type' => 'application/pdf',
+				)
+			);
+
+			$metadata = wp_generate_attachment_metadata( $attachment_id, $test_file );
+
+			$this->assertArrayHasKey( 'sizes', $metadata );
+			$this->assertSame( array( 'full' ), array_keys( $metadata['sizes'] ) );
+			$this->assertNotSame( basename( $existing_jpeg ), $metadata['sizes']['full']['file'] );
+			$this->assertSame( 'existing-jpeg-sentinel', file_get_contents( $existing_jpeg ) );
+			$this->assertFileExists( $temp_dir . $metadata['sizes']['full']['file'] );
+		} finally {
+			if ( file_exists( $existing_jpeg ) ) {
+				unlink( $existing_jpeg );
+			}
+			if ( ! empty( $metadata['sizes']['full']['file'] ) ) {
+				$generated = $temp_dir . $metadata['sizes']['full']['file'];
+				if ( file_exists( $generated ) ) {
+					unlink( $generated );
+				}
+			}
+			if ( file_exists( $test_file ) ) {
+				unlink( $test_file );
+			}
+		}
+	}
+
+	/**
+	 * Tests that PDF preview generation still creates enabled sizes when intermediate
+	 * image sizes are only partially disabled.
+	 *
+	 * @ticket 64593
+	 */
+	public function test_wp_generate_attachment_metadata_pdf_with_partially_disabled_intermediate_sizes() {
+		$this->disable_default_intermediate_image_sizes( array( 'thumbnail', 'large' ) );
+
+		$temp_dir  = get_temp_dir();
+		$test_file = $temp_dir . 'wordpress-gsoc-flyer-partial.pdf';
+		$this->prepare_pdf_test_file( $test_file );
+
+		$metadata = array();
+
+		try {
+			$attachment_id = self::factory()->attachment->create_object(
+				$test_file,
+				0,
+				array(
+					'post_mime_type' => 'application/pdf',
+				)
+			);
+
+			$metadata = wp_generate_attachment_metadata( $attachment_id, $test_file );
+
+			$this->assertArrayHasKey( 'sizes', $metadata );
+			$this->assertSameSets( array( 'full', 'medium' ), array_keys( $metadata['sizes'] ) );
+		} finally {
+			if ( file_exists( $test_file ) ) {
+				unlink( $test_file );
+			}
+			if ( ! empty( $metadata['sizes'] ) ) {
+				foreach ( $metadata['sizes'] as $size ) {
+					$size_path = $temp_dir . $size['file'];
+					if ( file_exists( $size_path ) ) {
+						unlink( $size_path );
+					}
+				}
+			}
+		}
+	}
+
+	/**
+	 * Tests that PDF preview generation is skipped when size filters return an empty
+	 * list or only unregistered size names.
+	 *
+	 * @ticket 64593
+	 *
+	 * @dataProvider data_pdf_preview_skipped_by_size_filters
+	 *
+	 * @param string   $hook  Filter hook name.
+	 * @param string[] $sizes Size names returned by the filter.
+	 */
+	public function test_wp_generate_attachment_metadata_pdf_skipped_by_size_filters( $hook, $sizes ) {
+		$temp_dir     = get_temp_dir();
+		$test_file    = $temp_dir . 'wordpress-gsoc-flyer-filtered.pdf';
+		$preview_file = $temp_dir . 'wordpress-gsoc-flyer-filtered-pdf.jpg';
+		$this->prepare_pdf_test_file( $test_file );
+
+		$filter = static function () use ( $sizes ) {
+			return $sizes;
+		};
+		add_filter( $hook, $filter );
+
+		try {
+			$attachment_id = self::factory()->attachment->create_object(
+				$test_file,
+				0,
+				array(
+					'post_mime_type' => 'application/pdf',
+				)
+			);
+
+			$metadata = wp_generate_attachment_metadata( $attachment_id, $test_file );
+
+			$this->assertArrayNotHasKey( 'sizes', $metadata, "No PDF preview sizes should be generated for {$hook}." );
+			$this->assertFileDoesNotExist( $preview_file );
+			$this->assertSame( wp_filesize( $test_file ), $metadata['filesize'] );
+		} finally {
+			remove_filter( $hook, $filter );
+			if ( file_exists( $preview_file ) ) {
+				unlink( $preview_file );
+			}
+			if ( file_exists( $test_file ) ) {
+				unlink( $test_file );
+			}
+		}
+	}
+
+	/**
+	 * Data provider for `test_wp_generate_attachment_metadata_pdf_skipped_by_size_filters()`.
+	 *
+	 * @return array[]
+	 */
+	public function data_pdf_preview_skipped_by_size_filters() {
+		return array(
+			'empty fallback_intermediate_image_sizes' => array(
+				'fallback_intermediate_image_sizes',
+				array(),
+			),
+			'empty intermediate_image_sizes'          => array(
+				'intermediate_image_sizes',
+				array(),
+			),
+			'unregistered fallback_intermediate_image_sizes' => array(
+				'fallback_intermediate_image_sizes',
+				array( 'nonexistent_size' ),
+			),
+		);
+	}
+
+	/**
+	 * Tests that PDF metadata generation still succeeds cleanly without previews when
+	 * the available image editor does not support PDFs and intermediate sizes are disabled.
+	 *
+	 * @ticket 64593
+	 */
+	public function test_wp_generate_attachment_metadata_pdf_without_intermediate_sizes_and_unsupported_editor() {
+		$this->disable_default_intermediate_image_sizes();
+
+		$temp_dir  = get_temp_dir();
+		$test_file = $temp_dir . 'wordpress-gsoc-flyer-gd.pdf';
+		copy( DIR_TESTDATA . '/images/wordpress-gsoc-flyer.pdf', $test_file );
+
+		$gd_only = static function () {
+			return array( 'WP_Image_Editor_GD' );
+		};
+		add_filter( 'wp_image_editors', $gd_only );
+
+		try {
+			$attachment_id = self::factory()->attachment->create_object(
+				$test_file,
+				0,
+				array(
+					'post_mime_type' => 'application/pdf',
+				)
+			);
+
+			$metadata = wp_generate_attachment_metadata( $attachment_id, $test_file );
+
+			$this->assertArrayNotHasKey( 'sizes', $metadata );
+			$this->assertSame( wp_filesize( $test_file ), $metadata['filesize'] );
+		} finally {
+			remove_filter( 'wp_image_editors', $gd_only );
+			if ( file_exists( $test_file ) ) {
+				unlink( $test_file );
+			}
+		}
+	}
+
+	/**
+	 * Tests that conventional image uploads are unaffected when intermediate sizes are disabled.
+	 *
+	 * @ticket 64593
+	 */
+	public function test_wp_generate_attachment_metadata_image_without_intermediate_sizes() {
+		$this->disable_default_intermediate_image_sizes();
+
+		$upload_dir = wp_upload_dir();
+		$test_file  = path_join( $upload_dir['path'], wp_unique_filename( $upload_dir['path'], 'canola-64593.jpg' ) );
+		copy( DIR_TESTDATA . '/images/canola.jpg', $test_file );
+
+		$attachment_id = 0;
+
+		try {
+			$attachment_id = self::factory()->attachment->create_object(
+				$test_file,
+				0,
+				array(
+					'post_mime_type' => 'image/jpeg',
+				)
+			);
+
+			$metadata = wp_generate_attachment_metadata( $attachment_id, $test_file );
+
+			$this->assertSame( 640, $metadata['width'] );
+			$this->assertSame( 480, $metadata['height'] );
+			$this->assertArrayHasKey( 'sizes', $metadata );
+			$this->assertArrayNotHasKey( 'thumbnail', $metadata['sizes'] );
+			$this->assertArrayNotHasKey( 'medium', $metadata['sizes'] );
+			$this->assertArrayNotHasKey( 'large', $metadata['sizes'] );
+		} finally {
+			if ( $attachment_id && get_post( $attachment_id ) ) {
+				wp_delete_attachment( $attachment_id, true );
+			}
+			if ( file_exists( $test_file ) ) {
+				unlink( $test_file );
+			}
+		}
+	}
+
+	/**
 	 * Tests that wp_exif_frac2dec() properly handles edge cases
 	 * and always returns an int or float, or 0 for failures.
 	 *
