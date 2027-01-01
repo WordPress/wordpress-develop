@@ -12824,7 +12824,7 @@ mockedApiResponse.Schema = {
                             "required": false
                         },
                         "has_required_capabilities": {
-                            "description": "Limit results to abilities whose required capabilities the current user has. Abilities without required capabilities are always included. Permission callbacks don't run, so an included ability can still deny execution.",
+                            "description": "Deprecated. Results are always limited to abilities whose required capabilities the current user has, so this parameter has no effect. Abilities without required capabilities are always included. Permission callbacks don't run, so an included ability can still deny execution.",
                             "type": "boolean",
                             "default": false,
                             "required": false
