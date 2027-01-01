@@ -785,14 +785,14 @@ function get_comment_type_labels( $comment_type_object ): stdClass {
  * An invalid `capability_type` falls back to 'comment', and invalid `capabilities`
  * entries are dropped, each with a _doing_it_wrong() notice. `$args` is not modified.
  *
- * A registered type's `cap` property is the source of truth: the type keeps only
- * the singular base and not the overrides, so passing a registered type object
- * back in does not rebuild its capabilities.
+ * Passing a WP_Comment_Type object returns a copy of its `cap` property, since the
+ * type keeps neither its plural base nor its overrides.
  *
  * @since 7.3.0
  *
  * @param object $args Comment type registration arguments. Expects the
  *                     `capability_type` and `capabilities` properties.
+ *                     Also accepts a registered WP_Comment_Type object.
  * @return stdClass {
  *     Object with all the capabilities as member variables.
  *
@@ -814,9 +814,14 @@ function get_comment_type_labels( $comment_type_object ): stdClass {
  *                                          Default 'moderate_comments'.
  * }
  *
- * @phpstan-param stdClass $args
+ * @phpstan-param stdClass|WP_Comment_Type $args
+ * @phpstan-return stdClass
  */
 function get_comment_type_capabilities( $args ): stdClass {
+	if ( $args instanceof WP_Comment_Type ) {
+		return clone $args->cap;
+	}
+
 	list( $singular_base, $plural_base ) = _get_comment_type_capability_bases(
 		property_exists( $args, 'capability_type' ) ? $args->capability_type : 'comment'
 	);

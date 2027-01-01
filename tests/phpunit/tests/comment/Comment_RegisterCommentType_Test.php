@@ -1557,6 +1557,31 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A registered type's plural base and overrides survive passing the object back in.
+	 *
+	 * @ticket 66734
+	 *
+	 * @covers ::get_comment_type_capabilities
+	 */
+	public function test_get_comment_type_capabilities_returns_the_stored_capabilities_of_a_registered_type(): void {
+		register_comment_type(
+			'story',
+			array(
+				'capability_type' => array( 'story', 'stories' ),
+				'capabilities'    => array( 'moderate_comments' => 'manage_stories' ),
+			)
+		);
+
+		$comment_type = $this->get_registered_comment_type( 'story' );
+		$caps         = get_comment_type_capabilities( $comment_type );
+
+		$this->assertSame( 'edit_stories', $caps->edit_comments );
+		$this->assertSame( 'manage_stories', $caps->moderate_comments );
+		$this->assertEquals( $comment_type->cap, $caps );
+		$this->assertNotSame( $comment_type->cap, $caps, 'Changing the result should not change the registered type.' );
+	}
+
+	/**
 	 * The arguments object is not modified.
 	 *
 	 * @ticket 35214
