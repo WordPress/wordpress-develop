@@ -1042,8 +1042,34 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 		$tip_id = $this->make_comment( 'tip' );
 		$caps   = $this->get_registered_comment_type( 'tip' )->cap;
 
-		$this->assertSame( 'edit_comment', $caps->edit_comment );
+		$this->assertSame( 'edit_tip', $caps->edit_comment );
 		$this->assertSame( array( 'edit_others_tips' ), map_meta_cap( $caps->edit_comment, self::$admin_id, $tip_id ) );
+	}
+
+	/**
+	 * A meta capability named after a primitive is not advertised, as it would skip the "others" check.
+	 *
+	 * @ticket 66734
+	 *
+	 * @expectedIncorrectUsage register_comment_type
+	 */
+	public function test_meta_cap_named_after_primitive_is_not_advertised(): void {
+		register_comment_type(
+			'tip',
+			array(
+				'capability_type' => 'tip',
+				'capabilities'    => array( 'edit_comment' => 'edit_tips' ),
+			)
+		);
+
+		$tip_id = $this->make_comment( 'tip', self::$admin_id );
+		$caps   = $this->get_registered_comment_type( 'tip' )->cap;
+
+		$user = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		$user->add_cap( 'edit_tips' );
+
+		$this->assertSame( 'edit_comment', $caps->edit_comment );
+		$this->assertFalse( user_can( $user->ID, $caps->edit_comment, $tip_id ), 'Editing the tip of another user should require edit_others_tips.' );
 	}
 
 	/**

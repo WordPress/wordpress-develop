@@ -1371,19 +1371,20 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 */
 	public function data_colliding_capability_types(): array {
 		return array(
-			'post'          => array( 'post' ),
-			'page'          => array( 'page' ),
-			'user'          => array( 'user' ),
-			'term'          => array( 'term' ),
-			'site'          => array( 'site' ),
-			'app_password'  => array( 'app_password' ),
-			'post_meta'     => array( 'post_meta' ),
-			'comment_meta'  => array( 'comment_meta' ),
-			'block_binding' => array( 'block_binding' ),
-			'post as array' => array( array( 'post', 'stories' ) ),
-			'post plural'   => array( array( 'review', 'post' ) ),
-			'theme'         => array( 'theme' ),
-			'others_blocks' => array( array( 'review', 'others_blocks' ) ),
+			'post'           => array( 'post' ),
+			'page'           => array( 'page' ),
+			'user'           => array( 'user' ),
+			'term'           => array( 'term' ),
+			'site'           => array( 'site' ),
+			'app_password'   => array( 'app_password' ),
+			'post_meta'      => array( 'post_meta' ),
+			'comment_meta'   => array( 'comment_meta' ),
+			'block_binding'  => array( 'block_binding' ),
+			'post as array'  => array( array( 'post', 'stories' ) ),
+			'post plural'    => array( array( 'review', 'post' ) ),
+			'comment plural' => array( array( 'review', 'comment' ) ),
+			'theme'          => array( 'theme' ),
+			'others_blocks'  => array( array( 'review', 'others_blocks' ) ),
 		);
 	}
 
@@ -1535,7 +1536,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 
 		unregister_post_type( 'sec_widget' );
 
-		$this->assertSame( 'edit_sec_widget', $caps->edit_comment, 'A meta capability name a post type does not map should be kept.' );
+		$this->assertSame( 'edit_comment', $caps->edit_comment, 'A name the post type checks as a primitive should not be advertised as a meta capability.' );
 		$this->assertSame( 'edit_sec_widgets', $caps->edit_comments, 'A primitive shared with a post type should be kept.' );
 		$this->assertSame( 'edit_others_posts', $caps->moderate_comments, 'A core primitive should be kept.' );
 	}
@@ -1632,11 +1633,12 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 */
 	public function data_colliding_primitive_capability_overrides(): array {
 		return array(
-			'edit_post'   => array( 'edit_comments', 'edit_post' ),
-			'delete_post' => array( 'delete_others_comments', 'delete_post' ),
-			'edit_user'   => array( 'moderate_comments', 'edit_user' ),
-			'edit_term'   => array( 'edit_others_comments', 'edit_term' ),
-			'read_page'   => array( 'delete_comments', 'read_page' ),
+			'edit_post'    => array( 'edit_comments', 'edit_post' ),
+			'edit_comment' => array( 'edit_comments', 'edit_comment' ),
+			'delete_post'  => array( 'delete_others_comments', 'delete_post' ),
+			'edit_user'    => array( 'moderate_comments', 'edit_user' ),
+			'edit_term'    => array( 'edit_others_comments', 'edit_term' ),
+			'read_page'    => array( 'delete_comments', 'read_page' ),
 		);
 	}
 

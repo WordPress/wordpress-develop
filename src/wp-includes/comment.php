@@ -791,15 +791,13 @@ function get_comment_type_labels( $comment_type_object ): stdClass {
  * entries are dropped, each with a _doing_it_wrong() notice. `$args` is not modified.
  *
  * A name can only stand for one action. A meta capability name that is already used
- * for another action, by this type or another one, is replaced by the generic name,
- * such as `edit_comment`, with a _doing_it_wrong() notice.
+ * for another action, by this type or another one, or that is the name of a primitive,
+ * is replaced by the generic name, such as `edit_comment`, with a _doing_it_wrong() notice.
  *
  * Passing a WP_Comment_Type object returns a copy of its `cap` property, since the
  * type keeps neither its plural base nor its overrides.
  *
  * @since 7.3.0
- *
- * @global array<string, string> $comment_type_meta_caps Comment type meta capabilities.
  *
  * @param object $args Comment type registration arguments. Expects the
  *                     `capability_type` and `capabilities` properties.
@@ -829,8 +827,6 @@ function get_comment_type_labels( $comment_type_object ): stdClass {
  * @phpstan-return stdClass
  */
 function get_comment_type_capabilities( $args ): stdClass {
-	global $comment_type_meta_caps;
-
 	if ( $args instanceof WP_Comment_Type ) {
 		return clone $args->cap;
 	}
@@ -878,7 +874,7 @@ function get_comment_type_capabilities( $args ): stdClass {
 		}
 
 		// Checked for primitives too, since map_meta_cap() would still map the name.
-		if ( _is_reserved_comment_type_meta_cap( $capability ) ) {
+		if ( _is_reserved_comment_type_meta_cap( $capability, $key ) ) {
 			_doing_it_wrong(
 				'register_comment_type',
 				sprintf(
@@ -908,34 +904,10 @@ function get_comment_type_capabilities( $args ): stdClass {
 		);
 	}
 
-	// A name used for two actions would authorize one with the capabilities of the other.
-	$meta_caps = array( 'edit_comment', 'delete_comment', 'moderate_comment' );
-	$claimed   = array_merge( (array) $comment_type_meta_caps, array_combine( $meta_caps, $meta_caps ) );
-
-	foreach ( $meta_caps as $core ) {
-		$custom = $capabilities[ $core ];
-
-		if ( isset( $claimed[ $custom ] ) && $core !== $claimed[ $custom ] ) {
-			_doing_it_wrong(
-				'register_comment_type',
-				sprintf(
-					/* translators: 1: Capability name, 2: Generic capability name already using it, 3: Generic capability name used instead. */
-					__( 'The meta capability %1$s is already used for %2$s, so %3$s was used instead.' ),
-					'<code>' . esc_html( $custom ) . '</code>',
-					'<code>' . esc_html( $claimed[ $custom ] ) . '</code>',
-					'<code>' . $core . '</code>'
-				),
-				'7.3.0'
-			);
-
-			$capabilities[ $core ] = $core;
-			continue;
-		}
-
-		$claimed[ $custom ] = $core;
+	// Advertise the generic name instead of one that was not stored.
+	foreach ( _comment_type_meta_capabilities( $capabilities ) as $rejected ) {
+		$capabilities[ $rejected ] = $rejected;
 	}
-
-	_comment_type_meta_capabilities( $capabilities );
 
 	return (object) $capabilities;
 }
@@ -946,7 +918,8 @@ function get_comment_type_capabilities( $args ): stdClass {
  * Only `edit_comment`, `delete_comment`, and `moderate_comment` are stored.
  * Names already registered as post type meta capabilities, and names of
  * primitives (the generic comment ones, the type's own, or those of any
- * registered comment type or post type), are skipped.
+ * registered comment type or post type), are skipped. So are names already
+ * used for another action.
  *
  * @since 7.3.0
  * @access private
@@ -956,8 +929,9 @@ function get_comment_type_capabilities( $args ): stdClass {
  *
  * @param array<mixed> $capabilities Comment type capabilities, keyed by generic capability name.
  * @param bool         $notify       Optional. Whether to report skipped names. Default true.
+ * @return string[] Generic names of the meta capabilities whose custom name was skipped.
  */
-function _comment_type_meta_capabilities( array $capabilities, bool $notify = true ): void {
+function _comment_type_meta_capabilities( array $capabilities, bool $notify = true ): array {
 	global $comment_type_meta_caps, $post_type_meta_caps;
 
 	// A meta capability named after a primitive would capture every bare check of it.
@@ -965,16 +939,12 @@ function _comment_type_meta_capabilities( array $capabilities, bool $notify = tr
 	$primitives     = array_merge( $primitive_keys, array_values( array_intersect_key( $capabilities, array_flip( $primitive_keys ) ) ) );
 
 	$registered = null;
+	$rejected   = array();
 
 	foreach ( array( 'edit_comment', 'delete_comment', 'moderate_comment' ) as $core ) {
 		$custom = $capabilities[ $core ] ?? null;
 
 		if ( ! is_string( $custom ) || $core === $custom ) {
-			continue;
-		}
-
-		// The first type to use a name keeps it. get_comment_type_capabilities() reports the conflict.
-		if ( isset( $comment_type_meta_caps[ $custom ] ) && $core !== $comment_type_meta_caps[ $custom ] ) {
 			continue;
 		}
 
@@ -987,15 +957,23 @@ function _comment_type_meta_capabilities( array $capabilities, bool $notify = tr
 		} elseif ( isset( $post_type_meta_caps[ $custom ] ) ) {
 			/* translators: %s: Capability name. */
 			$message = __( 'The meta capability "%s" is already registered for a post type and cannot be reused for a comment type.' );
+		} elseif ( isset( $comment_type_meta_caps[ $custom ] ) && $core !== $comment_type_meta_caps[ $custom ] ) {
+			// Sharing it would authorize one action with the capabilities of the other.
+			/* translators: %s: Capability name. */
+			$message = __( 'The meta capability "%s" is already used for another comment action and cannot be reused.' );
 		} else {
 			$comment_type_meta_caps[ $custom ] = $core;
 			continue;
 		}
 
+		$rejected[] = $core;
+
 		if ( $notify ) {
 			_doing_it_wrong( 'register_comment_type', sprintf( $message, $custom ), '7.3.0' );
 		}
 	}
+
+	return $rejected;
 }
 
 /**
@@ -1162,7 +1140,7 @@ function _get_comment_type_capability_bases( $capability_type ): array {
 
 	// A name that already means something else would be checked against the wrong object.
 	foreach ( $generated as $generic => $capability ) {
-		if ( $generic !== $capability && _is_reserved_comment_type_meta_cap( $capability ) ) {
+		if ( $generic !== $capability && _is_reserved_comment_type_meta_cap( $capability, $generic ) ) {
 			_doing_it_wrong(
 				'register_comment_type',
 				sprintf(
@@ -1198,14 +1176,16 @@ function _get_comment_type_capability_bases( $capability_type ): array {
  * @global array<string, string> $post_type_meta_caps Post type meta capabilities.
  *
  * @param string $capability Capability name.
+ * @param string $key        Optional. Generic capability name it would be used for. The comment
+ *                           meta capabilities are reserved for any other key. Default empty string.
  * @return bool Whether the capability name is reserved.
  */
-function _is_reserved_comment_type_meta_cap( string $capability ): bool {
+function _is_reserved_comment_type_meta_cap( string $capability, string $key = '' ): bool {
 	global $post_type_meta_caps;
 
-	// Never reserved, even when a post type with a 'comment' base also maps them.
+	// Reserved only for other keys, even when a post type with a 'comment' base also maps them.
 	if ( in_array( $capability, array( 'edit_comment', 'delete_comment', 'moderate_comment' ), true ) ) {
-		return false;
+		return '' !== $key && $key !== $capability;
 	}
 
 	if ( isset( $post_type_meta_caps[ $capability ] ) ) {
