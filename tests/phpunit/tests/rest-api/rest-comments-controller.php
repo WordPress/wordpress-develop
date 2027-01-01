@@ -2273,7 +2273,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	public function test_create_item_duplicate() {
-		wp_set_current_user( self::$subscriber_id );
+		wp_set_current_user( self::$moderator_id );
 
 		self::factory()->comment->create(
 			array(
@@ -2439,7 +2439,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	 * @ticket 38477
 	 */
 	public function test_create_comment_author_name_too_long() {
-		wp_set_current_user( self::$subscriber_id );
+		wp_set_current_user( self::$moderator_id );
 
 		$params = array(
 			'post'         => self::$post_id,
@@ -2463,7 +2463,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	 * @ticket 38477
 	 */
 	public function test_create_comment_author_email_too_long() {
-		wp_set_current_user( self::$subscriber_id );
+		wp_set_current_user( self::$moderator_id );
 
 		$params = array(
 			'post'         => self::$post_id,
@@ -2487,7 +2487,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	 * @ticket 38477
 	 */
 	public function test_create_comment_author_url_too_long() {
-		wp_set_current_user( self::$subscriber_id );
+		wp_set_current_user( self::$moderator_id );
 
 		$params = array(
 			'post'         => self::$post_id,
@@ -2505,6 +2505,178 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 		$response = rest_get_server()->dispatch( $request );
 
 		$this->assertErrorResponse( 'comment_author_url_column_length', $response, 400 );
+	}
+
+	/**
+	 * Logged-in users who cannot moderate comments are always credited as themselves.
+	 *
+	 * @ticket 67042
+	 */
+	public function test_create_item_ignores_author_details_from_non_moderator() {
+		wp_set_current_user( self::$subscriber_id );
+
+		/*
+		 * The subscriber's earlier fixture comments would trip the flood check. It is
+		 * hooked at priority 10 during the request, so run after it.
+		 */
+		add_filter( 'wp_is_comment_flood', '__return_false', 11 );
+
+		$params = array(
+			'post'         => self::$post_id,
+			'author_name'  => 'Someone Else',
+			'author_email' => 'someone-else@example.com',
+			'author_url'   => 'https://someone-else.example.com',
+			'content'      => 'Who wrote this?',
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->add_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( $params ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status() );
+
+		$this->assert_comment_credited_to_user( $response->get_data()['id'], self::$subscriber_id );
+	}
+
+	/**
+	 * @ticket 67042
+	 */
+	public function test_create_note_ignores_author_details_from_non_moderator() {
+		wp_set_current_user( self::$author_id );
+
+		$post_id = self::factory()->post->create( array( 'post_author' => self::$author_id ) );
+		$params  = array(
+			'post'         => $post_id,
+			'type'         => 'note',
+			'author_name'  => 'Someone Else',
+			'author_email' => 'someone-else@example.com',
+			'author_url'   => 'https://someone-else.example.com',
+			'content'      => 'Who wrote this note?',
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->add_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( $params ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status() );
+
+		$this->assert_comment_credited_to_user( $response->get_data()['id'], self::$author_id );
+	}
+
+	/**
+	 * @ticket 67042
+	 */
+	public function test_update_note_ignores_author_details_from_non_moderator() {
+		$post_id = self::factory()->post->create( array( 'post_author' => self::$author_id ) );
+		$author  = get_userdata( self::$author_id );
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => $post_id,
+				'comment_type'         => 'note',
+				'comment_approved'     => 0,
+				'user_id'              => self::$author_id,
+				'comment_author'       => $author->display_name,
+				'comment_author_email' => $author->user_email,
+				'comment_author_url'   => $author->user_url,
+				'comment_content'      => 'Original note',
+			)
+		);
+
+		wp_set_current_user( self::$author_id );
+
+		$params = array(
+			'author_name'  => 'Someone Else',
+			'author_email' => 'someone-else@example.com',
+			'author_url'   => 'https://someone-else.example.com',
+			'content'      => 'Edited note',
+		);
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->add_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( $params ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Edited note', get_comment( $note_id )->comment_content );
+
+		$this->assert_comment_credited_to_user( $note_id, self::$author_id );
+	}
+
+	/**
+	 * Users who can moderate comments may still set author details.
+	 *
+	 * @ticket 67042
+	 */
+	public function test_create_item_keeps_author_details_from_moderator() {
+		wp_set_current_user( self::$moderator_id );
+
+		$params = array(
+			'post'         => self::$post_id,
+			'author_name'  => 'Someone Else',
+			'author_email' => 'someone-else@example.com',
+			'author_url'   => 'https://someone-else.example.com',
+			'content'      => 'Posted on behalf of someone else.',
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->add_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( $params ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status() );
+
+		$comment = get_comment( $response->get_data()['id'] );
+		$this->assertSame( 'Someone Else', $comment->comment_author );
+		$this->assertSame( 'someone-else@example.com', $comment->comment_author_email );
+		$this->assertSame( 'https://someone-else.example.com', $comment->comment_author_url );
+	}
+
+	/**
+	 * Anonymous commenters still identify themselves with author details.
+	 *
+	 * @ticket 67042
+	 */
+	public function test_create_item_keeps_author_details_from_anonymous_user() {
+		add_filter( 'rest_allow_anonymous_comments', '__return_true' );
+
+		$params = array(
+			'post'         => self::$post_id,
+			'author_name'  => 'Anonymous Visitor',
+			'author_email' => 'visitor@example.com',
+			'author_url'   => 'https://visitor.example.com',
+			'content'      => 'Hello from a visitor.',
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments' );
+		$request->add_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( $params ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status() );
+
+		$comment = get_comment( $response->get_data()['id'] );
+		$this->assertSame( '0', $comment->user_id );
+		$this->assertSame( 'Anonymous Visitor', $comment->comment_author );
+		$this->assertSame( 'visitor@example.com', $comment->comment_author_email );
+		$this->assertSame( 'https://visitor.example.com', $comment->comment_author_url );
+	}
+
+	/**
+	 * Asserts that a comment carries a user's own author details.
+	 *
+	 * @param int $comment_id Comment ID.
+	 * @param int $user_id    ID of the user the comment should be credited to.
+	 */
+	private function assert_comment_credited_to_user( $comment_id, $user_id ) {
+		$comment = get_comment( $comment_id );
+		$user    = get_userdata( $user_id );
+
+		$this->assertSame( (string) $user_id, $comment->user_id );
+		$this->assertSame( $user->display_name, $comment->comment_author );
+		$this->assertSame( $user->user_email, $comment->comment_author_email );
+		$this->assertSame( $user->user_url, $comment->comment_author_url );
 	}
 
 	/**
