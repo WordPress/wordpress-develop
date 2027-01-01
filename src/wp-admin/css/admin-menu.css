@@ -3,7 +3,7 @@
 #adminmenu,
 #adminmenu .wp-submenu {
 	width: 160px;
-	background-color: #1d2327;
+	background-color: #070b0d;
 }
 
 #adminmenuback {
@@ -122,7 +122,7 @@
 	word-wrap: break-word;
 	padding: 6px 0;
 	z-index: 9999;
-	background-color: #2c3338;
+	background-color: #1a1e21;
 	box-shadow: 0 3px 5px rgba(0, 0, 0, 0.2);
 }
 
@@ -161,7 +161,7 @@
 #adminmenu li.opensub > a.menu-top,
 #adminmenu li > a.menu-top:focus-visible {
 	position: relative;
-	background-color: #1d2327;
+	background-color: #070b0d;
 	color: #72aee6;
 }
 
@@ -174,7 +174,7 @@
 #adminmenu li.wp-has-current-submenu a.wp-has-current-submenu,
 #adminmenu li.current a.menu-top,
 #adminmenu .wp-has-current-submenu .wp-submenu .wp-submenu-head {
-	background: #2271b1;
+	background: #006daa;
 	color: #fff;
 }
 
@@ -399,7 +399,7 @@ ul#adminmenu > li.current > a.current::after {
 
 #adminmenu li.wp-has-submenu.wp-not-current-submenu.opensub:hover::after,
 #adminmenu li.wp-has-submenu.wp-not-current-submenu:focus-within::after {
-	border-right-color: #2c3338;
+	border-right-color: #1a1e21;
 }
 
 #adminmenu li.menu-top:hover .wp-menu-image img,
@@ -817,7 +817,7 @@ li#wp-admin-bar-menu-toggle {
 	}
 
 	.wp-responsive-open #wpadminbar #wp-admin-bar-menu-toggle a {
-		background: #2c3338;
+		background: #1a1e21;
 	}
 
 	li#wp-admin-bar-menu-toggle {

@@ -151,7 +151,7 @@ input[type="radio"]:checked + label::before {
 
 .wp-core-ui input[type="reset"]:hover,
 .wp-core-ui input[type="reset"]:active {
-	color: #135e96;
+	color: #005e9a;
 }
 
 td > input[type="checkbox"],
