@@ -615,6 +615,104 @@ class Tests_Dependencies_Styles extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the core-data stylesheet is registered and loaded by the editor.
+	 *
+	 * The saved-states panel styles live in the core-data package, so the
+	 * stylesheet must be registered, and `wp-editor` must depend on it so it
+	 * loads before (and can be overridden by) the editor styles.
+	 *
+	 * @covers ::wp_default_styles
+	 */
+	public function test_wp_core_data_style_is_registered_and_required_by_editor() {
+		wp_default_styles( $GLOBALS['wp_styles'] );
+		$registered = $GLOBALS['wp_styles']->registered;
+
+		$this->assertArrayHasKey( 'wp-core-data', $registered );
+		$this->assertSame(
+			'/' . WPINC . '/css/dist/core-data/style.css',
+			$registered['wp-core-data']->src
+		);
+		$this->assertContains( 'wp-core-data', $registered['wp-editor']->deps );
+		$this->assertSame( 'replace', $registered['wp-core-data']->extra['rtl'] );
+	}
+
+	/**
+	 * Tests that the notices stylesheet is registered and loaded by the editor.
+	 *
+	 * @covers ::wp_default_styles
+	 */
+	public function test_wp_notices_style_is_registered_and_required_by_editor() {
+		wp_default_styles( $GLOBALS['wp_styles'] );
+		$registered = $GLOBALS['wp_styles']->registered;
+
+		$this->assertArrayHasKey( 'wp-notices', $registered );
+		$this->assertSame(
+			'/' . WPINC . '/css/dist/notices/style.css',
+			$registered['wp-notices']->src
+		);
+		$this->assertContains( 'wp-notices', $registered['wp-editor']->deps );
+		$this->assertSame( 'replace', $registered['wp-notices']->extra['rtl'] );
+	}
+
+	/**
+	 * Tests that the editor screens resolve core-data and notices styles before the editor styles.
+	 *
+	 * @covers ::wp_default_styles
+	 *
+	 * @dataProvider data_editor_screen_style_handles
+	 *
+	 * @param string $handle Top-level editor style handle.
+	 */
+	public function test_editor_screens_load_core_data_and_notices_styles_before_editor( $handle ) {
+		wp_default_styles( $GLOBALS['wp_styles'] );
+
+		$styles = $GLOBALS['wp_styles'];
+		$styles->all_deps( $handle );
+		$queue = $styles->to_do;
+
+		foreach ( array( 'wp-core-data', 'wp-notices' ) as $dependency ) {
+			$this->assertContains( $dependency, $queue, "$handle should load $dependency." );
+			$this->assertLessThan(
+				array_search( 'wp-editor', $queue, true ),
+				array_search( $dependency, $queue, true ),
+				"$dependency should load before wp-editor."
+			);
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function data_editor_screen_style_handles() {
+		return array(
+			'post editor'       => array( 'wp-edit-post' ),
+			'site editor'       => array( 'wp-edit-site' ),
+			'widgets editor'    => array( 'wp-edit-widgets' ),
+			'customize widgets' => array( 'wp-customize-widgets' ),
+		);
+	}
+
+	/**
+	 * Tests that every registered package style dependency is itself registered.
+	 *
+	 * An unregistered dependency makes WP_Styles skip the dependent handle.
+	 *
+	 * @covers ::wp_default_styles
+	 */
+	public function test_wp_package_styles_have_no_missing_dependencies() {
+		wp_default_styles( $GLOBALS['wp_styles'] );
+		$registered = $GLOBALS['wp_styles']->registered;
+
+		foreach ( array( 'wp-core-data', 'wp-notices', 'wp-editor', 'wp-edit-post', 'wp-edit-site', 'wp-edit-widgets' ) as $handle ) {
+			foreach ( $registered[ $handle ]->deps as $dep ) {
+				$this->assertArrayHasKey( $dep, $registered, "$handle depends on unregistered $dep." );
+			}
+		}
+	}
+
+	/**
 	 * Tests that wp-components depends on wp-theme so tokens load before component styles.
 	 *
 	 * @ticket 65646
