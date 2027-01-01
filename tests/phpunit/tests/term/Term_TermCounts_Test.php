@@ -79,6 +79,78 @@ class Term_TermCounts_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Deferred updates count posts on the site where each update was queued.
+	 *
+	 * @ticket 58490
+	 * @group ms-required
+	 * @covers ::wp_update_term_count
+	 * @dataProvider data_deferred_term_counts_by_site
+	 *
+	 * @param bool $flush_from_second_site Whether to flush from the second site.
+	 */
+	public function test_deferred_term_counts_by_site( $flush_from_second_site ) {
+		$first_site_id  = get_current_blog_id();
+		$second_site_id = self::factory()->blog->create();
+		$first_tag_id   = self::factory()->tag->create();
+		$first_post_id  = self::factory()->post->create();
+
+		wp_defer_term_counting( true );
+
+		try {
+			wp_set_object_terms( $first_post_id, $first_tag_id, 'post_tag' );
+			$this->assertSame( 0, get_term( $first_tag_id )->count );
+
+			switch_to_blog( $second_site_id );
+			try {
+				$second_tag_id = self::factory()->tag->create();
+				$post_ids      = self::factory()->post->create_many( 2 );
+
+				foreach ( $post_ids as $post_id ) {
+					wp_set_object_terms( $post_id, $second_tag_id, 'post_tag' );
+				}
+				$this->assertSame( 0, get_term( $second_tag_id )->count );
+
+				if ( $flush_from_second_site ) {
+					wp_defer_term_counting( false );
+					$this->assertSame( $second_site_id, get_current_blog_id() );
+				}
+			} finally {
+				restore_current_blog();
+			}
+
+			if ( ! $flush_from_second_site ) {
+				wp_defer_term_counting( false );
+			}
+
+			$this->assertSame( $first_site_id, get_current_blog_id() );
+			$first_count = get_term( $first_tag_id )->count;
+
+			switch_to_blog( $second_site_id );
+			try {
+				$second_count = get_term( $second_tag_id )->count;
+			} finally {
+				restore_current_blog();
+			}
+
+			$this->assertSame( array( 1, 2 ), array( $first_count, $second_count ), 'Each site should count only its own posts.' );
+		} finally {
+			wp_defer_term_counting( false );
+		}
+	}
+
+	/**
+	 * Data provider for test_deferred_term_counts_by_site().
+	 *
+	 * @return bool[][] Whether to flush from the second site.
+	 */
+	public static function data_deferred_term_counts_by_site() {
+		return array(
+			'flush from the first site'  => array( false ),
+			'flush from the second site' => array( true ),
+		);
+	}
+
+	/**
 	 * Term counts are incremented when post created.
 	 *
 	 * @covers ::wp_update_term_count
