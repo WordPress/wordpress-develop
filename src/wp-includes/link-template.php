@@ -4263,6 +4263,24 @@ function wp_shortlink_wp_head() {
 }
 
 /**
+ * Builds a Link: rel=shortlink header if a shortlink is defined for the current page.
+ *
+ * @since 7.3.0
+ *
+ * @return string|null The Link header string, or null if no shortlink is defined.
+ * @phpstan-return non-empty-string|null
+ */
+function wp_get_shortlink_header(): ?string {
+	$shortlink = wp_get_shortlink( 0, 'query' );
+
+	if ( empty( $shortlink ) ) {
+		return null;
+	}
+
+	return 'Link: <' . $shortlink . '>; rel=shortlink';
+}
+
+/**
  * Sends a Link: rel=shortlink header if a shortlink is defined for the current page.
  *
  * Attached to the {@see 'wp'} action.
@@ -4274,13 +4292,10 @@ function wp_shortlink_header() {
 		return;
 	}
 
-	$shortlink = wp_get_shortlink( 0, 'query' );
-
-	if ( empty( $shortlink ) ) {
-		return;
+	$header = wp_get_shortlink_header();
+	if ( $header ) {
+		header( $header, false );
 	}
-
-	header( 'Link: <' . $shortlink . '>; rel=shortlink', false );
 }
 
 /**
