@@ -35,6 +35,13 @@ class Tests_Blocks_wpBlockPatternsRegistry extends WP_UnitTestCase {
 	private $original_stylesheet;
 
 	/**
+	 * Temporary directory for pattern files.
+	 *
+	 * @var string|null
+	 */
+	private $pattern_dir = null;
+
+	/**
 	 * Set up each test method.
 	 *
 	 * @since 6.4.0
@@ -54,6 +61,12 @@ class Tests_Blocks_wpBlockPatternsRegistry extends WP_UnitTestCase {
 	 */
 	public function tear_down() {
 		$this->registry = null;
+
+		if ( null !== $this->pattern_dir ) {
+			$this->rmdir( $this->pattern_dir );
+			$this->delete_folders( $this->pattern_dir );
+			$this->pattern_dir = null;
+		}
 
 		$registry = WP_Block_Type_Registry::get_instance();
 
@@ -663,6 +676,170 @@ class Tests_Blocks_wpBlockPatternsRegistry extends WP_UnitTestCase {
 			! empty( $registered_patterns[ $pattern_name ]['content'] ),
 			'Content not updated.'
 		);
+	}
+
+	/**
+	 * Should load the content of readable PHP and HTML pattern files.
+	 *
+	 * @ticket 67160
+	 *
+	 * @covers WP_Block_Patterns_Registry::get_registered
+	 *
+	 * @dataProvider data_pattern_file_extensions
+	 *
+	 * @param string $extension File extension.
+	 */
+	public function test_get_registered_loads_content_from_file( $extension ) {
+		$content = '<!-- wp:paragraph --><p>From file</p><!-- /wp:paragraph -->';
+		$file    = $this->create_pattern_file( "pattern.$extension", $content );
+
+		$this->registry->register(
+			'test/file',
+			array(
+				'title'    => 'File Pattern',
+				'filePath' => $file,
+			)
+		);
+
+		$pattern = $this->registry->get_registered( 'test/file' );
+		$this->assertSame( $content, $pattern['content'] );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public function data_pattern_file_extensions() {
+		return array(
+			'PHP file'  => array( 'php' ),
+			'HTML file' => array( 'html' ),
+		);
+	}
+
+	/**
+	 * Should load the same path that was validated, without reading the registered path again.
+	 *
+	 * @ticket 67160
+	 *
+	 * @covers WP_Block_Patterns_Registry::get_registered
+	 */
+	public function test_get_registered_loads_the_validated_file_path() {
+		$validated = $this->create_pattern_file( 'validated.php', 'Validated' );
+		$other     = $this->create_pattern_file( 'other.txt', 'Not validated' );
+
+		// Resolves to a different path each time it is converted to a string.
+		$file_path = new class( array( $validated, $other ) ) {
+			private $paths;
+
+			public function __construct( $paths ) {
+				$this->paths = $paths;
+			}
+
+			public function __toString() {
+				return count( $this->paths ) > 1 ? array_shift( $this->paths ) : $this->paths[0];
+			}
+		};
+
+		$this->registry->register(
+			'test/file',
+			array(
+				'title'    => 'File Pattern',
+				'filePath' => $file_path,
+			)
+		);
+
+		$pattern = $this->registry->get_registered( 'test/file' );
+		$this->assertSame( 'Validated', $pattern['content'] );
+	}
+
+	/**
+	 * Should not load files from invalid paths.
+	 *
+	 * @ticket 67160
+	 *
+	 * @covers WP_Block_Patterns_Registry::get_content
+	 *
+	 * @dataProvider data_invalid_pattern_paths
+	 *
+	 * @param string $path Path relative to the temporary pattern directory.
+	 */
+	public function test_get_content_skips_invalid_file_path( $path ) {
+		$file = $this->create_pattern_file( 'pattern.txt', 'Should not load' );
+		mkdir( dirname( $file ) . '/directory.php' );
+
+		$this->registry->register(
+			'test/file',
+			array(
+				'title'    => 'File Pattern',
+				'filePath' => dirname( $file ) . '/' . $path,
+			)
+		);
+
+		// Call the private method directly, as the block parser rejects patterns without content.
+		$get_content = new ReflectionMethod( $this->registry, 'get_content' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$get_content->setAccessible( true );
+		}
+
+		// Silence the warning about the missing 'content' key, which is not under test here.
+		$content = @$get_content->invoke( $this->registry, 'test/file' ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		$this->assertNull( $content );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public function data_invalid_pattern_paths() {
+		return array(
+			'missing file'          => array( 'missing.php' ),
+			'unsupported extension' => array( 'pattern.txt' ),
+			'directory'             => array( 'directory.php' ),
+		);
+	}
+
+	/**
+	 * Should not load the file when the pattern content is supplied directly.
+	 *
+	 * @ticket 67160
+	 *
+	 * @covers WP_Block_Patterns_Registry::get_registered
+	 */
+	public function test_get_registered_does_not_load_file_when_content_is_supplied() {
+		$file = $this->create_pattern_file( 'pattern.php', '<?php throw new Exception( "The pattern file was loaded." );' );
+
+		$this->registry->register(
+			'test/file',
+			array(
+				'title'    => 'File Pattern',
+				'content'  => 'Supplied content',
+				'filePath' => $file,
+			)
+		);
+
+		$pattern = $this->registry->get_registered( 'test/file' );
+		$this->assertSame( 'Supplied content', $pattern['content'] );
+	}
+
+	/**
+	 * Creates a pattern file in a temporary directory that is removed on tear down.
+	 *
+	 * @param string $name    File name.
+	 * @param string $content File content.
+	 * @return string Full path to the file.
+	 */
+	private function create_pattern_file( $name, $content ) {
+		if ( null === $this->pattern_dir ) {
+			$this->pattern_dir = get_temp_dir() . 'wp-block-patterns-' . wp_generate_uuid4();
+			mkdir( $this->pattern_dir );
+		}
+
+		$file = $this->pattern_dir . '/' . $name;
+		file_put_contents( $file, $content );
+
+		return $file;
 	}
 
 	/**
