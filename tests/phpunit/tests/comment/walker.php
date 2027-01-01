@@ -58,12 +58,16 @@ class Tests_Comment_Walker extends WP_UnitTestCase {
 	/**
 	 * Renders the comments on the test post and returns the markup.
 	 *
-	 * @param WP_Comment[]         $comments Comments to render.
-	 * @param array<string, mixed> $args     Optional. Arguments merged into the wp_list_comments() defaults.
-	 *                                       Default empty array.
+	 * @param array<WP_Comment|null> $comments Comments to render, as returned by get_comment().
+	 * @param array                  $args     Optional. Arguments merged into the wp_list_comments() defaults.
+	 *                                         Default empty array.
 	 * @return string Rendered markup.
+	 *
+	 * @phpstan-param array{ style?: string, callback?: callable } $args
 	 */
 	private function render_comments( array $comments, array $args = array() ): string {
+		$this->assertContainsOnlyInstancesOf( WP_Comment::class, $comments );
+
 		return (string) wp_list_comments(
 			array_merge(
 				array(
@@ -86,7 +90,7 @@ class Tests_Comment_Walker extends WP_UnitTestCase {
 			'review',
 			array(
 				// Like a wp_list_comments() callback, only the element opening is output.
-				'render_callback' => static function ( $comment ) {
+				'render_callback' => static function ( WP_Comment $comment ): void {
 					echo '<li class="review">' . esc_html( $comment->comment_content );
 				},
 			)
@@ -116,7 +120,7 @@ class Tests_Comment_Walker extends WP_UnitTestCase {
 		register_comment_type(
 			'review',
 			array(
-				'render_callback' => static function ( $comment, $args ) {
+				'render_callback' => static function ( WP_Comment $comment, array $args ): void {
 					$tag = ( 'div' === $args['style'] ) ? 'div' : 'li';
 
 					echo '<' . $tag . ' class="review">' . esc_html( $comment->comment_content );
@@ -149,7 +153,7 @@ class Tests_Comment_Walker extends WP_UnitTestCase {
 	public function test_render_callback_can_be_added_to_a_built_in_type_by_filter(): void {
 		add_filter(
 			'register_comment_type_args',
-			static function ( $args, $comment_type ) {
+			static function ( array $args, string $comment_type ): array {
 				if ( 'comment' === $comment_type ) {
 					$args['render_callback'] = static function () {
 						echo '<li class="from-filter">';
@@ -330,7 +334,7 @@ class Tests_Comment_Walker extends WP_UnitTestCase {
 		register_comment_type(
 			'review',
 			array(
-				'render_callback' => static function ( $comment ) {
+				'render_callback' => static function ( WP_Comment $comment ): void {
 					echo '<li class="review">' . esc_html( $comment->comment_content );
 				},
 			)
@@ -398,7 +402,7 @@ class Tests_Comment_Walker extends WP_UnitTestCase {
 	public function test_non_callable_render_callback_is_ignored(): void {
 		register_comment_type(
 			'review',
-			array(
+			array( // @phpstan-ignore argument.type (Intentionally passing a callback that is not callable.)
 				'render_callback' => 'this_is_not_a_callable_function',
 			)
 		);
