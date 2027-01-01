@@ -1,5 +1,3 @@
-/* global JSON, wp */
-
 wp.customize.settingConstructor.abbreviation = wp.customize.Setting.extend({
 	validate: function( value ) {
 		return value.toUpperCase();

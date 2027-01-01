@@ -2,7 +2,7 @@
  * @output wp-includes/js/customize-selective-refresh.js
  */
 
-/* global jQuery, JSON, _customizePartialRefreshExports, console */
+/* global _customizePartialRefreshExports */
 
 /** @namespace wp.customize.selectiveRefresh */
 

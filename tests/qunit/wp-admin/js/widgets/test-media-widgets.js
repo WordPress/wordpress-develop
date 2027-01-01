@@ -1,5 +1,3 @@
-/* globals wp, Backbone */
-
 ( function() {
 	'use strict';
 

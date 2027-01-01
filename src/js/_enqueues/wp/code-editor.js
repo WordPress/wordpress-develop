@@ -2,8 +2,6 @@
  * @output wp-admin/js/code-editor.js
  */
 
-/* global console */
-
 if ( 'undefined' === typeof window.wp ) {
 	/**
 	 * @namespace wp
@@ -416,6 +414,7 @@ if ( 'undefined' === typeof window.wp.codeEditor ) {
 	 */
 	wp.codeEditor.initialize = function initialize( textarea, settings ) {
 		if ( document.readyState === 'loading' ) {
+			// eslint-disable-next-line no-console
 			console.warn( 'wp.codeEditor.initialize() ran too early. Invoke this function in a `DOMContentLoaded` event listener.' );
 		}
 

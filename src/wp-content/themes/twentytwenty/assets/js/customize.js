@@ -1,5 +1,3 @@
-/* global wp, jQuery */
-
 ( function( $, api ) {
 	$( function() {
 		// Make it possible to reset the color based on a radio input's value.

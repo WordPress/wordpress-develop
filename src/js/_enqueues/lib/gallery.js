@@ -2,7 +2,7 @@
  * @output wp-admin/js/gallery.js
  */
 
-/* global unescape, getUserSetting, setUserSetting, wpgallery, tinymce */
+/* global getUserSetting, setUserSetting, wpgallery, tinymce */
 
 jQuery( function($) {
 	var gallerySortableInit, sortIt, clearAll, w, desc = false;

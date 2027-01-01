@@ -1,4 +1,4 @@
- /* global ajaxurl, confirm */
+ /* global ajaxurl */
 
 /**
  * The functions necessary for editing images.

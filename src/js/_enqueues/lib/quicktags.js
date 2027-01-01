@@ -23,7 +23,7 @@
 // by Alex King
 // http://www.alexking.org/
 
-/* global adminpage, wpActiveEditor, quicktagsL10n, wpLink, prompt, edButtons */
+/* global adminpage, wpActiveEditor, quicktagsL10n, wpLink, edButtons */
 
 window.edButtons = [];
 

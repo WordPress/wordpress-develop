@@ -90,6 +90,7 @@ module.exports = [
 			'dot-notation': 'error',
 			'no-bitwise': 'error',
 			'no-cond-assign': [ 'error', 'except-parens' ],
+			'no-console': 'error',
 			'no-const-assign': 'error',
 			'no-debugger': 'error',
 			'no-dupe-args': 'error',
@@ -104,6 +105,7 @@ module.exports = [
 			'no-lonely-if': 'error',
 			'no-multi-str': 'error',
 			'no-nested-ternary': 'error',
+			'no-redeclare': 'error',
 			'no-undef-init': 'error',
 			'no-unreachable': 'error',
 			'no-unsafe-negation': 'error',
@@ -241,9 +243,7 @@ module.exports = [
 			'src/js/_enqueues/wp/media/**/*.js',
 		],
 		languageOptions: {
-			globals: {
-				...globals.commonjs,
-			},
+			sourceType: 'commonjs',
 		},
 	},
 	{
@@ -261,11 +261,24 @@ module.exports = [
 		},
 	},
 	{
+		files: [
+			'src/js/_enqueues/wp/customize/controls.js',
+			'src/js/_enqueues/wp/customize/nav-menus.js',
+			'src/js/_enqueues/wp/customize/selective-refresh.js',
+		],
+		rules: {
+			'no-console': 'off',
+		},
+	},
+	{
 		files: [ 'eslint.config.js', 'Gruntfile.js' ],
 		languageOptions: {
 			globals: {
 				...globals.node,
 			},
+		},
+		rules: {
+			'no-console': 'off',
 		},
 	},
 	{
@@ -321,6 +334,7 @@ module.exports = [
 	{
 		files: [ 'tests/performance/**/*.js' ],
 		rules: {
+			'no-console': 'off',
 			// Performance specs measure metrics rather than running assertions.
 			'playwright/expect-expect': 'off',
 		},

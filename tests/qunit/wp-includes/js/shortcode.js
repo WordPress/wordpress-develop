@@ -1,4 +1,3 @@
-/* global wp, jQuery */
 jQuery( function() {
 	QUnit.module( 'shortcode' );
 

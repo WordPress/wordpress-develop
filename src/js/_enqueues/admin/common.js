@@ -2,7 +2,7 @@
  * @output wp-admin/js/common.js
  */
 
-/* global setUserSetting, ajaxurl, alert, confirm, pagenow, columns, screenMeta */
+/* global setUserSetting, ajaxurl, pagenow, columns, screenMeta */
 
 /**
  * Adds common WordPress functionality to the window.

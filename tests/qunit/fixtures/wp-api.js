@@ -1,4 +1,4 @@
-/* global mockedApiResponse, Backbone, jsWidgetsEndpointSchema */
+/* global mockedApiResponse, jsWidgetsEndpointSchema */
 /**
  * @var mockedApiResponse defined in wp-api-generated.js
  */

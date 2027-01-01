@@ -1,5 +1,3 @@
-/* globals wp */
-
 ( function () {
 	'use strict';
 

@@ -2,7 +2,7 @@
  * @output wp-admin/js/site-health.js
  */
 
-/* global ajaxurl, ClipboardJS, SiteHealth, wp */
+/* global ajaxurl, ClipboardJS, SiteHealth */
 
 /**
  * Handles the interactions used by the Site Health modules in WordPress.
@@ -60,7 +60,6 @@ jQuery( function( $ ) {
 		}
 	} );
 
-	/* global setTimeout */
 	wp.domReady( function() {
 		// Get hash from query string and open the related accordion.
 		var hash = window.location.hash;
