@@ -1395,4 +1395,283 @@ class Tests_REST_WpRestTemplatesController extends WP_Test_REST_Controller_Testc
 			'The hooked block was not injected into the anchor block\'s ignoredHookedBlocks metadata.'
 		);
 	}
+
+	/**
+	 * Re-registers the template post types with changed capabilities, as a plugin would do.
+	 *
+	 * @param array $capabilities Capabilities to override, keyed by post type capability.
+	 */
+	private function override_template_capabilities( array $capabilities ) {
+		add_filter(
+			'register_post_type_args',
+			static function ( $args, $post_type ) use ( $capabilities ) {
+				if ( in_array( $post_type, array( 'wp_template', 'wp_template_part' ), true ) ) {
+					$args['capabilities'] = array_merge( $args['capabilities'], $capabilities );
+				}
+				return $args;
+			},
+			10,
+			2
+		);
+		create_initial_post_types();
+	}
+
+	/**
+	 * Maps every template capability to the given one.
+	 *
+	 * @param string $capability Capability name.
+	 * @return array Capabilities keyed by post type capability.
+	 */
+	private function get_all_template_capabilities( $capability ) {
+		return array_fill_keys(
+			array(
+				'create_posts',
+				'delete_posts',
+				'delete_others_posts',
+				'delete_private_posts',
+				'delete_published_posts',
+				'edit_posts',
+				'edit_others_posts',
+				'edit_private_posts',
+				'edit_published_posts',
+				'publish_posts',
+				'read',
+				'read_private_posts',
+			),
+			$capability
+		);
+	}
+
+	/**
+	 * Creates a template that belongs to the current theme.
+	 *
+	 * @param string $post_type Post type.
+	 * @param int    $author    Author ID.
+	 * @param string $status    Post status.
+	 * @param string $slug      Template slug.
+	 * @return int Post ID.
+	 */
+	private function create_template_post( $post_type, $author, $status = 'publish', $slug = 'caps-template' ) {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'   => $post_type,
+				'post_name'   => $slug,
+				'post_title'  => 'Capabilities',
+				'post_status' => $status,
+				'post_author' => $author,
+			)
+		);
+		wp_set_post_terms( $post_id, get_stylesheet(), 'wp_theme' );
+		return $post_id;
+	}
+
+	/**
+	 * Dispatches a request.
+	 *
+	 * @param string $method HTTP method.
+	 * @param string $route  Route.
+	 * @param array  $params Optional. Body parameters.
+	 * @return WP_REST_Response Response.
+	 */
+	private function dispatch_template_request( $method, $route, array $params = array() ) {
+		$request = new WP_REST_Request( $method, $route );
+		$request->set_body_params( $params );
+		return rest_get_server()->dispatch( $request );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_template_post_types() {
+		return array(
+			'templates'      => array( 'wp_template', 'templates', 'index' ),
+			'template parts' => array( 'wp_template_part', 'template-parts', 'small-header' ),
+		);
+	}
+
+	/**
+	 * @ticket 54516
+	 *
+	 * @dataProvider data_template_post_types
+	 *
+	 * @param string $post_type Post type.
+	 * @param string $rest_base REST base.
+	 * @param string $file_slug Slug of a template file in the block theme.
+	 */
+	public function test_post_type_capabilities_can_grant_access( $post_type, $rest_base, $file_slug ) {
+		switch_theme( 'block-theme' );
+		$this->override_template_capabilities( $this->get_all_template_capabilities( 'edit_others_posts' ) );
+		$this->create_template_post( $post_type, self::$admin_id );
+		$draft_id = $this->create_template_post( $post_type, self::$admin_id, 'draft', 'caps-draft' );
+		wp_set_current_user( self::$editor_id );
+		$this->assertFalse( current_user_can( 'edit_theme_options' ), 'Editors should not have the default capability.' );
+
+		$base = '/wp/v2/' . $rest_base;
+
+		$response = $this->dispatch_template_request( 'GET', $base . '/block-theme//caps-draft' );
+		$this->assertSame( 200, $response->get_status(), 'Reading a draft should be allowed.' );
+
+		$request = new WP_REST_Request( 'GET', $base );
+		$request->set_param( 'wp_id', $draft_id );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertContains( 'caps-draft', wp_list_pluck( $response->get_data(), 'slug' ), 'The collection should include the draft.' );
+
+		$response = $this->dispatch_template_request(
+			'POST',
+			$base,
+			array(
+				'slug'    => 'caps-new',
+				'title'   => 'New',
+				'content' => 'Content',
+			)
+		);
+		$this->assertSame( 201, $response->get_status(), 'Creating should be allowed.' );
+
+		$response = $this->dispatch_template_request( 'PUT', $base . '/block-theme//caps-template', array( 'title' => 'Changed' ) );
+		$this->assertSame( 200, $response->get_status(), 'Updating a customized template should be allowed.' );
+
+		$response = $this->dispatch_template_request( 'PUT', $base . '/block-theme//' . $file_slug, array( 'content' => 'Changed' ) );
+		$this->assertSame( 200, $response->get_status(), 'Updating a file-based template should be allowed.' );
+
+		$response = $this->dispatch_template_request( 'DELETE', $base . '/block-theme//caps-template' );
+		$this->assertSame( 200, $response->get_status(), 'Deleting should be allowed.' );
+	}
+
+	/**
+	 * @ticket 54516
+	 *
+	 * @dataProvider data_template_post_types
+	 *
+	 * @param string $post_type Post type.
+	 * @param string $rest_base REST base.
+	 * @param string $file_slug Slug of a template file in the block theme.
+	 */
+	public function test_post_type_capabilities_can_restrict_access( $post_type, $rest_base, $file_slug ) {
+		switch_theme( 'block-theme' );
+		$this->override_template_capabilities( $this->get_all_template_capabilities( 'manage_test_templates' ) );
+		$post_id  = $this->create_template_post( $post_type, self::$admin_id );
+		$draft_id = $this->create_template_post( $post_type, self::$admin_id, 'draft', 'caps-draft' );
+		wp_set_current_user( self::$admin_id );
+		$this->assertTrue( current_user_can( 'edit_theme_options' ), 'Administrators should have the default capability.' );
+
+		$base     = '/wp/v2/' . $rest_base;
+		$requests = array(
+			'read draft'  => array( 'GET', $base . '/block-theme//caps-draft' ),
+			'create'      => array( 'POST', $base, array( 'slug' => 'caps-new' ) ),
+			'update'      => array( 'PUT', $base . '/block-theme//caps-template', array( 'title' => 'Changed' ) ),
+			'update file' => array( 'PUT', $base . '/block-theme//' . $file_slug, array( 'content' => 'Changed' ) ),
+			'delete'      => array( 'DELETE', $base . '/block-theme//caps-template' ),
+		);
+		foreach ( $requests as $name => $args ) {
+			$response = $this->dispatch_template_request( ...$args );
+			$this->assertErrorResponse( 'rest_cannot_manage_templates', $response, 403, "The '$name' request should be forbidden." );
+		}
+
+		$request = new WP_REST_Request( 'GET', $base );
+		$request->set_param( 'wp_id', $draft_id );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( array(), $response->get_data(), 'The collection should not include the draft.' );
+		$this->assertSame( 'publish', get_post_status( $post_id ), 'The template should not be changed.' );
+	}
+
+	/**
+	 * @ticket 54516
+	 *
+	 * @dataProvider data_template_post_types
+	 *
+	 * @param string $post_type Post type.
+	 * @param string $rest_base REST base.
+	 */
+	public function test_capabilities_for_own_templates_only( $post_type, $rest_base ) {
+		$capabilities                        = $this->get_all_template_capabilities( 'edit_others_posts' );
+		$capabilities['edit_others_posts']   = 'edit_theme_options';
+		$capabilities['delete_others_posts'] = 'edit_theme_options';
+		$this->override_template_capabilities( $capabilities );
+
+		$theme = get_stylesheet();
+		$this->create_template_post( $post_type, self::$editor_id, 'publish', 'caps-own' );
+		$this->create_template_post( $post_type, self::$admin_id, 'publish', 'caps-other' );
+		wp_set_current_user( self::$editor_id );
+
+		$base    = '/wp/v2/' . $rest_base;
+		$allowed = array(
+			'update own' => array( 'PUT', "$base/$theme//caps-own", array( 'title' => 'Changed' ) ),
+			'delete own' => array( 'DELETE', "$base/$theme//caps-own" ),
+		);
+		foreach ( $allowed as $name => $args ) {
+			$this->assertSame( 200, $this->dispatch_template_request( ...$args )->get_status(), "The '$name' request should be allowed." );
+		}
+
+		$forbidden = array(
+			'update'                => array( 'PUT', "$base/$theme//caps-other", array( 'title' => 'Changed' ) ),
+			'revert'                => array( 'PUT', "$base/$theme//caps-other", array( 'source' => 'theme' ) ),
+			'delete'                => array( 'DELETE', "$base/$theme//caps-other" ),
+			'update through create' => array(
+				'POST',
+				$base,
+				array(
+					'id'    => "$theme//caps-other",
+					'slug'  => 'caps-other',
+					'title' => 'Changed',
+				),
+			),
+			'create as other user'  => array(
+				'POST',
+				$base,
+				array(
+					'slug'   => 'caps-new',
+					'author' => self::$admin_id,
+				),
+			),
+		);
+		foreach ( $forbidden as $name => $args ) {
+			$response = $this->dispatch_template_request( ...$args );
+			$this->assertErrorResponse( 'rest_cannot_manage_templates', $response, 403, "The '$name' request should be forbidden." );
+		}
+	}
+
+	/**
+	 * Saving a template always publishes it.
+	 *
+	 * @ticket 54516
+	 *
+	 * @dataProvider data_template_post_types
+	 *
+	 * @param string $post_type Post type.
+	 * @param string $rest_base REST base.
+	 */
+	public function test_saving_non_published_template_requires_publish_capability( $post_type, $rest_base ) {
+		$capabilities                  = $this->get_all_template_capabilities( 'edit_others_posts' );
+		$capabilities['publish_posts'] = 'edit_theme_options';
+		$this->override_template_capabilities( $capabilities );
+
+		$post_id = $this->create_template_post( $post_type, self::$editor_id, 'draft' );
+		wp_set_current_user( self::$editor_id );
+
+		$response = $this->dispatch_template_request( 'POST', '/wp/v2/' . $rest_base, array( 'slug' => 'caps-new' ) );
+		$this->assertErrorResponse( 'rest_cannot_manage_templates', $response, 403, 'Creating should be forbidden.' );
+
+		$response = $this->dispatch_template_request( 'PUT', '/wp/v2/' . $rest_base . '/' . get_stylesheet() . '//caps-template', array( 'title' => 'Changed' ) );
+		$this->assertErrorResponse( 'rest_cannot_manage_templates', $response, 403, 'Updating a draft should be forbidden.' );
+		$this->assertSame( 'draft', get_post_status( $post_id ), 'The draft should not be published.' );
+	}
+
+	/**
+	 * @ticket 54516
+	 *
+	 * @dataProvider data_template_post_types
+	 *
+	 * @param string $post_type Post type.
+	 * @param string $rest_base REST base.
+	 */
+	public function test_missing_template_returns_not_found( $post_type, $rest_base ) {
+		wp_set_current_user( self::$admin_id );
+
+		foreach ( array( 'PUT', 'DELETE' ) as $method ) {
+			$response = $this->dispatch_template_request( $method, '/wp/v2/' . $rest_base . '/justrandom//template' );
+			$this->assertErrorResponse( 'rest_template_not_found', $response, 404, "The $method request should return a 'not found' error." );
+		}
+	}
 }
