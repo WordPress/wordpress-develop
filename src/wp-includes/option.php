@@ -2484,8 +2484,48 @@ function update_network_option( $network_id, $option, $value ) {
 			)
 		);
 
+		$cache_key = "$network_id:$option";
+
+		if (
+			0 === $result
+			&& (string) maybe_serialize( $old_value ) !== (string) $serialized_value
+			&& false !== wp_cache_get( $cache_key, 'site-options' )
+		) {
+			/*
+			 * No row changed although the value differs from the old value read. Either the row
+			 * changed since it was cached, a filter changed the value read, or the cache entry
+			 * outlived its row, for example after a database restore without a cache flush.
+			 */
+			$row_exists = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT meta_id FROM $wpdb->sitemeta WHERE meta_key = %s AND site_id = %d LIMIT 1",
+					$option,
+					$network_id
+				)
+			);
+
+			if ( null === $row_exists && '' === $wpdb->last_error ) {
+				// Insert the row here: add_network_option() would find the stale cache entry and refuse.
+				$result = $wpdb->insert(
+					$wpdb->sitemeta,
+					array(
+						'site_id'    => $network_id,
+						'meta_key'   => $option,
+						'meta_value' => $serialized_value,
+					)
+				);
+
+				if ( ! $result ) {
+					// Do not keep the cached value of a row that does not exist.
+					wp_cache_delete( $cache_key, 'site-options' );
+				}
+			} elseif ( null !== $row_exists ) {
+				// The row may hold another value than the one read, so let the next read load it again.
+				wp_cache_delete( $cache_key, 'site-options' );
+			}
+		}
+
 		if ( $result ) {
-			$cache_key = "$network_id:$option";
 			wp_cache_set( $cache_key, $value, 'site-options' );
 		}
 	}
