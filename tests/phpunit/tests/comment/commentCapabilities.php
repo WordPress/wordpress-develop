@@ -61,6 +61,18 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Gets a registered comment type object, failing the test if it is missing.
+	 *
+	 * @param string $comment_type Comment type key.
+	 * @return WP_Comment_Type The registered comment type object.
+	 */
+	private function get_registered_comment_type( string $comment_type ): WP_Comment_Type {
+		$comment_type_object = get_comment_type_object( $comment_type );
+		$this->assertInstanceOf( WP_Comment_Type::class, $comment_type_object, "The {$comment_type} comment type should be registered." );
+		return $comment_type_object;
+	}
+
 	/*
 	 * Default capability model: behavior must match historical core exactly.
 	 */
@@ -474,7 +486,7 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 
 		// The colliding base falls back to 'comment', so no 'book' name is generated.
 		$this->assertArrayNotHasKey( 'moderate_book', (array) $comment_type_meta_caps );
-		$this->assertSame( 'edit_comment', get_comment_type_object( 'book_note' )->cap->edit_comment );
+		$this->assertSame( 'edit_comment', $this->get_registered_comment_type( 'book_note' )->cap->edit_comment );
 	}
 
 	/**
@@ -541,7 +553,7 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 	 */
 	public function test_invalid_primitive_values_are_denied(): void {
 		$review_id = $this->make_comment( 'review' );
-		$cap       = get_comment_type_object( 'review' )->cap;
+		$cap       = $this->get_registered_comment_type( 'review' )->cap;
 
 		$cap->moderate_comments      = array( 'moderate_reviews' );
 		$cap->edit_others_comments   = '';
@@ -560,6 +572,7 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 	 * @ticket 35214
 	 */
 	public function test_comment_type_lookup_is_case_insensitive(): void {
+		/** @var wpdb $wpdb */
 		global $wpdb;
 
 		$review_id = $this->make_comment( 'review' );
@@ -569,7 +582,9 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 		$moderator = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
 		$moderator->add_cap( 'moderate_reviews' );
 
-		$this->assertSame( 'Review', get_comment( $review_id )->comment_type );
+		$comment = get_comment( $review_id );
+		$this->assertInstanceOf( WP_Comment::class, $comment );
+		$this->assertSame( 'Review', $comment->comment_type );
 		$this->assertTrue( user_can( $moderator->ID, 'moderate_comment', $review_id ) );
 		$this->assertFalse( user_can( self::$admin_id, 'moderate_comment', $review_id ) );
 		$this->assertFalse( user_can( self::$admin_id, 'edit_comment', $review_id ) );
@@ -791,10 +806,10 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 	 */
 	public function test_comment_type_uses_own_capabilities( array $capabilities, array $expected ): void {
 		register_comment_type( 'rating', array( 'capabilities' => $capabilities ) );
-		$comment_type = get_comment_type_object( 'rating' );
+		$comment_type = $this->get_registered_comment_type( 'rating' );
 
-		foreach ( array_combine( array( 'edit', 'delete', 'moderate' ), $expected ) as $action => $uses_own ) {
-			$this->assertSame( $uses_own, _comment_type_uses_own_capabilities( $comment_type, $action ), "Unexpected result for '$action'." );
+		foreach ( array( 'edit', 'delete', 'moderate' ) as $index => $action ) {
+			$this->assertSame( $expected[ $index ], _comment_type_uses_own_capabilities( $comment_type, $action ), "Unexpected result for '$action'." );
 		}
 	}
 
@@ -828,7 +843,7 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 		$this->assertFalse( _comment_type_uses_own_capabilities( null, 'edit' ), 'An unregistered type uses the default model.' );
 
 		register_comment_type( 'rating' );
-		$comment_type = get_comment_type_object( 'rating' );
+		$comment_type = $this->get_registered_comment_type( 'rating' );
 
 		$this->assertFalse( _comment_type_uses_own_capabilities( $comment_type, 'publish' ), 'An unknown action is not overridden.' );
 
