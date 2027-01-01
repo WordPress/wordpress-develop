@@ -451,7 +451,9 @@ function edit_post( $post_data = null ) {
 			$tax_object = get_taxonomy( $taxonomy );
 
 			if ( $tax_object && isset( $tax_object->meta_box_sanitize_cb ) ) {
-				$translated['tax_input'][ $taxonomy ] = call_user_func_array( $tax_object->meta_box_sanitize_cb, array( $taxonomy, $terms ) );
+				$sanitize_cb = ( ! $tax_object->hierarchical && ! is_array( $terms ) ) ? 'taxonomy_meta_box_sanitize_cb_input' : $tax_object->meta_box_sanitize_cb;
+
+				$translated['tax_input'][ $taxonomy ] = call_user_func_array( $sanitize_cb, array( $taxonomy, $terms ) );
 			}
 		}
 	}
