@@ -45,6 +45,11 @@ if ( ! in_array( $taxonomy, get_taxonomies( array( 'show_ui' => true ) ), true )
 	);
 }
 
+/**
+ * @global array $submenu The admin submenu items, keyed by parent slug.
+ */
+global $submenu;
+
 $post_type = get_current_screen()->post_type;
 
 // Default to the first object_type associated with the taxonomy if no post type was passed.
@@ -61,6 +66,16 @@ if ( 'post' !== $post_type ) {
 } else {
 	$parent_file  = 'edit.php';
 	$submenu_file = "edit-tags.php?taxonomy=$taxonomy";
+
+	// A taxonomy that is not used by posts can be listed under another menu.
+	if ( ! is_object_in_taxonomy( 'post', $taxonomy ) ) {
+		foreach ( $submenu as $menu_slug => $submenu_items ) {
+			if ( in_array( $submenu_file, array_column( $submenu_items, 2 ), true ) ) {
+				$parent_file = $menu_slug;
+				break;
+			}
+		}
+	}
 }
 
 get_current_screen()->set_screen_reader_content(

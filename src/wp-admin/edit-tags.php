@@ -35,8 +35,9 @@ if ( ! current_user_can( $tax->cap->manage_terms ) ) {
  * $post_type is set when the WP_Terms_List_Table instance is created.
  *
  * @global string $post_type Global post type.
+ * @global array  $submenu   The admin submenu items, keyed by parent slug.
  */
-global $post_type;
+global $post_type, $submenu;
 
 $wp_list_table = _get_list_table( 'WP_Terms_List_Table' );
 $pagenum       = $wp_list_table->get_pagenum();
@@ -52,6 +53,16 @@ if ( 'post' !== $post_type ) {
 } else {
 	$parent_file  = 'edit.php';
 	$submenu_file = "edit-tags.php?taxonomy=$taxonomy";
+
+	// A taxonomy that is not used by posts can be listed under another menu.
+	if ( ! is_object_in_taxonomy( 'post', $tax->name ) ) {
+		foreach ( $submenu as $menu_slug => $submenu_items ) {
+			if ( in_array( $submenu_file, array_column( $submenu_items, 2 ), true ) ) {
+				$parent_file = $menu_slug;
+				break;
+			}
+		}
+	}
 }
 
 add_screen_option(
