@@ -119,6 +119,97 @@ class Tests_Link_WpGetCanonicalUrl extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the canonical URL of a paginated static front page includes the pagination base.
+	 *
+	 * The front page is paginated at `/page/2/`, while other singular content uses `/post-name/2/`.
+	 *
+	 * @ticket 49220
+	 *
+	 * @dataProvider data_paged_static_front_page
+	 *
+	 * @param string $permalink_structure Permalink structure.
+	 * @param string $request             Request path, relative to the home URL.
+	 * @param string $expected            Expected canonical URL, relative to the home URL.
+	 */
+	public function test_paged_static_front_page( string $permalink_structure, string $request, string $expected ): void {
+		$this->set_permalink_structure( $permalink_structure );
+
+		$page_id = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => 'Page 1 <!--nextpage--> Page 2 <!--nextpage--> Page 3',
+			)
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $page_id );
+
+		$this->go_to( home_url( $request ) );
+
+		$this->assertTrue( is_front_page(), 'The request should be for the front page.' );
+		$this->assertSame( home_url( $expected ), wp_get_canonical_url( $page_id ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ permalink_structure: string, request: string, expected: string }>
+	 */
+	public function data_paged_static_front_page(): array {
+		return array(
+			'first page'                             => array(
+				'permalink_structure' => '/%postname%/',
+				'request'             => '/',
+				'expected'            => '/',
+			),
+			'second page'                            => array(
+				'permalink_structure' => '/%postname%/',
+				'request'             => '/page/2/',
+				'expected'            => '/page/2/',
+			),
+			'second page with additional query args' => array(
+				'permalink_structure' => '/%postname%/',
+				'request'             => '/page/2/?foo=bar',
+				'expected'            => '/page/2/',
+			),
+			'second page without a trailing slash'   => array(
+				'permalink_structure' => '/%postname%',
+				'request'             => '/page/2',
+				'expected'            => '/page/2',
+			),
+			'second page with plain permalinks'      => array(
+				'permalink_structure' => '',
+				'request'             => '/?paged=2',
+				'expected'            => '/?page=2',
+			),
+		);
+	}
+
+	/**
+	 * Tests that the canonical URL of a paginated static front page matches the link to that page.
+	 *
+	 * @ticket 49220
+	 *
+	 * @covers ::_wp_link_page
+	 */
+	public function test_paged_static_front_page_matches_page_link(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$page_id = self::factory()->post->create(
+			array(
+				'post_type'    => 'page',
+				'post_content' => 'Page 1 <!--nextpage--> Page 2 <!--nextpage--> Page 3',
+			)
+		);
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $page_id );
+
+		$this->go_to( home_url( '/page/2/' ) );
+		the_post();
+
+		$this->assertStringContainsString( 'href="' . esc_url( wp_get_canonical_url( $page_id ) ) . '"', _wp_link_page( 2 ) );
+	}
+
+	/**
 	 * Tests non-permalink structure comment page usage.
 	 */
 	public function test_comments_paged_with_plain_permalink_structure() {
