@@ -538,6 +538,11 @@ function register_comment_type( string $comment_type, array $args = array() ) {
 
 	$is_reregistration = isset( $wp_comment_types[ $comment_type ] );
 
+	// The registration being replaced must not conflict with the new one.
+	if ( $is_reregistration ) {
+		_rebuild_comment_type_meta_capabilities( $comment_type );
+	}
+
 	$comment_type_object = new WP_Comment_Type( $comment_type, $args );
 
 	$wp_comment_types[ $comment_type ] = $comment_type_object;
@@ -785,10 +790,16 @@ function get_comment_type_labels( $comment_type_object ): stdClass {
  * An invalid `capability_type` falls back to 'comment', and invalid `capabilities`
  * entries are dropped, each with a _doing_it_wrong() notice. `$args` is not modified.
  *
+ * A name can only stand for one action. A meta capability name that is already used
+ * for another action, by this type or another one, is replaced by the generic name,
+ * such as `edit_comment`, with a _doing_it_wrong() notice.
+ *
  * Passing a WP_Comment_Type object returns a copy of its `cap` property, since the
  * type keeps neither its plural base nor its overrides.
  *
  * @since 7.3.0
+ *
+ * @global array<string, string> $comment_type_meta_caps Comment type meta capabilities.
  *
  * @param object $args Comment type registration arguments. Expects the
  *                     `capability_type` and `capabilities` properties.
@@ -818,6 +829,8 @@ function get_comment_type_labels( $comment_type_object ): stdClass {
  * @phpstan-return stdClass
  */
 function get_comment_type_capabilities( $args ): stdClass {
+	global $comment_type_meta_caps;
+
 	if ( $args instanceof WP_Comment_Type ) {
 		return clone $args->cap;
 	}
@@ -895,6 +908,37 @@ function get_comment_type_capabilities( $args ): stdClass {
 		);
 	}
 
+	// A name used for two actions would authorize one with the capabilities of the other.
+	$meta_caps = array( 'edit_comment', 'delete_comment', 'moderate_comment' );
+	$claimed   = (array) $comment_type_meta_caps;
+
+	foreach ( $meta_caps as $core ) {
+		$custom = $capabilities[ $core ];
+
+		if ( in_array( $custom, $meta_caps, true ) ) {
+			continue;
+		}
+
+		if ( isset( $claimed[ $custom ] ) && $core !== $claimed[ $custom ] ) {
+			_doing_it_wrong(
+				'register_comment_type',
+				sprintf(
+					/* translators: 1: Capability name, 2: Generic capability name already using it, 3: Generic capability name used instead. */
+					__( 'The meta capability %1$s is already used for %2$s, so %3$s was used instead.' ),
+					'<code>' . esc_html( $custom ) . '</code>',
+					'<code>' . esc_html( $claimed[ $custom ] ) . '</code>',
+					'<code>' . $core . '</code>'
+				),
+				'7.3.0'
+			);
+
+			$capabilities[ $core ] = $core;
+			continue;
+		}
+
+		$claimed[ $custom ] = $core;
+	}
+
 	_comment_type_meta_capabilities( $capabilities );
 
 	return (object) $capabilities;
@@ -930,6 +974,11 @@ function _comment_type_meta_capabilities( array $capabilities, bool $notify = tr
 		$custom = $capabilities[ $core ] ?? null;
 
 		if ( ! is_string( $custom ) || $core === $custom ) {
+			continue;
+		}
+
+		// The first type to use a name keeps it. get_comment_type_capabilities() reports the conflict.
+		if ( isset( $comment_type_meta_caps[ $custom ] ) && $core !== $comment_type_meta_caps[ $custom ] ) {
 			continue;
 		}
 
@@ -1000,13 +1049,19 @@ function _get_registered_primitive_capabilities(): array {
  *
  * @global array<string, string>          $comment_type_meta_caps Used to store comment type meta capabilities.
  * @global array<string, WP_Comment_Type> $wp_comment_types       List of comment types.
+ *
+ * @param string $skip Optional. Comment type key to leave out. Default empty string.
  */
-function _rebuild_comment_type_meta_capabilities(): void {
+function _rebuild_comment_type_meta_capabilities( string $skip = '' ): void {
 	global $comment_type_meta_caps, $wp_comment_types;
 
 	$comment_type_meta_caps = array();
 
 	foreach ( (array) $wp_comment_types as $comment_type_object ) {
+		if ( $skip === $comment_type_object->name ) {
+			continue;
+		}
+
 		_comment_type_meta_capabilities( get_object_vars( $comment_type_object->cap ), false );
 	}
 }

@@ -971,6 +971,82 @@ class Tests_Comment_CommentCapabilities extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A name another type uses for a different action is rejected, so it cannot authorize the wrong one.
+	 *
+	 * @ticket 66734
+	 *
+	 * @expectedIncorrectUsage register_comment_type
+	 */
+	public function test_meta_cap_claimed_for_another_action_is_rejected(): void {
+		register_comment_type( 'tip', array( 'capabilities' => array( 'delete_comment' => 'edit_review' ) ) );
+
+		$review_id = $this->make_comment( 'review' );
+
+		$deleter = self::factory()->user->create_and_get( array( 'role' => 'subscriber' ) );
+		$deleter->add_cap( 'delete_reviews' );
+		$deleter->add_cap( 'delete_others_reviews' );
+
+		$this->assertFalse( user_can( $deleter->ID, 'edit_review', $review_id ), 'Delete access should not allow editing.' );
+		$this->assertTrue( user_can( $deleter->ID, 'delete_review', $review_id ) );
+		$this->assertSame( 'delete_comment', $this->get_registered_comment_type( 'tip' )->cap->delete_comment, 'The rejected name should not be advertised.' );
+
+		// The first registration also wins when the translations are rebuilt.
+		unregister_comment_type( 'tip' );
+		$this->assertSame( array( 'edit_others_reviews' ), map_meta_cap( 'edit_review', $deleter->ID, $review_id ) );
+	}
+
+	/**
+	 * One type cannot use the same name for two actions.
+	 *
+	 * @ticket 66734
+	 *
+	 * @expectedIncorrectUsage register_comment_type
+	 */
+	public function test_meta_cap_shared_by_two_actions_of_a_type_is_rejected(): void {
+		register_comment_type(
+			'tip',
+			array(
+				'capability_type' => 'tip',
+				'capabilities'    => array(
+					'edit_comment'   => 'manage_tip',
+					'delete_comment' => 'manage_tip',
+				),
+			)
+		);
+
+		$tip_id = $this->make_comment( 'tip' );
+		$caps   = $this->get_registered_comment_type( 'tip' )->cap;
+
+		$this->assertSame( 'manage_tip', $caps->edit_comment );
+		$this->assertSame( 'delete_comment', $caps->delete_comment );
+		$this->assertSame( array( 'edit_others_tips' ), map_meta_cap( 'manage_tip', self::$admin_id, $tip_id ) );
+		$this->assertSame( array( 'delete_others_tips' ), map_meta_cap( 'delete_comment', self::$admin_id, $tip_id ), 'Deletion should stay on the primitives of the type.' );
+	}
+
+	/**
+	 * Registering a type again can move a name to another action without a notice.
+	 *
+	 * @ticket 66734
+	 */
+	public function test_reregistering_type_can_reuse_its_own_meta_cap_names_for_other_actions(): void {
+		register_comment_type(
+			'review',
+			array(
+				'capability_type' => 'review',
+				'capabilities'    => array(
+					'edit_comment'   => 'delete_review',
+					'delete_comment' => 'edit_review',
+				),
+			)
+		);
+
+		$review_id = $this->make_comment( 'review' );
+
+		$this->assertSame( array( 'delete_others_reviews' ), map_meta_cap( 'edit_review', self::$admin_id, $review_id ) );
+		$this->assertSame( array( 'edit_others_reviews' ), map_meta_cap( 'delete_review', self::$admin_id, $review_id ) );
+	}
+
+	/**
 	 * A comment type cannot change how the block capabilities are mapped.
 	 *
 	 * @ticket 66734
