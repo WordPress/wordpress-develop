@@ -7101,6 +7101,7 @@ class wp_xmlrpc_server extends IXR_Server {
 	 * Retrieves a pingback and registers it.
 	 *
 	 * @since 1.5.0
+	 * @since 7.3.0 Restrict pingbacks to publicly viewable posts.
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
@@ -7182,12 +7183,20 @@ class wp_xmlrpc_server extends IXR_Server {
 				$post_id = preg_replace( '/[^0-9]+/', '', $urltest['fragment'] );
 			} elseif ( is_string( $urltest['fragment'] ) ) {
 				// ...or a string #title, a little more complicated.
-				$title   = preg_replace( '/[^a-z0-9]/i', '.', $urltest['fragment'] );
-				$sql     = $wpdb->prepare( "SELECT ID FROM $wpdb->posts WHERE post_title RLIKE %s", $title );
-				$post_id = $wpdb->get_var( $sql );
-				if ( ! $post_id ) {
-					// Returning unknown error '0' is better than die()'ing.
-					return $this->pingback_error( 0, '' );
+				$public_post_types    = array_values( array_filter( get_post_types(), 'is_post_type_viewable' ) );
+				$public_post_statuses = array_values( array_filter( get_post_stati(), 'is_post_status_viewable' ) );
+
+				if ( ! empty( $public_post_types ) && ! empty( $public_post_statuses ) ) {
+					$title               = preg_replace( '/[^a-z0-9]/i', '.', $urltest['fragment'] );
+					$type_placeholders   = implode( ', ', array_fill( 0, count( $public_post_types ), '%s' ) );
+					$status_placeholders = implode( ', ', array_fill( 0, count( $public_post_statuses ), '%s' ) );
+					$post_id             = $wpdb->get_var(
+						$wpdb->prepare(
+							// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+							"SELECT ID FROM $wpdb->posts WHERE post_type IN ( $type_placeholders ) AND post_status IN ( $status_placeholders ) AND post_title RLIKE %s",
+							array_merge( $public_post_types, $public_post_statuses, array( $title ) )
+						)
+					);
 				}
 			}
 		} else {
@@ -7198,7 +7207,7 @@ class wp_xmlrpc_server extends IXR_Server {
 		$post_id = (int) $post_id;
 		$post    = get_post( $post_id );
 
-		if ( ! $post ) { // Post not found.
+		if ( ! $post || ! is_post_publicly_viewable( $post ) ) { // Post not found or not publicly viewable.
 			return $this->pingback_error( 33, __( 'The specified target URL cannot be used as a target. It either does not exist, or it is not a pingback-enabled resource.' ) );
 		}
 
