@@ -441,6 +441,19 @@ function ms_load_current_site_and_network( $domain, $path, $subdomain = false ) 
 			return false;
 		}
 
+		if ( wp_is_json_request() ) {
+			wp_load_translations_early();
+
+			wp_die(
+				__( 'Site does not exist.' ),
+				'',
+				array(
+					'response' => 404,
+					'code'     => 'site_not_exist',
+				)
+			);
+		}
+
 		return $destination;
 	}
 
