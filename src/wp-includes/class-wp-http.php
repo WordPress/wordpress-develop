@@ -1289,7 +1289,7 @@ class WP_Http {
 	 * @param bool                       $has_proxy Whether a proxy option is configured for the request.
 	 */
 	private static function pin_resolved_ips( WpOrg\Requests\HookManager $hooks, string $url, array $ips, bool $has_proxy ): void {
-		if ( $has_proxy || null === self::$pinned_resolves || ! self::$pinned_resolves->contains( $hooks ) ) {
+		if ( $has_proxy || null === self::$pinned_resolves || ! self::$pinned_resolves->offsetExists( $hooks ) ) {
 			return;
 		}
 
@@ -1319,8 +1319,8 @@ class WP_Http {
 	 * @param mixed $hooks Hook dispatcher instance, if present.
 	 */
 	private static function clear_ip_pinning( $hooks ): void {
-		if ( null !== self::$pinned_resolves && $hooks instanceof WpOrg\Requests\HookManager && self::$pinned_resolves->contains( $hooks ) ) {
-			self::$pinned_resolves->detach( $hooks );
+		if ( null !== self::$pinned_resolves && $hooks instanceof WpOrg\Requests\HookManager && self::$pinned_resolves->offsetExists( $hooks ) ) {
+			unset( self::$pinned_resolves[ $hooks ] );
 		}
 	}
 
