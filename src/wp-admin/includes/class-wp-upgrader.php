@@ -188,6 +188,10 @@ class WP_Upgrader {
 	 * @since 6.3.0 Added the `schedule_temp_backup_cleanup()` task.
 	 */
 	public function init() {
+		if ( function_exists( 'ignore_user_abort' ) ) {
+			ignore_user_abort( true );
+		}
+
 		$this->skin->set_upgrader( $this );
 		$this->generic_strings();
 
