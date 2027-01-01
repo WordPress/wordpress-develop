@@ -194,3 +194,39 @@ test.describe( 'Plugin management', { lock: [ PLUGINS, UPGRADER ] }, () => {
 		);
 	} );
 } );
+
+test.describe(
+	'Plugin bulk update without JavaScript',
+	{ lock: [ PLUGINS, UPGRADER ] },
+	() => {
+		test.use( { javaScriptEnabled: false } );
+
+		test( 'redirects back to the plugins list when no plugins are selected for update', async ( {
+			admin,
+			page,
+		} ) => {
+			await admin.visitAdminPage( 'plugins.php' );
+			await page
+				.locator( '#bulk-action-selector-top' )
+				.selectOption( 'update-selected' );
+			await page.locator( '#doaction' ).click();
+			await page.waitForLoadState();
+
+			await expect(
+				page.getByRole( 'heading', {
+					name: 'Update Plugins',
+					level: 1,
+				} )
+			).toHaveCount( 0 );
+			await expect(
+				page.locator( 'iframe[src*="update.php?action=update-selected"]' )
+			).toHaveCount( 0 );
+			await expect(
+				page.getByRole( 'heading', { name: 'Plugins', level: 1 } )
+			).toBeVisible();
+			expect( new URL( page.url() ).pathname ).toMatch(
+				/\/wp-admin\/plugins\.php$/
+			);
+		} );
+	}
+);
