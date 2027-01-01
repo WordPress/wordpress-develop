@@ -540,6 +540,11 @@ html:lang(he-il) .rtl #wpadminbar * {
 	display: none;
 }
 
+/* Count descriptions are referenced by aria-describedby; theme styles must not reveal them. */
+#wpadminbar .ab-item [hidden] {
+	display: none;
+}
+
 #wpadminbar #wp-admin-bar-user-info .howdy .user-display-name {
 	font: inherit;
 }
