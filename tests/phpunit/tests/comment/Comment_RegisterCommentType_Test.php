@@ -36,6 +36,7 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		$this->assertSame( 'foo', $cobj->name );
 
 		// Test some defaults.
+		$this->assertTrue( $cobj->public );
 		$this->assertFalse( $cobj->exclude_by_default );
 		$this->assertFalse( $cobj->_builtin );
 	}
@@ -107,6 +108,55 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	/**
 	 * @ticket 35214
 	 *
+	 * @covers ::register_comment_type
+	 */
+	public function test_register_comment_type_show_in_rest_should_default_to_value_of_public(): void {
+		register_comment_type( 'public_type', array( 'public' => true ) );
+		$this->assertTrue( $this->get_registered_comment_type( 'public_type' )->show_in_rest );
+
+		register_comment_type( 'private_type', array( 'public' => false ) );
+		$this->assertFalse( $this->get_registered_comment_type( 'private_type' )->show_in_rest );
+	}
+
+	/**
+	 * @ticket 66731
+	 *
+	 * @covers ::register_comment_type
+	 */
+	public function test_register_comment_type_show_in_rest_should_default_to_false_for_types_excluded_by_default(): void {
+		register_comment_type( 'excluded_type', array( 'exclude_by_default' => true ) );
+		$this->assertFalse( $this->get_registered_comment_type( 'excluded_type' )->show_in_rest );
+
+		register_comment_type(
+			'excluded_in_rest',
+			array(
+				'exclude_by_default' => true,
+				'show_in_rest'       => true,
+			)
+		);
+		$this->assertTrue( $this->get_registered_comment_type( 'excluded_in_rest' )->show_in_rest );
+	}
+
+	/**
+	 * @ticket 35214
+	 *
+	 * @covers ::register_comment_type
+	 */
+	public function test_register_comment_type_show_in_rest_can_be_overridden(): void {
+		register_comment_type(
+			'private_but_in_rest',
+			array(
+				'public'       => false,
+				'show_in_rest' => true,
+			)
+		);
+
+		$this->assertTrue( $this->get_registered_comment_type( 'private_but_in_rest' )->show_in_rest );
+	}
+
+	/**
+	 * @ticket 35214
+	 *
 	 * @covers ::create_initial_comment_types
 	 */
 	public function test_built_in_comment_types_are_registered(): void {
@@ -122,10 +172,11 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::create_initial_comment_types
 	 */
-	public function test_built_in_note_type_is_excluded_by_default(): void {
+	public function test_built_in_note_type_is_excluded_by_default_and_non_public(): void {
 		$note = $this->get_registered_comment_type( 'note' );
 
 		$this->assertTrue( $note->exclude_by_default );
+		$this->assertFalse( $note->public );
 	}
 
 	/**
@@ -133,10 +184,11 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 	 *
 	 * @covers ::create_initial_comment_types
 	 */
-	public function test_built_in_reaction_type_is_excluded_by_default(): void {
+	public function test_built_in_reaction_type_is_excluded_by_default_and_non_public(): void {
 		$reaction = $this->get_registered_comment_type( 'reaction' );
 
 		$this->assertTrue( $reaction->exclude_by_default );
+		$this->assertFalse( $reaction->public );
 		$this->assertTrue( $reaction->_builtin );
 		$this->assertSame( 'Reactions', $reaction->label );
 		$this->assertSame( 'Reaction', $reaction->labels->singular_name );
@@ -215,6 +267,22 @@ class Comment_RegisterCommentType_Test extends WP_UnitTestCase {
 		$this->assertContains( 'reaction', $excluded );
 		$this->assertNotContains( 'bar', $excluded );
 		$this->assertNotContains( 'comment', $excluded );
+	}
+
+	/**
+	 * @ticket 66731
+	 *
+	 * @covers ::get_comment_types
+	 */
+	public function test_get_comment_types_filtered_by_public(): void {
+		register_comment_type( 'foo', array( 'public' => false ) );
+
+		$public = get_comment_types( array( 'public' => true ) );
+
+		$this->assertContains( 'comment', $public );
+		$this->assertNotContains( 'foo', $public );
+		$this->assertNotContains( 'note', $public );
+		$this->assertNotContains( 'reaction', $public );
 	}
 
 	/**

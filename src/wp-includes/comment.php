@@ -376,6 +376,7 @@ function create_initial_comment_types(): void {
 			'labels'             => array(
 				'singular_name' => _x( 'Note', 'comment type singular name' ),
 			),
+			'public'             => false,
 			'exclude_by_default' => true,
 		),
 		'reaction'  => array(
@@ -383,6 +384,7 @@ function create_initial_comment_types(): void {
 			'labels'             => array(
 				'singular_name' => _x( 'Reaction', 'comment type singular name' ),
 			),
+			'public'             => false,
 			'exclude_by_default' => true,
 		),
 	);
@@ -440,6 +442,9 @@ function create_initial_comment_types(): void {
  *                                          for a full list of supported labels.
  *     @type string     $description        A short descriptive summary of what the comment type is.
  *                                          Default empty.
+ *     @type bool       $public             Whether the comment type is intended for use publicly either via
+ *                                          the admin interface or by front-end users. Core only uses this
+ *                                          for the default value of $show_in_rest. Default true.
  *     @type bool       $exclude_by_default Whether to leave comments of this type out of default queries
  *                                          and counts, by adding the type to the
  *                                          {@see 'default_excluded_comment_types'} list. This is not
@@ -447,6 +452,11 @@ function create_initial_comment_types(): void {
  *                                          explicitly, and they reappear in default results when the
  *                                          type is no longer registered, for example after its plugin
  *                                          is deactivated. Default false.
+ *     @type bool       $show_in_rest       Whether to expose this comment type in the REST API comment types
+ *                                          discovery endpoint (`/wp/v2/comment-types`). Does not affect
+ *                                          access to comments of this type via `/wp/v2/comments`.
+ *                                          Default true when $public is true and
+ *                                          $exclude_by_default is false.
  *     @type bool       $_builtin           For internal core use only. Marks the type as native to
  *                                          WordPress, which blocks it from being re-registered or
  *                                          unregistered. Cannot be changed by the
@@ -460,6 +470,7 @@ function create_initial_comment_types(): void {
  *     label?:              string,
  *     labels?:             string[],
  *     description?:        string,
+ *     public?:             bool,
  *     exclude_by_default?: bool,
  *     _builtin?:           bool,
  *     ...

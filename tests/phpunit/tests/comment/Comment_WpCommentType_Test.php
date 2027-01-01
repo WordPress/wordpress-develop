@@ -19,6 +19,7 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 		$comment_type = new WP_Comment_Type( 'foo' );
 
 		$this->assertSame( 'foo', $comment_type->name );
+		$this->assertTrue( $comment_type->public );
 		$this->assertFalse( $comment_type->exclude_by_default );
 		$this->assertFalse( $comment_type->_builtin );
 	}
@@ -32,11 +33,13 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 		$comment_type = new WP_Comment_Type(
 			'foo',
 			array(
+				'public'             => false,
 				'exclude_by_default' => true,
 				'description'        => 'A test comment type.',
 			)
 		);
 
+		$this->assertFalse( $comment_type->public );
 		$this->assertTrue( $comment_type->exclude_by_default );
 		$this->assertSame( 'A test comment type.', $comment_type->description );
 	}
@@ -91,6 +94,7 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 			$args['label']              = array( 'Not a string' );
 			$args['labels']             = 'Not an array';
 			$args['description']        = null;
+			$args['public']             = 0;
 			$args['exclude_by_default'] = '1';
 			return $args;
 		};
@@ -102,7 +106,9 @@ class Comment_WpCommentType_Test extends WP_UnitTestCase {
 		$this->assertSame( 'Comments', $comment_type->label );
 		$this->assertSame( 'Comment', $comment_type->labels->singular_name );
 		$this->assertSame( '', $comment_type->description );
+		$this->assertFalse( $comment_type->public );
 		$this->assertTrue( $comment_type->exclude_by_default );
+		$this->assertFalse( $comment_type->show_in_rest );
 	}
 
 	/**
