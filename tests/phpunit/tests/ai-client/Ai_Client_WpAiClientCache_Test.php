@@ -220,6 +220,105 @@ class Ai_Client_WpAiClientCache_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a zero or negative TTL does not store the item, as PSR-16 treats it as already expired.
+	 *
+	 * @ticket 67239
+	 *
+	 * @dataProvider data_expired_ttls
+	 *
+	 * @param int|DateInterval $ttl An expired TTL.
+	 */
+	public function test_set_with_expired_ttl_does_not_store_the_item( $ttl ) {
+		$this->assertTrue( $this->cache->set( 'key1', 'value1', $ttl ) );
+		$this->assertFalse( $this->cache->has( 'key1' ) );
+		$this->assertNull( $this->cache->get( 'key1' ) );
+	}
+
+	/**
+	 * Tests that a zero or negative TTL deletes an item that is already cached.
+	 *
+	 * @ticket 67239
+	 *
+	 * @dataProvider data_expired_ttls
+	 *
+	 * @param int|DateInterval $ttl An expired TTL.
+	 */
+	public function test_set_with_expired_ttl_deletes_an_existing_item( $ttl ) {
+		$this->cache->set( 'key1', 'old value' );
+
+		$this->assertTrue( $this->cache->set( 'key1', 'new value', $ttl ) );
+		$this->assertFalse( $this->cache->has( 'key1' ) );
+	}
+
+	/**
+	 * Tests that a zero or negative TTL in setMultiple() deletes the items instead of storing them.
+	 *
+	 * @ticket 67239
+	 *
+	 * @dataProvider data_expired_ttls
+	 *
+	 * @param int|DateInterval $ttl An expired TTL.
+	 */
+	public function test_set_multiple_with_expired_ttl_does_not_store_the_items( $ttl ) {
+		$this->cache->set( 'key1', 'old value' );
+
+		$this->assertTrue(
+			$this->cache->setMultiple(
+				array(
+					'key1' => 'value1',
+					'key2' => 'value2',
+				),
+				$ttl
+			)
+		);
+		$this->assertSame(
+			array(
+				'key1' => null,
+				'key2' => null,
+			),
+			$this->cache->getMultiple( array( 'key1', 'key2' ) )
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: int|DateInterval}>
+	 */
+	public function data_expired_ttls() {
+		$negative_interval         = new DateInterval( 'PT1H' );
+		$negative_interval->invert = 1;
+
+		return array(
+			'zero'                  => array( 0 ),
+			'negative integer'      => array( -10 ),
+			'zero DateInterval'     => array( new DateInterval( 'PT0S' ) ),
+			'negative DateInterval' => array( $negative_interval ),
+		);
+	}
+
+	/**
+	 * Tests that deleting a key that is not cached succeeds, as PSR-16 only reports errors as failures.
+	 *
+	 * @ticket 67239
+	 */
+	public function test_delete_returns_true_for_a_missing_key() {
+		$this->assertTrue( $this->cache->delete( 'missing_key' ) );
+	}
+
+	/**
+	 * Tests that deleting keys that are not all cached succeeds.
+	 *
+	 * @ticket 67239
+	 */
+	public function test_delete_multiple_returns_true_for_missing_keys() {
+		$this->cache->set( 'key1', 'value1' );
+
+		$this->assertTrue( $this->cache->deleteMultiple( array( 'key1', 'missing_key' ) ) );
+		$this->assertFalse( $this->cache->has( 'key1' ) );
+	}
+
+	/**
 	 * Test that the cache group filter is respected.
 	 *
 	 * @ticket 65127

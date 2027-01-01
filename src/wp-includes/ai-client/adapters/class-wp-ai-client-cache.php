@@ -74,7 +74,10 @@ class WP_AI_Client_Cache implements CacheInterface {
 	/**
 	 * Persists data in the cache, uniquely referenced by a key with an optional expiration TTL time.
 	 *
+	 * A zero or negative TTL means the item has already expired, so it is deleted instead of stored.
+	 *
 	 * @since 7.0.0
+	 * @since 7.3.0 A zero or negative TTL deletes the item instead of storing it without expiration.
 	 *
 	 * @param string                $key   The key of the item to store.
 	 * @param mixed                 $value The value of the item to store, must be serializable.
@@ -84,19 +87,25 @@ class WP_AI_Client_Cache implements CacheInterface {
 	public function set( $key, $value, $ttl = null ): bool {
 		$expire = $this->ttl_to_seconds( $ttl );
 
-		return wp_cache_set( $key, $value, $this->get_cache_group(), $expire );
+		if ( null !== $expire && $expire <= 0 ) {
+			return $this->delete( $key );
+		}
+
+		return wp_cache_set( $key, $value, $this->get_cache_group(), $expire ?? 0 );
 	}
 
 	/**
 	 * Delete an item from the cache by its unique key.
 	 *
 	 * @since 7.0.0
+	 * @since 7.3.0 Returns true when the key was not cached.
 	 *
 	 * @param string $key The unique cache key of the item to delete.
-	 * @return bool True if the item was successfully removed. False if there was an error.
+	 * @return bool True if the item was successfully removed or was not cached. False if there was an error.
 	 */
 	public function delete( $key ): bool {
-		return wp_cache_delete( $key, $this->get_cache_group() );
+		// wp_cache_delete() also returns false for a key that is not cached, which is not an error here.
+		return wp_cache_delete( $key, $this->get_cache_group() ) || ! $this->has( $key );
 	}
 
 	/**
@@ -151,7 +160,10 @@ class WP_AI_Client_Cache implements CacheInterface {
 	/**
 	 * Persists a set of key => value pairs in the cache, with an optional TTL.
 	 *
+	 * A zero or negative TTL means the items have already expired, so they are deleted instead of stored.
+	 *
 	 * @since 7.0.0
+	 * @since 7.3.0 A zero or negative TTL deletes the items instead of storing them without expiration.
 	 *
 	 * @param iterable<string, mixed> $values A list of key => value pairs for a multiple-set operation.
 	 * @param null|int|DateInterval   $ttl    Optional. The TTL value of this item.
@@ -160,7 +172,12 @@ class WP_AI_Client_Cache implements CacheInterface {
 	public function setMultiple( $values, $ttl = null ): bool {
 		$values_array = $this->iterable_to_array( $values );
 		$expire       = $this->ttl_to_seconds( $ttl );
-		$results      = wp_cache_set_multiple( $values_array, $this->get_cache_group(), $expire );
+
+		if ( null !== $expire && $expire <= 0 ) {
+			return $this->deleteMultiple( array_keys( $values_array ) );
+		}
+
+		$results = wp_cache_set_multiple( $values_array, $this->get_cache_group(), $expire ?? 0 );
 
 		// Return true only if all operations succeeded.
 		return ! in_array( false, $results, true );
@@ -170,16 +187,23 @@ class WP_AI_Client_Cache implements CacheInterface {
 	 * Deletes multiple cache items in a single operation.
 	 *
 	 * @since 7.0.0
+	 * @since 7.3.0 Returns true when some of the keys were not cached.
 	 *
 	 * @param iterable<string> $keys A list of string-based keys to be deleted.
-	 * @return bool True if the items were successfully removed. False if there was an error.
+	 * @return bool True if the items were successfully removed or were not cached. False if there was an error.
 	 */
 	public function deleteMultiple( $keys ): bool {
 		$keys_array = $this->iterable_to_array( $keys );
 		$results    = wp_cache_delete_multiple( $keys_array, $this->get_cache_group() );
 
-		// Return true only if all operations succeeded.
-		return ! in_array( false, $results, true );
+		// wp_cache_delete_multiple() also returns false for keys that are not cached, which is not an error here.
+		foreach ( $results as $key => $deleted ) {
+			if ( ! $deleted && $this->has( $key ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -201,13 +225,14 @@ class WP_AI_Client_Cache implements CacheInterface {
 	 * Converts a PSR-16 TTL value to seconds for WordPress cache functions.
 	 *
 	 * @since 7.0.0
+	 * @since 7.3.0 Returns null for no expiration, and zero or a negative number for an expired TTL.
 	 *
 	 * @param null|int|DateInterval $ttl The TTL value.
-	 * @return int The TTL in seconds, or 0 for no expiration.
+	 * @return int|null The TTL in seconds, zero or less if already expired, or null for no expiration.
 	 */
-	private function ttl_to_seconds( $ttl ): int {
+	private function ttl_to_seconds( $ttl ): ?int {
 		if ( null === $ttl ) {
-			return 0;
+			return null;
 		}
 
 		if ( $ttl instanceof DateInterval ) {
@@ -217,7 +242,7 @@ class WP_AI_Client_Cache implements CacheInterface {
 			return $end->getTimestamp() - $now->getTimestamp();
 		}
 
-		return max( 0, (int) $ttl );
+		return (int) $ttl;
 	}
 
 	/**
