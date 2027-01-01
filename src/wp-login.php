@@ -1023,6 +1023,13 @@ switch ( $action ) {
 
 		$errors = new WP_Error();
 
+		// Treat password fields that are not strings, such as arrays, as empty.
+		foreach ( array( 'pass1', 'pass2' ) as $password_field ) {
+			if ( isset( $_POST[ $password_field ] ) && ! is_string( $_POST[ $password_field ] ) ) {
+				$_POST[ $password_field ] = '';
+			}
+		}
+
 		// Check if password is one or all empty spaces.
 		if ( ! empty( $_POST['pass1'] ) ) {
 			$_POST['pass1'] = trim( $_POST['pass1'] );
