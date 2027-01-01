@@ -3056,7 +3056,7 @@ function wp_should_load_block_editor_scripts_and_styles() {
  * @return bool Whether separate core block assets will be loaded.
  */
 function wp_should_load_separate_core_block_assets() {
-	if ( is_admin() || is_feed() || wp_is_rest_endpoint() ) {
+	if ( is_admin() || ( isset( $GLOBALS['wp_query'] ) && is_feed() ) || wp_is_rest_endpoint() ) {
 		return false;
 	}
 
@@ -3091,7 +3091,7 @@ function wp_should_load_separate_core_block_assets() {
  * @return bool Whether to load block assets only when they are rendered.
  */
 function wp_should_load_block_assets_on_demand() {
-	if ( is_admin() || is_feed() || wp_is_rest_endpoint() ) {
+	if ( is_admin() || ( isset( $GLOBALS['wp_query'] ) && is_feed() ) || wp_is_rest_endpoint() ) {
 		return false;
 	}
 
