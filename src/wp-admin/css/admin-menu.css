@@ -27,7 +27,7 @@
 #adminmenu {
 	clear: left;
 	margin: 12px 0;
-	padding: 0;
+	padding-bottom: 2rem;
 	list-style: none;
 }
 
@@ -471,6 +471,11 @@ ul#adminmenu > li.current > a.current::after {
 	display: none;
 }
 
+/* Pass the menu background down to the button, whatever the color scheme. */
+#collapse-menu {
+	background: inherit;
+}
+
 #collapse-button {
 	display: block;
 	width: 100%;
@@ -478,11 +483,18 @@ ul#adminmenu > li.current > a.current::after {
 	margin: 0;
 	border: none;
 	padding: 0;
-	position: relative;
+	position: fixed;
+	bottom: 0;
+	left: 0;
+	width: 160px;
 	overflow: visible;
-	background: none;
+	background: inherit;
 	color: #c3c4c7;
 	cursor: pointer;
+}
+
+.folded #collapse-button {
+	width: 36px;
 }
 
 #collapse-button:hover,
@@ -658,6 +670,10 @@ li#wp-admin-bar-menu-toggle {
 	.auto-fold #adminmenu li.opensub > a.menu-top,
 	.auto-fold #adminmenu li > a.menu-top:focus-visible {
 		z-index: 10000;
+	}
+
+	.auto-fold #collapse-button {
+		width: 36px;
 	}
 
 	.auto-fold #collapse-menu .collapse-button-label {
