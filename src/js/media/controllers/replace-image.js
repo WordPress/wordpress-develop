@@ -78,9 +78,9 @@ ReplaceImage = Library.extend(/** @lends wp.media.controller.ReplaceImage.protot
 				return -1;
 			} else if ( aInQuery && ! bInQuery ) {
 				return 1;
-			} else {
-				return comparator.apply( this, arguments );
 			}
+
+			return comparator.apply( this, arguments );
 		};
 
 		// Add all items in the selection to the library, so any featured

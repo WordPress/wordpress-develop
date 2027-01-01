@@ -49,7 +49,7 @@ const beforeStats = parseFile( 'before-performance-results.json' );
  */
 const afterStats = parseFile( 'performance-results.json' );
 
-let summaryMarkdown = `## Performance Test Results\n\n`;
+let summaryMarkdown = '## Performance Test Results\n\n';
 
 if ( process.env.TARGET_SHA ) {
 	if ( beforeStats.length > 0 ) {
@@ -81,7 +81,7 @@ const iterations = `${ numberOfIterations } ${
 summaryMarkdown += `All numbers are median values over ${ repetitions } with ${ iterations } each.\n\n`;
 
 if ( process.env.GITHUB_SHA ) {
-	summaryMarkdown += `**Note:** Due to the nature of how GitHub Actions work, some variance in the results is expected.\n\n`;
+	summaryMarkdown += '**Note:** Due to the nature of how GitHub Actions work, some variance in the results is expected.\n\n';
 }
 
 console.log( 'Performance Test Results\n' );
@@ -96,7 +96,7 @@ if ( process.env.GITHUB_SHA ) {
 	);
 }
 
-summaryMarkdown += `<details><summary>Results</summary>`;
+summaryMarkdown += '<details><summary>Results</summary>';
 
 for ( const { title, results } of afterStats ) {
 	const prevStat = beforeStats.find( ( s ) => s.title === title );
@@ -149,7 +149,7 @@ for ( const { title, results } of afterStats ) {
 	summaryMarkdown += `${ formatAsMarkdownTable( rows ) }\n`;
 }
 
-summaryMarkdown += `</details>`;
+summaryMarkdown += '</details>';
 
 writeFileSync(
 	join( process.env.WP_ARTIFACTS_PATH, '/performance-results.md' ),

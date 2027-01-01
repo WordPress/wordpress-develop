@@ -299,9 +299,9 @@ wp.customize.selectiveRefresh = ( function( $, api ) {
 				return partial.params.settings;
 			} else if ( partial.params.primarySetting ) {
 				return [ partial.params.primarySetting ];
-			} else {
-				return [ partial.id ];
 			}
+
+			return [ partial.id ];
 		},
 
 		/**
@@ -434,12 +434,10 @@ wp.customize.selectiveRefresh = ( function( $, api ) {
 				return false;
 			}
 
-			/* jshint ignore:start */
 			self.originalDocumentWrite = document.write;
 			document.write = function() {
 				throw new Error( self.data.l10n.badDocumentWrite );
 			};
-			/* jshint ignore:end */
 			try {
 				content = placement.addedContent;
 				if ( wp.emoji && wp.emoji.parse && ! $.contains( document.head, placement.container[0] ) ) {
@@ -478,10 +476,8 @@ wp.customize.selectiveRefresh = ( function( $, api ) {
 				}
 				partial.fallback( error, [ placement ] );
 			}
-			/* jshint ignore:start */
 			document.write = self.originalDocumentWrite;
 			self.originalDocumentWrite = null;
-			/* jshint ignore:end */
 
 			partial.createEditShortcutForPlacement( placement );
 			placement.container.removeClass( 'customize-partial-refreshing' );

@@ -365,6 +365,7 @@ test.describe( 'Add New Media File client-side uploads', () => {
 		} );
 		expect( attachment.post ).toBe( post.id );
 	} );
+
 	test( 'uploads several files at once, including duplicates', async ( {
 		page,
 		admin,
@@ -469,6 +470,7 @@ test.describe( 'Add New Media File client-side uploads', () => {
 		await expect( error ).toBeVisible( { timeout: 60_000 } );
 		await expect( error ).toContainText( 'test-image.jpg' );
 	} );
+
 	test( 'uploads unattached when post_id is not a valid post', async ( {
 		page,
 		admin,
@@ -812,6 +814,7 @@ test.describe( 'Add New Media File client-side uploads', () => {
 		await expect( editLinks( page ) ).toBeVisible( { timeout: 60_000 } );
 		expect( restUploadCount ).toBe( 1 );
 	} );
+
 	test( 'fires uploadComplete only once plupload has finished its share of a batch', async ( {
 		page,
 		admin,

@@ -79,10 +79,8 @@ var PostImage = Backbone.Model.extend(/** @lends wp.media.model.PostImage.protot
 			} else if ( this.attachment.get( 'link' ) === linkUrl ) {
 				type = 'post';
 			}
-		} else {
-			if ( this.get( 'url' ) === linkUrl ) {
-				type = 'file';
-			}
+		} else if ( this.get( 'url' ) === linkUrl ) {
+			type = 'file';
 		}
 
 		this.set( 'link', type );

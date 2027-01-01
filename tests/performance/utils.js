@@ -86,9 +86,7 @@ function formatAsMarkdownTable( rows ) {
 		result += `| ${ header } `;
 	}
 	result += '|\n';
-	for ( const header of headers ) {
-		result += '| ------ ';
-	}
+	result += '| ------ '.repeat( headers.length );
 	result += '|\n';
 
 	for ( const row of rows ) {
