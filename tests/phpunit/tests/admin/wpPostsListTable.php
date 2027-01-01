@@ -720,4 +720,34 @@ class Tests_Admin_wpPostsListTable extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Select (no title) Hello world example excerpt.', $output );
 	}
+
+	/**
+	 * @ticket 67281
+	 *
+	 * @covers WP_Posts_List_Table::_display_rows_hierarchical
+	 * @covers WP_Posts_List_Table::column_comments
+	 */
+	public function test_hierarchical_pages_display_pending_comments_badge() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$page = self::factory()->post->create_and_get(
+			array(
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_title'  => 'Page With Pending Comments',
+			)
+		);
+
+		self::factory()->comment->create_many(
+			2,
+			array(
+				'comment_post_ID'  => $page->ID,
+				'comment_approved' => '0',
+			)
+		);
+
+		$output = $this->get_hierarchical_page_list_output( array( $page ) );
+
+		$this->assertStringContainsString( '<span class="comment-count-pending" aria-hidden="true">2</span>', $output );
+	}
 }
