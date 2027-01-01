@@ -253,6 +253,42 @@ function find_core_update( $version, $locale ) {
 }
 
 /**
+ * Determines whether WordPress is running an alpha, beta, or release candidate build.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return bool Whether this is a development version.
+ */
+function _wp_is_development_version() {
+	return (bool) preg_match( '/alpha|beta|RC/', wp_get_wp_version() );
+}
+
+/**
+ * Gets the Gutenberg commit link for local and development environments.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global string $wp_gutenberg_hash Gutenberg commit used to build the bundled assets.
+ *
+ * @return string HTML link to the Gutenberg commit, or an empty string if hidden.
+ */
+function _wp_get_gutenberg_commit_link() {
+	global $wp_gutenberg_hash;
+
+	if ( ! $wp_gutenberg_hash || ! in_array( wp_get_environment_type(), array( 'local', 'development' ), true ) ) {
+		return '';
+	}
+
+	return sprintf(
+		'<a href="%s">%s</a>',
+		esc_url( 'https://github.com/WordPress/gutenberg/commit/' . $wp_gutenberg_hash ),
+		esc_html( substr( $wp_gutenberg_hash, 0, 7 ) )
+	);
+}
+
+/**
  * Returns core update footer message.
  *
  * @since 2.3.0
@@ -280,15 +316,21 @@ function core_update_footer( $msg = '' ) {
 		$cur->response = '';
 	}
 
-	$is_development_version = preg_match( '/alpha|beta|RC/', wp_get_wp_version() );
-
-	if ( $is_development_version ) {
-		return sprintf(
+	if ( _wp_is_development_version() ) {
+		$footer = sprintf(
 			/* translators: 1: WordPress version number, 2: URL to WordPress Updates screen. */
 			__( 'You are using a development version (%1$s). Cool! Please <a href="%2$s">stay updated</a>.' ),
 			get_bloginfo( 'version', 'display' ),
 			network_admin_url( 'update-core.php' )
 		);
+
+		$gutenberg_link = _wp_get_gutenberg_commit_link();
+		if ( $gutenberg_link ) {
+			/* translators: %s: Link to the Gutenberg commit used to build the bundled assets. */
+			$footer .= ' | ' . sprintf( __( 'Gutenberg %s' ), $gutenberg_link );
+		}
+
+		return $footer;
 	}
 
 	switch ( $cur->response ) {
@@ -392,7 +434,15 @@ function update_right_now_message() {
 	 */
 	$content = apply_filters( 'update_right_now_text', $content );
 
-	$msg = sprintf( '<span id="wp-version">' . $content . '</span>', get_bloginfo( 'version', 'display' ), $theme_name );
+	$version        = get_bloginfo( 'version', 'display' );
+	$gutenberg_link = _wp_is_development_version() ? _wp_get_gutenberg_commit_link() : '';
+
+	if ( $gutenberg_link ) {
+		/* translators: 1: WordPress version number, 2: Link to the Gutenberg commit used to build the bundled assets. */
+		$version = sprintf( __( '%1$s (built with %2$s)' ), $version, $gutenberg_link );
+	}
+
+	$msg = sprintf( '<span id="wp-version">' . $content . '</span>', $version, $theme_name );
 
 	if ( current_user_can( 'update_core' ) ) {
 		$cur = get_preferred_from_update_core();
