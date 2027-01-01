@@ -840,8 +840,18 @@ function wp_uninitialize_site( $site_id ) {
 	 */
 	$drop_tables = apply_filters( 'wpmu_drop_tables', $tables, $site->id );
 
+	// Foreign keys on plugin tables would otherwise block dropping a referenced table.
+	$foreign_key_checks = (int) $wpdb->get_var( 'SELECT @@SESSION.foreign_key_checks' );
+	if ( $foreign_key_checks ) {
+		$wpdb->query( 'SET FOREIGN_KEY_CHECKS = 0' );
+	}
+
 	foreach ( (array) $drop_tables as $table ) {
 		$wpdb->query( "DROP TABLE IF EXISTS `$table`" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+
+	if ( $foreign_key_checks ) {
+		$wpdb->query( 'SET FOREIGN_KEY_CHECKS = 1' );
 	}
 
 	/**

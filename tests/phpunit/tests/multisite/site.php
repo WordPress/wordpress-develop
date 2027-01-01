@@ -25,6 +25,7 @@ class Tests_Multisite_Site extends WP_UnitTestCase {
 	public function tear_down() {
 		global $wpdb;
 		$wpdb->suppress_errors( $this->suppress );
+		$wpdb->query( 'SET FOREIGN_KEY_CHECKS = 1' );
 		wp_installing( false );
 		parent::tear_down();
 	}
@@ -2106,6 +2107,70 @@ class Tests_Multisite_Site extends WP_UnitTestCase {
 		$result = wp_uninitialize_site( self::$uninitialized_site_id );
 		$this->assertWPError( $result );
 		$this->assertSame( 'site_already_uninitialized', $result->get_error_code() );
+	}
+
+	/**
+	 * @ticket 57385
+	 */
+	public function test_wp_uninitialize_site_disables_foreign_key_checks_while_dropping_tables() {
+		$queries = $this->record_queries_while_uninitializing_site();
+
+		$drop_indexes = array_keys( preg_grep( '/^DROP (TEMPORARY )?TABLE/', $queries ) );
+		$disable      = array_search( 'SET FOREIGN_KEY_CHECKS = 0', $queries, true );
+		$enable       = array_search( 'SET FOREIGN_KEY_CHECKS = 1', $queries, true );
+
+		$this->assertNotEmpty( $drop_indexes );
+		$this->assertNotFalse( $disable );
+		$this->assertNotFalse( $enable );
+		$this->assertLessThan( min( $drop_indexes ), $disable );
+		$this->assertGreaterThan( max( $drop_indexes ), $enable );
+	}
+
+	/**
+	 * @ticket 57385
+	 */
+	public function test_wp_uninitialize_site_restores_foreign_key_checks() {
+		global $wpdb;
+
+		$this->assertSame( '1', $wpdb->get_var( 'SELECT @@SESSION.foreign_key_checks' ) );
+
+		wp_uninitialize_site( self::factory()->blog->create() );
+
+		$this->assertSame( '1', $wpdb->get_var( 'SELECT @@SESSION.foreign_key_checks' ) );
+	}
+
+	/**
+	 * @ticket 57385
+	 */
+	public function test_wp_uninitialize_site_keeps_foreign_key_checks_disabled_when_already_disabled() {
+		global $wpdb;
+
+		$wpdb->query( 'SET FOREIGN_KEY_CHECKS = 0' );
+
+		$queries = $this->record_queries_while_uninitializing_site();
+
+		$this->assertNotContains( 'SET FOREIGN_KEY_CHECKS = 1', $queries );
+		$this->assertSame( '0', $wpdb->get_var( 'SELECT @@SESSION.foreign_key_checks' ) );
+	}
+
+	/**
+	 * Uninitializes a new site and returns the queries issued meanwhile.
+	 *
+	 * @return string[] Queries, in the order they were run.
+	 */
+	private function record_queries_while_uninitializing_site() {
+		$site_id = self::factory()->blog->create();
+		$queries = array();
+		$record  = static function ( $query ) use ( &$queries ) {
+			$queries[] = $query;
+			return $query;
+		};
+
+		add_filter( 'query', $record );
+		wp_uninitialize_site( $site_id );
+		remove_filter( 'query', $record );
+
+		return $queries;
 	}
 
 	/**
