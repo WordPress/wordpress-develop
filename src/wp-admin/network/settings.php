@@ -507,6 +507,14 @@ $pending_new_network_admin_email = $new_network_admin_email && get_site_option( 
 								'show_available_translations' => current_user_can( 'install_languages' ) && wp_can_install_language_pack(),
 							)
 						);
+
+						if ( current_user_can( 'install_languages' ) ) {
+							printf(
+								'<p class="description"><a href="%s">%s</a></p>',
+								esc_url( network_admin_url( 'languages.php' ) ),
+								__( 'Manage languages' )
+							);
+						}
 						?>
 					</td>
 				</tr>
