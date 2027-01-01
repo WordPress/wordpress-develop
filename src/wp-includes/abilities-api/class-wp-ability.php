@@ -672,9 +672,26 @@ class WP_Ability {
 	 * @return true|WP_Error Returns true if valid or the WP_Error object if validation fails.
 	 */
 	public function validate_input( $input = null ) {
+		return $this->validate_input_value( $input, $input );
+	}
+
+	/**
+	 * Validates an input value against the input schema and runs validation filters.
+	 *
+	 * Accepts separate schema and filter inputs so post-sanitization validation can
+	 * preserve empty `stdClass` objects for JSON Schema type matching while passing
+	 * the sanitized value to the `wp_ability_validate_input` filter.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $schema_input The input data to validate against the schema.
+	 * @param mixed $filter_input The input data to pass to `wp_ability_validate_input`.
+	 * @return true|WP_Error Returns true if valid or the WP_Error object if validation fails.
+	 */
+	private function validate_input_value( $schema_input, $filter_input ) {
 		$input_schema = $this->get_input_schema();
 		if ( empty( $input_schema ) ) {
-			if ( null === $input ) {
+			if ( null === $schema_input ) {
 				return true;
 			}
 
@@ -688,7 +705,7 @@ class WP_Ability {
 			);
 		}
 
-		$valid_input = rest_validate_value_from_schema( $input, $input_schema, 'input' );
+		$valid_input = rest_validate_value_from_schema( $schema_input, $input_schema, 'input' );
 		if ( is_wp_error( $valid_input ) ) {
 			$is_valid = new WP_Error(
 				'ability_invalid_input',
@@ -722,7 +739,7 @@ class WP_Ability {
 		 * @param mixed         $input        The input data being validated.
 		 * @param string        $ability_name The name of the ability.
 		 */
-		$validity = apply_filters( 'wp_ability_validate_input', $is_valid, $input, $this->name );
+		$validity = apply_filters( 'wp_ability_validate_input', $is_valid, $filter_input, $this->name );
 		if ( false === $validity ) {
 			return new WP_Error( 'ability_invalid_input', __( 'Invalid input.' ) );
 		}
@@ -730,6 +747,36 @@ class WP_Ability {
 			return $validity;
 		}
 		return true;
+	}
+
+	/**
+	 * Restores empty `stdClass` objects that were converted to empty arrays during sanitization.
+	 *
+	 * `rest_sanitize_object()` casts `stdClass` instances to PHP arrays. For an empty object,
+	 * the resulting `array()` is indistinguishable from an empty list in PHP and can match
+	 * `array` instead of `object` in multi-type schemas such as `array( 'array', 'object' )`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $sanitized The sanitized value.
+	 * @param mixed $original  The corresponding value before sanitization.
+	 * @return mixed The sanitized value with empty `stdClass` objects restored for validation.
+	 */
+	private static function preserve_empty_objects( $sanitized, $original ) {
+		if ( array() === $sanitized && $original instanceof stdClass ) {
+			return new stdClass();
+		}
+
+		if ( is_array( $sanitized ) && ( is_array( $original ) || $original instanceof stdClass ) ) {
+			$original_array = (array) $original;
+			foreach ( $sanitized as $key => $value ) {
+				if ( array_key_exists( $key, $original_array ) ) {
+					$sanitized[ $key ] = self::preserve_empty_objects( $value, $original_array[ $key ] );
+				}
+			}
+		}
+
+		return $sanitized;
 	}
 
 	/**
@@ -742,6 +789,7 @@ class WP_Ability {
 	 * `wp_ability_validate_input` filter, before it reaches the callbacks.
 	 *
 	 * @since 7.2.0
+	 * @since 7.3.0 Preserve empty `stdClass` objects during post-sanitization validation.
 	 *
 	 * @see WP_Ability::normalize_input()
 	 * @see WP_Ability::validate_input()
@@ -773,7 +821,12 @@ class WP_Ability {
 		 * callbacks will receive.
 		 */
 		if ( $sanitized !== $input ) {
-			$is_valid = $this->validate_input( $sanitized );
+			$validation_input = self::preserve_empty_objects( $sanitized, $input );
+			if ( $validation_input !== $sanitized ) {
+				$is_valid = $this->validate_input_value( $validation_input, $sanitized );
+			} else {
+				$is_valid = $this->validate_input( $sanitized );
+			}
 			if ( is_wp_error( $is_valid ) ) {
 				return $is_valid;
 			}
