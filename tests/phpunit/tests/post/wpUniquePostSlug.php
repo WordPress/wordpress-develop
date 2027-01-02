@@ -372,4 +372,109 @@ class Tests_Post_wpUniquePostSlug extends WP_UnitTestCase {
 		$found = wp_unique_post_slug( 'embed', $p, 'publish', 'attachment', 0 );
 		$this->assertSame( 'embed-2', $found );
 	}
+
+	/**
+	 * @ticket 16843
+	 *
+	 * @dataProvider data_pagination_base_slug
+	 *
+	 * @param array  $args     Post type arguments.
+	 * @param string $expected Expected slug.
+	 */
+	public function test_pagination_base_slug_should_be_suffixed_when_it_conflicts_with_archive( $args, $expected ) {
+		$this->set_permalink_structure( '/%postname%/' );
+		register_post_type( 'wptests_pt', array_merge( array( 'public' => true ), $args ) );
+
+		$this->assertSame( $expected, wp_unique_post_slug( 'page', 0, 'publish', 'wptests_pt', 0 ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_pagination_base_slug() {
+		return array(
+			'flat with archive'                        => array(
+				array( 'has_archive' => true ),
+				'page-2',
+			),
+			'hierarchical with archive'                => array(
+				array(
+					'has_archive'  => true,
+					'hierarchical' => true,
+				),
+				'page-2',
+			),
+			'archive slug matching rewrite slug'       => array(
+				array(
+					'has_archive' => 'books',
+					'rewrite'     => array( 'slug' => 'books' ),
+				),
+				'page-2',
+			),
+			'archive slug different from rewrite slug' => array(
+				array(
+					'has_archive' => 'books',
+					'rewrite'     => array( 'slug' => 'book' ),
+				),
+				'page',
+			),
+			'no archive'                               => array(
+				array( 'has_archive' => false ),
+				'page',
+			),
+			'archive without pagination'               => array(
+				array(
+					'has_archive' => true,
+					'rewrite'     => array( 'pages' => false ),
+				),
+				'page',
+			),
+		);
+	}
+
+	/**
+	 * @ticket 16843
+	 */
+	public function test_pagination_base_slug_should_not_be_suffixed_for_child_posts() {
+		$this->set_permalink_structure( '/%postname%/' );
+		register_post_type(
+			'wptests_pt',
+			array(
+				'public'       => true,
+				'has_archive'  => true,
+				'hierarchical' => true,
+			)
+		);
+
+		$parent_id = self::factory()->post->create( array( 'post_type' => 'wptests_pt' ) );
+
+		$this->assertSame( 'page', wp_unique_post_slug( 'page', 0, 'publish', 'wptests_pt', $parent_id ) );
+	}
+
+	/**
+	 * @ticket 16843
+	 */
+	public function test_pagination_base_slug_should_not_be_suffixed_for_existing_posts() {
+		$this->set_permalink_structure( '/%postname%/' );
+		register_post_type( 'wptests_pt', array( 'public' => true ) );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type' => 'wptests_pt',
+				'post_name' => 'page',
+			)
+		);
+
+		register_post_type(
+			'wptests_pt',
+			array(
+				'public'      => true,
+				'has_archive' => true,
+			)
+		);
+
+		$this->assertSame( 'page', wp_unique_post_slug( 'page', $post_id, 'publish', 'wptests_pt', 0 ) );
+	}
 }

@@ -5926,6 +5926,17 @@ function wp_unique_post_slug( $slug, $post_id, $post_status, $post_type, $post_p
 		$feeds = array();
 	}
 
+	// Prevent new post slugs that could result in URLs that conflict with paginated post type archives.
+	$conflicts_with_archive_pagination = false;
+	if ( $wp_rewrite->pagination_base === $slug ) {
+		$post             = get_post( $post_id );
+		$post_type_object = get_post_type_object( $post_type );
+
+		if ( ( ! $post || $post->post_name !== $slug ) && $post_type_object && ! empty( $post_type_object->rewrite['pages'] ) ) {
+			$conflicts_with_archive_pagination = in_array( $post_type_object->has_archive, array( true, $post_type_object->rewrite['slug'] ), true );
+		}
+	}
+
 	if ( 'attachment' === $post_type ) {
 		// Attachment slugs must be unique across all types.
 		$check_sql       = "SELECT post_name FROM $wpdb->posts WHERE post_name = %s AND ID != %d LIMIT 1";
@@ -5980,6 +5991,7 @@ function wp_unique_post_slug( $slug, $post_id, $post_status, $post_type, $post_p
 		if ( $post_name_check
 			|| in_array( $slug, $feeds, true ) || 'embed' === $slug
 			|| preg_match( "@^($wp_rewrite->pagination_base)?\d+$@", $slug )
+			|| ( $conflicts_with_archive_pagination && ! $post_parent )
 			|| $is_bad_hierarchical_slug
 		) {
 			$suffix = 2;
@@ -6036,6 +6048,7 @@ function wp_unique_post_slug( $slug, $post_id, $post_status, $post_type, $post_p
 		if ( $post_name_check
 			|| in_array( $slug, $feeds, true ) || 'embed' === $slug
 			|| $conflicts_with_date_archive
+			|| $conflicts_with_archive_pagination
 			|| $is_bad_flat_slug
 		) {
 			$suffix = 2;
