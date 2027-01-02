@@ -331,6 +331,33 @@ class Tests_Admin_ExportWp extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the export is valid XML when a comment author URL contains an ampersand.
+	 *
+	 * Comments added with wp_insert_comment(), for example by `wp comment create`,
+	 * can keep a raw ampersand in the URL.
+	 *
+	 * @ticket 67278
+	 */
+	public function test_export_wp_should_escape_ampersands_in_comment_author_urls() {
+		$post_id = self::factory()->post->create();
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'    => $post_id,
+				'comment_author_url' => 'https://example.com/?a=1&b=2',
+			)
+		);
+
+		$xml = $this->get_the_export( array() );
+
+		$this->assertNotFalse( $xml, 'The export should be valid XML.' );
+
+		$urls = $xml->xpath( '//wp:comment/wp:comment_author_url' );
+
+		$this->assertCount( 1, $urls, 'The export should include the comment author URL.' );
+		$this->assertSame( 'https://example.com/?a=1&b=2', (string) $urls[0], 'The comment author URL should not change.' );
+	}
+
+	/**
 	 * Tests that export handles posts with NULL postmeta values without fatal errors.
 	 *
 	 * @ticket 64347
