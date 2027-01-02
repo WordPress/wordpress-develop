@@ -204,20 +204,28 @@ function wp_install_language_form( $languages ) {
 	global $wp_local_package;
 
 	$installed_languages = get_available_languages();
+	$language_chooser_label = __( 'Select a default language' );
+	$installation_title     = __( 'WordPress &rsaquo; Installation' );
 
-	echo "<label for='language'>Select a default language</label>\n";
+	echo '<label id="language-chooser-title" for="language">' . esc_html( $language_chooser_label ) . "</label>\n";
 	echo "<select size='14' name='language' id='language'>\n";
-	echo '<option value="" lang="en" selected="selected" data-continue="Continue" data-installed="1">English (United States)</option>';
+	printf(
+		'<option value="" lang="en" selected="selected" data-continue="Continue" data-label="%s" data-title="%s" data-installed="1">English (United States)</option>',
+		esc_attr( $language_chooser_label ),
+		esc_attr( $installation_title )
+	);
 	echo "\n";
 
 	if ( ! empty( $wp_local_package ) && isset( $languages[ $wp_local_package ] ) ) {
 		if ( isset( $languages[ $wp_local_package ] ) ) {
 			$language = $languages[ $wp_local_package ];
 			printf(
-				'<option value="%s" lang="%s" data-continue="%s"%s>%s</option>' . "\n",
+				'<option value="%s" lang="%s" data-continue="%s" data-label="%s" data-title="%s"%s>%s</option>' . "\n",
 				esc_attr( $language['language'] ),
 				esc_attr( current( $language['iso'] ) ),
-				esc_attr( $language['strings']['continue'] ? $language['strings']['continue'] : 'Continue' ),
+				esc_attr( ! empty( $language['strings']['continue'] ) ? $language['strings']['continue'] : 'Continue' ),
+				esc_attr( ! empty( $language['strings']['language_chooser'] ) ? $language['strings']['language_chooser'] : $language_chooser_label ),
+				esc_attr( ! empty( $language['strings']['installation_title'] ) ? $language['strings']['installation_title'] : $installation_title ),
 				in_array( $language['language'], $installed_languages, true ) ? ' data-installed="1"' : '',
 				esc_html( $language['native_name'] )
 			);
@@ -228,10 +236,12 @@ function wp_install_language_form( $languages ) {
 
 	foreach ( $languages as $language ) {
 		printf(
-			'<option value="%s" lang="%s" data-continue="%s"%s>%s</option>' . "\n",
+			'<option value="%s" lang="%s" data-continue="%s" data-label="%s" data-title="%s"%s>%s</option>' . "\n",
 			esc_attr( $language['language'] ),
 			esc_attr( current( $language['iso'] ) ),
-			esc_attr( $language['strings']['continue'] ? $language['strings']['continue'] : 'Continue' ),
+			esc_attr( ! empty( $language['strings']['continue'] ) ? $language['strings']['continue'] : 'Continue' ),
+			esc_attr( ! empty( $language['strings']['language_chooser'] ) ? $language['strings']['language_chooser'] : $language_chooser_label ),
+			esc_attr( ! empty( $language['strings']['installation_title'] ) ? $language['strings']['installation_title'] : $installation_title ),
 			in_array( $language['language'], $installed_languages, true ) ? ' data-installed="1"' : '',
 			esc_html( $language['native_name'] )
 		);
