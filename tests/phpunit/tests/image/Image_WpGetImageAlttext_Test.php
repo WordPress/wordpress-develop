@@ -170,6 +170,61 @@ class Image_WpGetImageAlttext_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the site locale matches language tags with a hyphen.
+	 *
+	 * @ticket 67261
+	 *
+	 * @dataProvider data_language_tags
+	 *
+	 * @param string                $locale      Site locale.
+	 * @param array<string, string> $alt_entries Alt texts, keyed by language tag.
+	 * @param string                $expected    Expected alt text.
+	 */
+	public function test_wp_get_image_alttext_matches_language_tags_with_a_hyphen( $locale, $alt_entries, $expected ) {
+		$file = $this->create_temp_xmp_file( $alt_entries );
+
+		add_filter(
+			'locale',
+			static function () use ( $locale ) {
+				return $locale;
+			}
+		);
+
+		$this->assert_alttext_matches_or_empty_without_dom( $expected, wp_get_image_alttext( $file ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ locale: string, alt_entries: array<string, string>, expected: string }>
+	 */
+	public static function data_language_tags() {
+		return array(
+			'language tag with a hyphen'               => array(
+				'locale'      => 'de_DE',
+				'alt_entries' => array(
+					'x-default' => 'A cat',
+					'de-DE'     => 'Eine Katze',
+				),
+				'expected'    => 'Eine Katze',
+			),
+			'language tag with a hyphen, no x-default' => array(
+				'locale'      => 'pt_BR',
+				'alt_entries' => array( 'pt-BR' => 'Um gato' ),
+				'expected'    => 'Um gato',
+			),
+			'region is preferred over the language'    => array(
+				'locale'      => 'de_AT',
+				'alt_entries' => array(
+					'de'    => 'Eine Katze',
+					'de-AT' => 'Eine Katz',
+				),
+				'expected'    => 'Eine Katz',
+			),
+		);
+	}
+
+	/**
 	 * Tests that wp_get_image_alttext() returns different alt text based on the site locale.
 	 */
 	public function test_wp_get_image_alttext_returns_different_alt_text_based_on_site_locale() {

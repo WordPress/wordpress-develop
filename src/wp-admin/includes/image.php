@@ -1140,8 +1140,8 @@ function wp_get_image_alttext( $file ) {
 
 		$node = $node_list->item( 0 );
 
-		// Get the site's locale.
-		$locale = get_locale();
+		// Get the site's locale as a language tag, since XMP uses hyphens (de-DE) and WordPress uses underscores (de_DE).
+		$locale = str_replace( '_', '-', get_locale() );
 
 		// Get the alt text accessibility alternative most appropriate for the site language.
 		// There are 3 possibilities:
@@ -1151,7 +1151,7 @@ function wp_get_image_alttext( $file ) {
 		// 3. there is an rdf:li with an "x-default" lang.
 		//
 		// Evaluate in that order, stopping when we have a match.
-		$alt_text = $xpath->evaluate( "string( rdf:Alt/rdf:li[ @xml:lang = '{$locale}' ] )", $node );
+		$alt_text = $xpath->evaluate( "string( rdf:Alt/rdf:li[ translate( @xml:lang, '_', '-' ) = '{$locale}' ] )", $node );
 		if ( ! $alt_text ) {
 			$alt_text = $xpath->evaluate( 'string( rdf:Alt/rdf:li[ @xml:lang = "' . substr( $locale, 0, 2 ) . '" ] )', $node );
 			if ( ! $alt_text ) {
