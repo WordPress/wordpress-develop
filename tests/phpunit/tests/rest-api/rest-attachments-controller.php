@@ -2651,6 +2651,131 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * Verifies image_output_format respects filters that use array union (+)
+	 * without overwriting existing keys, ensuring parity with WP_Image_Editor::get_output_format().
+	 *
+	 * @ticket 64677
+	 *
+	 * @covers WP_REST_Attachments_Controller::prepare_item_for_response
+	 */
+	public function test_image_output_format_with_array_union_filter(): void {
+		wp_set_current_user( self::$superadmin_id );
+
+		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+
+		add_filter(
+			'image_editor_output_format',
+			static function ( $formats ) {
+				return $formats + array( 'image/jpeg' => 'image/webp' );
+			}
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$request->set_param( 'context', 'edit' );
+
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertArrayHasKey( 'image_output_format', $data );
+		$this->assertSame( 'image/webp', $data['image_output_format'] );
+	}
+
+	/**
+	 * Verifies image_quality reports the quality of the output format when a filter
+	 * adds the mapping with an array union (+).
+	 *
+	 * @ticket 64677
+	 *
+	 * @covers WP_REST_Attachments_Controller::prepare_item_for_response
+	 */
+	public function test_image_quality_with_array_union_filter(): void {
+		wp_set_current_user( self::$superadmin_id );
+
+		$attachment_id = $this->create_image_quality_test_attachment();
+
+		add_filter(
+			'image_editor_output_format',
+			static function ( $formats ) {
+				return $formats + array( 'image/jpeg' => 'image/webp' );
+			}
+		);
+		add_filter(
+			'wp_editor_set_quality',
+			static function ( $quality, $mime_type ) {
+				return 'image/webp' === $mime_type ? 33 : $quality;
+			},
+			10,
+			2
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$request->set_param( 'context', 'edit' );
+
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 33, $data['image_quality']['default'] );
+	}
+
+	/**
+	 * Verifies HEIC/HEIF images report JPEG as their output format, and the JPEG
+	 * quality, without any filter changing the default mapping.
+	 *
+	 * @ticket 64677
+	 *
+	 * @covers WP_REST_Attachments_Controller::prepare_item_for_response
+	 *
+	 * @dataProvider data_heic_mime_types
+	 *
+	 * @param string $mime_type The attachment's MIME type.
+	 */
+	public function test_heic_image_uses_default_jpeg_output_format( string $mime_type ): void {
+		wp_set_current_user( self::$superadmin_id );
+
+		$attachment_id = $this->create_image_quality_test_attachment();
+		wp_update_post(
+			array(
+				'ID'             => $attachment_id,
+				'post_mime_type' => $mime_type,
+			)
+		);
+
+		// Only applies to JPEG output.
+		add_filter(
+			'jpeg_quality',
+			static function () {
+				return 70;
+			}
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$request->set_param( 'context', 'edit' );
+
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'image/jpeg', $data['image_output_format'] );
+		$this->assertSame( 70, $data['image_quality']['default'] );
+	}
+
+	/**
+	 * Data provider for test_heic_image_uses_default_jpeg_output_format().
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public static function data_heic_mime_types(): array {
+		return array(
+			'HEIC'          => array( 'image/heic' ),
+			'HEIF'          => array( 'image/heif' ),
+			'HEIC sequence' => array( 'image/heic-sequence' ),
+			'HEIF sequence' => array( 'image/heif-sequence' ),
+		);
+	}
+
+	/**
 	 * Verifies image_save_progressive surfaces the filter result for the
 	 * attachment's MIME type.
 	 *
