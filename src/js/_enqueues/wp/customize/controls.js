@@ -2697,7 +2697,8 @@
 		containFocus: function( el ) {
 			var tabbables;
 
-			el.on( 'keydown', function( event ) {
+			// The overlay is reused for every theme, so drop the handler bound by a previous call.
+			el.off( 'keydown.containFocus' ).on( 'keydown.containFocus', function( event ) {
 
 				// Return if it's not the tab key
 				// When navigating with prev/next focus is already handled.

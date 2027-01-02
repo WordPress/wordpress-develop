@@ -1,4 +1,4 @@
-/* global JSON, wp */
+/* global JSON, sinon, wp */
 
 wp.customize.settingConstructor.abbreviation = wp.customize.Setting.extend({
 	validate: function( value ) {
@@ -936,3 +936,55 @@ jQuery( 'body' ).on( 'load', function() {
 		} );
 	});
 });
+
+(function() {
+	'use strict';
+
+	QUnit.module( 'Customize Sections: wp.customize.ThemesSection.containFocus()', {
+		beforeEach: function() {
+			this.$overlay = jQuery( '<div><button type="button" class="first">A</button><button type="button" class="last">B</button></div>' ).appendTo( '#qunit-fixture' );
+		},
+		afterEach: function() {
+			this.$overlay.remove();
+		}
+	} );
+	QUnit.test( 'containFocus() binds a single keydown handler however many times it is called', function( assert ) {
+		var $overlay = this.$overlay,
+			unrelatedHandler = sinon.spy(),
+			focusSpy;
+
+		$overlay.on( 'keydown', unrelatedHandler );
+		wp.customize.ThemesSection.prototype.containFocus.call( {}, $overlay );
+		wp.customize.ThemesSection.prototype.containFocus.call( {}, $overlay );
+		wp.customize.ThemesSection.prototype.containFocus.call( {}, $overlay );
+
+		focusSpy = sinon.spy( jQuery.fn, 'focus' );
+		try {
+			$overlay.find( '.last' ).trigger( jQuery.Event( 'keydown', { keyCode: 9 } ) );
+		} finally {
+			focusSpy.restore();
+		}
+
+		assert.equal( focusSpy.callCount, 1, 'Focus is moved once, not once per call to containFocus().' );
+		assert.strictEqual( focusSpy.thisValues[0][0], $overlay.find( '.first' )[0], 'Focus wraps to the first tabbable element.' );
+		assert.ok( unrelatedHandler.calledOnce, 'Keydown handlers bound by other code are preserved.' );
+	} );
+	QUnit.test( 'containFocus() still wraps Shift+Tab from the first tabbable to the last', function( assert ) {
+		var $overlay = this.$overlay,
+			event = jQuery.Event( 'keydown', { keyCode: 9, shiftKey: true } ),
+			focusSpy;
+
+		wp.customize.ThemesSection.prototype.containFocus.call( {}, $overlay );
+
+		focusSpy = sinon.spy( jQuery.fn, 'focus' );
+		try {
+			$overlay.find( '.first' ).trigger( event );
+		} finally {
+			focusSpy.restore();
+		}
+
+		assert.equal( focusSpy.callCount, 1, 'Focus is moved once.' );
+		assert.strictEqual( focusSpy.thisValues[0][0], $overlay.find( '.last' )[0], 'Focus wraps to the last tabbable element.' );
+		assert.ok( event.isDefaultPrevented(), 'The default Tab behavior is prevented.' );
+	} );
+})();
