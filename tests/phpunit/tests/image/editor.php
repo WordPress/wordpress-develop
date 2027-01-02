@@ -108,6 +108,60 @@ class Tests_Image_Editor extends WP_Image_UnitTestCase {
 	}
 
 	/**
+	 * Tests that numeric string values from the quality filter are stored as integers.
+	 *
+	 * @ticket 67198
+	 *
+	 * @covers WP_Image_Editor::set_quality
+	 *
+	 * @dataProvider data_set_quality_with_numeric_string_from_filter
+	 *
+	 * @param string $filtered Quality value returned by the filter.
+	 * @param int    $expected Expected quality.
+	 */
+	public function test_set_quality_with_numeric_string_from_filter( $filtered, $expected ) {
+		add_filter(
+			'wp_editor_set_quality',
+			static function () use ( $filtered ) {
+				return $filtered;
+			}
+		);
+
+		$editor = wp_get_image_editor( DIR_TESTDATA . '/images/canola.jpg' );
+
+		$this->assertSame( $expected, $editor->get_quality() );
+	}
+
+	/**
+	 * Tests that a float passed directly to set_quality() is not cast to an integer.
+	 *
+	 * @ticket 67198
+	 *
+	 * @covers WP_Image_Editor::set_quality
+	 */
+	public function test_set_quality_does_not_cast_value_passed_directly() {
+		$editor = wp_get_image_editor( DIR_TESTDATA . '/images/canola.jpg' );
+
+		$result = $editor->set_quality( 0.5 );
+
+		$this->assertWPError( $result, 'A float below 1 should be rejected.' );
+		$this->assertSame( 'invalid_image_quality', $result->get_error_code(), 'The error code should be invalid_image_quality.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_set_quality_with_numeric_string_from_filter() {
+		return array(
+			'string zero'  => array( '0', 1 ),
+			'string 80'    => array( '80', 80 ),
+			'string " 90"' => array( ' 90', 90 ),
+		);
+	}
+
+	/**
 	 * Test test_quality when converting image
 	 *
 	 * @ticket 6821
