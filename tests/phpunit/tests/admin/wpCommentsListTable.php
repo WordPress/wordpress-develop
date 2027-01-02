@@ -335,4 +335,52 @@ OPTIONS;
 			'a note request is dropped with an empty set' => array( array(), 'note', array( 'comment', 'note', 'private' ) ),
 		);
 	}
+
+	/**
+	 * Ensures that comments can be found by text with quotes or backslashes.
+	 *
+	 * @ticket 67303
+	 *
+	 * @covers WP_Comments_List_Table::prepare_items
+	 *
+	 * @dataProvider data_search_with_quotes_and_backslashes
+	 *
+	 * @param string $content Comment content.
+	 * @param string $search  Search term.
+	 */
+	public function test_search_should_find_comments_with_quotes_and_backslashes( string $content, string $search ): void {
+		$post_id = self::factory()->post->create();
+
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_content' => 'A comment that does not match.',
+			)
+		);
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_content' => $content,
+			)
+		);
+
+		// WordPress adds slashes to request data.
+		$_REQUEST['s'] = wp_slash( $search );
+		$this->table->prepare_items();
+
+		$this->assertSame( array( (string) $comment_id ), wp_list_pluck( $this->table->items, 'comment_ID' ) );
+	}
+
+	/**
+	 * Data provider for test_search_should_find_comments_with_quotes_and_backslashes().
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public static function data_search_with_quotes_and_backslashes(): array {
+		return array(
+			'single quote'  => array( "It's a great post.", "it's" ),
+			'double quotes' => array( 'I read "Hello world" today.', '"Hello world"' ),
+			'backslash'     => array( 'The file is in C:\\temp\\new.', 'C:\\temp' ),
+		);
+	}
 }

@@ -138,7 +138,7 @@ class WP_Comments_List_Table extends WP_List_Table {
 		 */
 		$excluded_types = 'all' === $comment_type ? wp_get_default_excluded_comment_types() : array();
 
-		$search = $_REQUEST['s'] ?? '';
+		$search = wp_unslash( $_REQUEST['s'] ?? '' );
 
 		$post_type = ( isset( $_REQUEST['post_type'] ) ) ? sanitize_key( $_REQUEST['post_type'] ) : '';
 
