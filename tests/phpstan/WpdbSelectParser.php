@@ -561,6 +561,11 @@ final class WpdbSelectParser {
 			return $columns;
 		}
 
+		// Any other `*` after a dot, like `database.table.*`, is an unknown number of columns.
+		if ( array( '.', '*' ) === array_slice( $texts, -2 ) ) {
+			return null;
+		}
+
 		// A column reference, which MySQL names by the column even in parentheses, as in `DISTINCT(post_author)`.
 		$column_ref = self::get_column_reference( self::strip_parentheses( $texts ) );
 		if ( null !== $column_ref ) {
