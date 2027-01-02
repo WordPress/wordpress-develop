@@ -389,6 +389,51 @@ class Tests_Taxonomy extends WP_UnitTestCase {
 		$this->assertSameSets( $expected, $tax->object_type );
 	}
 
+	/**
+	 * @ticket 35995
+	 *
+	 * @covers ::register_taxonomy_for_object_type
+	 */
+	public function test_register_taxonomy_for_attachment_mime_type() {
+		register_taxonomy( 'wptests_tax', 'post' );
+
+		$this->assertTrue( register_taxonomy_for_object_type( 'wptests_tax', 'attachment:image' ), 'Registering the taxonomy for an attachment MIME type should succeed.' );
+		$this->assertContains( 'wptests_tax', get_object_taxonomies( 'attachment:image' ), 'The taxonomy should be registered for the attachment MIME type.' );
+
+		$image_id = self::factory()->attachment->create_object(
+			'image.jpg',
+			0,
+			array(
+				'post_mime_type' => 'image/jpeg',
+				'post_type'      => 'attachment',
+			)
+		);
+		$this->assertContains( 'wptests_tax', get_attachment_taxonomies( $image_id ), 'The taxonomy should apply to image attachments.' );
+	}
+
+	/**
+	 * @ticket 35995
+	 *
+	 * @covers ::unregister_taxonomy_for_object_type
+	 */
+	public function test_unregister_taxonomy_for_attachment_mime_type() {
+		register_taxonomy( 'wptests_tax', array( 'post', 'attachment:image' ) );
+
+		$this->assertTrue( unregister_taxonomy_for_object_type( 'wptests_tax', 'attachment:image' ), 'Unregistering the taxonomy for an attachment MIME type should succeed.' );
+		$this->assertNotContains( 'wptests_tax', get_object_taxonomies( 'attachment:image' ), 'The taxonomy should no longer be registered for the attachment MIME type.' );
+	}
+
+	/**
+	 * @ticket 35995
+	 *
+	 * @covers ::register_taxonomy_for_object_type
+	 */
+	public function test_register_taxonomy_for_unknown_object_type_with_mime_type_should_fail() {
+		register_taxonomy( 'wptests_tax', 'post' );
+
+		$this->assertFalse( register_taxonomy_for_object_type( 'wptests_tax', 'not_a_post_type:image' ) );
+	}
+
 	public function test_get_objects_in_term_should_return_invalid_taxonomy_error() {
 		$terms = get_objects_in_term( 1, 'invalid_taxonomy' );
 		$this->assertWPError( $terms );
