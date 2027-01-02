@@ -498,4 +498,294 @@ class Tests_L10n extends WP_UnitTestCase {
 
 		$this->assertSame( $expect, $comment_excerpt );
 	}
+
+	/**
+	 * @ticket 30049
+	 *
+	 * @covers ::wp_can_query_options_early
+	 */
+	public function test_wp_can_query_options_early() {
+		$this->assertTrue( wp_can_query_options_early() );
+	}
+
+	/**
+	 * @ticket 30049
+	 *
+	 * @covers ::wp_can_query_options_early
+	 */
+	public function test_wp_can_query_options_early_without_database_connection() {
+		global $wpdb;
+
+		$ready       = $wpdb->ready;
+		$wpdb->ready = false;
+
+		$actual = wp_can_query_options_early();
+
+		$wpdb->ready = $ready;
+
+		$this->assertFalse( $actual );
+	}
+
+	/**
+	 * @ticket 30049
+	 *
+	 * @covers ::get_locales_from_accept_language_header
+	 *
+	 * @dataProvider data_get_locales_from_accept_language_header
+	 *
+	 * @param mixed    $input         Header value, or 'missing' to unset the header.
+	 * @param string[] $expected      Expected list of locales.
+	 * @param bool     $has_transient Whether the list of available translations is cached.
+	 */
+	public function test_get_locales_from_accept_language_header( $input, $expected, $has_transient = false ) {
+		if ( 'missing' === $input ) {
+			unset( $_SERVER['HTTP_ACCEPT_LANGUAGE'] );
+		} else {
+			$_SERVER['HTTP_ACCEPT_LANGUAGE'] = $input;
+		}
+
+		if ( $has_transient ) {
+			set_site_transient( 'available_translations', self::get_available_translations_fixture() );
+		} else {
+			delete_site_transient( 'available_translations' );
+		}
+
+		$actual = get_locales_from_accept_language_header();
+
+		unset( $_SERVER['HTTP_ACCEPT_LANGUAGE'] );
+		delete_site_transient( 'available_translations' );
+
+		$this->assertSame( $expected, $actual, 'Parsed locales list does not match expected list.' );
+	}
+
+	/**
+	 * Returns a subset of the data returned by the translations API,
+	 * to avoid relying on external HTTP requests in tests.
+	 *
+	 * @return array[] Available translations.
+	 */
+	private static function get_available_translations_fixture() {
+		$translations = array(
+			'bn_BD'          => array( 'bn' ),
+			'ca'             => array( 'ca', 'cat' ),
+			'de_AT'          => array( 'de' ),
+			'de_CH'          => array( 'de' ),
+			'de_CH_informal' => array( 'de' ),
+			'de_DE'          => array( 'de' ),
+			'de_DE_formal'   => array( 'de' ),
+			'el'             => array( 'el', 'ell' ),
+			'en_GB'          => array( 'en', 'eng', 'eng' ),
+			'es_ES'          => array( 'es', 'spa', 'spa' ),
+			'fr_BE'          => array( 'fr', 'fra' ),
+			'fr_CA'          => array( 'fr', 'fra' ),
+			'fr_FR'          => array( 'fr' ),
+			'kir'            => array( 'ky', 'kir', 'kir' ),
+			'pt_BR'          => array( 'pt', 'por' ),
+			'pt_PT'          => array( 'pt' ),
+			'zh_TW'          => array( 'zh', 'zho' ),
+		);
+
+		$result = array();
+
+		foreach ( $translations as $language => $iso ) {
+			$result[ $language ] = array(
+				'language' => $language,
+				'iso'      => array_combine( range( 1, count( $iso ) ), $iso ),
+			);
+		}
+
+		return $result;
+	}
+
+	public static function data_get_locales_from_accept_language_header() {
+		return array(
+			'Missing header'                          => array(
+				'missing', // Will be handled specially in the test.
+				array(),
+			),
+			'Null header'                             => array(
+				null,
+				array(),
+			),
+			'Empty header'                            => array(
+				false,
+				array(),
+			),
+			'Invalid type'                            => array(
+				array(),
+				array(),
+			),
+			'Wildcard'                                => array(
+				'*',
+				array(),
+			),
+			'Only separators'                         => array(
+				' ; , ;q=1, ',
+				array(),
+			),
+			'English first'                           => array(
+				'en-US, de',
+				array(),
+			),
+			'English first, with transient'           => array(
+				'en, de',
+				array(),
+				true,
+			),
+			'Two-letter locales'                      => array(
+				'de, fr, el, bn, ky',
+				array(
+					'de',
+					'de_DE',
+					'fr',
+					'fr_FR',
+					'el',
+					'el_EL',
+					'bn',
+					'bn_BN',
+					'ky',
+					'ky_KY',
+				),
+			),
+			'Two-letter locales, with transient'      => array(
+				'de, fr, el, bn, ky',
+				array(
+					'de_DE',
+					'de_AT',
+					'de_CH',
+					'de_CH_informal',
+					'de_DE_formal',
+					'fr_FR',
+					'fr_BE',
+					'fr_CA',
+					'el',
+					'bn_BD',
+					'kir',
+				),
+				true,
+			),
+			'Case-insensitive'                        => array(
+				'DE-ch, FR',
+				array(
+					'de_CH',
+					'fr',
+					'fr_FR',
+				),
+			),
+			'Case-insensitive, with transient'        => array(
+				'DE-ch, FR',
+				array(
+					'de_CH',
+					'fr_FR',
+					'fr_BE',
+					'fr_CA',
+				),
+				true,
+			),
+			'Script subtag'                           => array(
+				'zh-Hant-TW',
+				array( 'zh_TW' ),
+			),
+			'Script subtag, with transient'           => array(
+				'zh-Hant-TW',
+				array( 'zh_TW' ),
+				true,
+			),
+			// en-GB-oxendict is supported by Chrome, ca-valencia by Firefox.
+			'Longer variants'                         => array(
+				'en-GB-oxendict, de-DE, ca-valencia, ca',
+				array(
+					'en_GB_oxendict',
+					'de_DE',
+					'ca_valencia',
+					'ca',
+					'ca_CA',
+				),
+			),
+			'Longer variants, with transient'         => array(
+				'en-GB-oxendict, de-DE, ca-valencia, ca',
+				array(
+					'de_DE',
+					'ca',
+				),
+				true,
+			),
+			'Multiple types, weighed'                 => array(
+				'fr-BE, fr;q=0.7, en;q=0.6, de;q=0.8, es-ES;q=0.5',
+				array(
+					'fr_BE',
+					'de',
+					'de_DE',
+					'fr',
+					'fr_FR',
+				),
+			),
+			'Multiple types, weighed, with transient' => array(
+				'fr-BE, fr;q=0.7, en;q=0.6, de;q=0.8, es-ES;q=0.5',
+				array(
+					'fr_BE',
+					'de_DE',
+					'de_AT',
+					'de_CH',
+					'de_CH_informal',
+					'de_DE_formal',
+					'fr_FR',
+					'fr_CA',
+				),
+				true,
+			),
+			'Multiple types, weighed, with wildcard'  => array(
+				'fr-BE, fr;q=0.7, *;q=0.6, de;q=0.8, es-ES;q=0.5',
+				array(
+					'fr_BE',
+					'de',
+					'de_DE',
+					'fr',
+					'fr_FR',
+				),
+			),
+			'Multiple types, weighed, with wildcard, with transient' => array(
+				'fr-BE, fr;q=0.7, *;q=0.6, de;q=0.8, es-ES;q=0.5',
+				array(
+					'fr_BE',
+					'de_DE',
+					'de_AT',
+					'de_CH',
+					'de_CH_informal',
+					'de_DE_formal',
+					'fr_FR',
+					'fr_CA',
+				),
+				true,
+			),
+			'Equal weights keep original order'       => array(
+				'pt-BR;q=0.8, es-ES;q=0.8, de-DE;q=0.8',
+				array(
+					'pt_BR',
+					'es_ES',
+					'de_DE',
+				),
+			),
+			'Zero weight is not acceptable'           => array(
+				'fr;q=0, de-DE',
+				array( 'de_DE' ),
+			),
+			'Invalid weights are ignored'             => array(
+				'fr;q=2, es;q=abc, it;q=0.5555, de-DE;q=0.5',
+				array( 'de_DE' ),
+			),
+			'Other parameters are ignored'            => array(
+				'it;level=1;q=0.5, de-DE',
+				array(
+					'de_DE',
+					'it',
+					'it_IT',
+				),
+			),
+			'Invalid codes are ignored'               => array(
+				'x-<script>, ../../de_DE, de-DE',
+				array( 'de_DE' ),
+			),
+		);
+	}
 }
