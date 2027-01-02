@@ -153,9 +153,13 @@ class Connectors_WpConnectorsRestSettingsDispatch_Test extends WP_UnitTestCase {
 	 * Ensures a submitted AI provider key that fails validation is still discarded.
 	 *
 	 * @ticket 65554
+	 * @ticket 65821
+	 *
+	 * @dataProvider data_submitted_invalid_ai_keys
+	 *
+	 * @param string $submitted_key Submitted key.
 	 */
-	public function test_discards_submitted_invalid_ai_key(): void {
-		$submitted_key = 'sk-submitted-invalid-key';
+	public function test_discards_submitted_invalid_ai_key( string $submitted_key ): void {
 		update_option( self::AI_KEY_SETTING_NAME, $submitted_key );
 
 		self::set_mock_provider_configured( false );
@@ -176,6 +180,18 @@ class Connectors_WpConnectorsRestSettingsDispatch_Test extends WP_UnitTestCase {
 			'',
 			$data[ self::AI_KEY_SETTING_NAME ],
 			'The discarded key should be returned as an empty string.'
+		);
+	}
+
+	/**
+	 * Data provider for submitted AI provider keys that fail validation.
+	 *
+	 * @return array<string, array{string}> Test cases.
+	 */
+	public static function data_submitted_invalid_ai_keys(): array {
+		return array(
+			'masked in responses'                 => array( 'sk-submitted-invalid-key' ),
+			'too short to be masked in responses' => array( 'abcd' ),
 		);
 	}
 
@@ -320,6 +336,42 @@ class Connectors_WpConnectorsRestSettingsDispatch_Test extends WP_UnitTestCase {
 			'mixed case'               => array( '/wp/v2/Settings' ),
 			'uppercase'                => array( '/WP/V2/SETTINGS' ),
 			'encoded trailing newline' => array( '/wp/v2/settings%0A' ),
+		);
+	}
+
+	/**
+	 * Ensures a resubmitted mask is not validated, so a read-modify-write client
+	 * cannot wipe a stored AI provider key.
+	 *
+	 * wp_connectors_sanitize_api_key() keeps the stored key when the mask is
+	 * submitted, so the response carries the real key and there is nothing new
+	 * to validate.
+	 *
+	 * @ticket 65821
+	 */
+	public function test_does_not_validate_or_reset_resubmitted_masked_ai_key(): void {
+		$stored_key = 'sk-stored-valid-key';
+		update_option( self::AI_KEY_SETTING_NAME, $stored_key );
+
+		// A provider that would fail validation if it were consulted.
+		self::set_mock_provider_configured( false );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/settings' );
+		$request->set_param( self::AI_KEY_SETTING_NAME, _wp_connectors_mask_api_key( $stored_key ) );
+		$response = new WP_REST_Response( array( self::AI_KEY_SETTING_NAME => $stored_key ) );
+
+		$result = _wp_connectors_rest_settings_dispatch( $response, rest_get_server(), $request );
+		$data   = $result->get_data();
+
+		$this->assertSame(
+			$stored_key,
+			get_option( self::AI_KEY_SETTING_NAME ),
+			'A resubmitted mask should leave the stored AI provider key in place.'
+		);
+		$this->assertSame(
+			_wp_connectors_mask_api_key( $stored_key ),
+			$data[ self::AI_KEY_SETTING_NAME ],
+			'The stored AI provider key should still be masked in the response.'
 		);
 	}
 }
