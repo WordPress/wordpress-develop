@@ -1976,17 +1976,13 @@ function get_post_reply_link( $args = array(), $post = null ) {
 			$args['login_text']
 		);
 	} else {
-		$onclick = sprintf(
-			'return addComment.moveForm( "%1$s-%2$s", "0", "%3$s", "%2$s" )',
-			$args['add_below'],
-			$post->ID,
-			$args['respond_id']
-		);
-
+		// The comment-reply script reads these attributes. A comment ID of 0 means a reply to the post itself.
 		$link = sprintf(
-			"<a rel='nofollow' class='comment-reply-link' href='%s' onclick='%s'>%s</a>",
+			"<a rel='nofollow' class='comment-reply-link' href='%s' data-commentid='0' data-postid='%s' data-belowelement='%s' data-respondelement='%s'>%s</a>",
 			get_permalink( $post->ID ) . '#' . $args['respond_id'],
-			$onclick,
+			$post->ID,
+			esc_attr( $args['add_below'] . '-' . $post->ID ),
+			esc_attr( $args['respond_id'] ),
 			$args['reply_text']
 		);
 	}
