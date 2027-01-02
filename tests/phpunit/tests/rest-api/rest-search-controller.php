@@ -952,6 +952,24 @@ class WP_Test_REST_Search_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	/**
+	 * A very large page number for post formats should return an error response, not a fatal error.
+	 *
+	 * @ticket 67153
+	 *
+	 * @covers WP_REST_Post_Format_Search_Handler::search_items
+	 */
+	public function test_get_items_search_type_post_format_with_very_large_page() {
+		$response = $this->do_request_with_params(
+			array(
+				'page' => PHP_INT_MAX,
+				'type' => 'post-format',
+			)
+		);
+
+		$this->assertErrorResponse( 'rest_search_invalid_page_number', $response, 400 );
+	}
+
+	/**
 	 * Perform a REST request to our search endpoint with given parameters.
 	 */
 	private function do_request_with_params( $params = array(), $method = 'GET' ) {

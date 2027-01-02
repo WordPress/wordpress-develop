@@ -77,12 +77,15 @@ class WP_REST_Post_Format_Search_Handler extends WP_REST_Search_Handler {
 			}
 		}
 
-		$page     = (int) $request['page'];
-		$per_page = (int) $request['per_page'];
+		$page      = (int) $request['page'];
+		$per_page  = (int) $request['per_page'];
+		$total     = count( $found_ids );
+		$max_pages = (int) ceil( $total / $per_page );
 
+		// A page beyond the last one has no items, and its offset may be too large for an integer.
 		return array(
-			self::RESULT_IDS   => array_slice( $found_ids, ( $page - 1 ) * $per_page, $per_page ),
-			self::RESULT_TOTAL => count( $found_ids ),
+			self::RESULT_IDS   => $page > $max_pages ? array() : array_slice( $found_ids, ( $page - 1 ) * $per_page, $per_page ),
+			self::RESULT_TOTAL => $total,
 		);
 	}
 
