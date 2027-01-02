@@ -27,6 +27,7 @@ class Tests_Formatting_wpTexturize extends WP_UnitTestCase {
 		$this->assertSame( '<style>---&</style>', wptexturize( '<style>---&</style>' ) );
 		$this->assertSame( '<script>---&</script>', wptexturize( '<script>---&</script>' ) );
 		$this->assertSame( '<tt>---&</tt>', wptexturize( '<tt>---&</tt>' ) );
+		$this->assertSame( '<math>---&</math>', wptexturize( '<math>---&</math>' ) );
 
 		$this->assertSame( '<code>href="baba"</code> &#8220;baba&#8221;', wptexturize( '<code>href="baba"</code> "baba"' ) );
 
@@ -38,6 +39,24 @@ class Tests_Formatting_wpTexturize extends WP_UnitTestCase {
 
 		$invalid_nest = '<pre></code>"baba"</pre>';
 		$this->assertSame( $invalid_nest, wptexturize( $invalid_nest ) );
+	}
+
+	/**
+	 * Tests that MathML, including its LaTeX annotation, is not texturized.
+	 *
+	 * @ticket 66153
+	 */
+	public function test_disable_in_math(): void {
+		$math = '<math display="block"><semantics><mrow><mi>f</mi><mo>\'</mo><mtext>it\'s "x" - y...</mtext></mrow><annotation encoding="application/x-tex">f\'(x) - 1 \\text{"q"} \\dots 2x3</annotation></semantics></math>';
+
+		// Nothing inside the element changes.
+		$this->assertSame( $math, wptexturize( $math ) );
+
+		// The text before and after it is still texturized, so skipping ends at the closing tag.
+		$this->assertSame(
+			'<p>a &#8211; b ' . $math . ' c &#8211; d</p>',
+			wptexturize( '<p>a - b ' . $math . ' c - d</p>' )
+		);
 	}
 
 	/**
