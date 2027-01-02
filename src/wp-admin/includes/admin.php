@@ -90,6 +90,9 @@ require_once ABSPATH . 'wp-admin/includes/class-wp-site-icon.php';
 /** WordPress Update Administration API */
 require_once ABSPATH . 'wp-admin/includes/update.php';
 
+/** WordPress Release Channels Administration API */
+require_once ABSPATH . 'wp-admin/includes/release-channels.php';
+
 /** WordPress Deprecated Administration API */
 require_once ABSPATH . 'wp-admin/includes/deprecated.php';
 
