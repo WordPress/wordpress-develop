@@ -180,4 +180,27 @@ class Tests_Admin_IncludesMedia extends WP_UnitTestCase {
 			'true'                        => array( 'filesize' => true ),
 		);
 	}
+
+	/**
+	 * Tests that the link setting the featured image has the data its script needs.
+	 *
+	 * @ticket 51407
+	 *
+	 * @covers ::get_media_item
+	 */
+	public function test_get_media_item_featured_image_link_has_data_attributes(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$post_id       = self::factory()->post->create();
+		$attachment_id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg', $post_id );
+		$this->assertIsInt( $attachment_id );
+
+		$_GET['post_id'] = $post_id;
+
+		$processor = new WP_HTML_Tag_Processor( get_media_item( $attachment_id ) );
+
+		$this->assertTrue( $processor->next_tag( array( 'class_name' => 'wp-post-thumbnail' ) ), 'The link should be printed.' );
+		$this->assertSame( (string) $attachment_id, $processor->get_attribute( 'data-attachment-id' ), 'The link should carry the attachment ID.' );
+		$this->assertSame( 1, wp_verify_nonce( $processor->get_attribute( 'data-nonce' ), "set_post_thumbnail-$post_id" ), 'The link should carry a valid nonce.' );
+	}
 }
