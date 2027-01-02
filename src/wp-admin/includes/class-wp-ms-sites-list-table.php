@@ -118,9 +118,8 @@ class WP_MS_Sites_List_Table extends WP_List_Table {
 				)
 			);
 
-			if ( $reg_blog_ids ) {
-				$args['site__in'] = $reg_blog_ids;
-			}
+			// No site has the ID 0, so an address without a match lists no sites.
+			$args['site__in'] = $reg_blog_ids ? $reg_blog_ids : array( 0 );
 		} elseif ( is_numeric( $s ) && empty( $wild ) ) {
 			$args['ID'] = $s;
 		} else {
