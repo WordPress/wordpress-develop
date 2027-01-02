@@ -3741,6 +3741,7 @@ function wp_get_video_extensions() {
  * WordPress mp4s in a post.
  *
  * @since 3.6.0
+ * @since 7.3.0 Added the 'controls' attribute.
  *
  * @global int $content_width
  *
@@ -3754,6 +3755,7 @@ function wp_get_video_extensions() {
  *     @type string $loop     The 'loop' attribute for the `<video>` element. Default empty.
  *     @type string $autoplay The 'autoplay' attribute for the `<video>` element. Default empty.
  *     @type string $muted    The 'muted' attribute for the `<video>` element. Default false.
+ *     @type string $controls The 'controls' attribute for the `<video>` element. Default 'true'.
  *     @type string $preload  The 'preload' attribute for the `<video>` element.
  *                            Default 'metadata'.
  *     @type string $class    The 'class' attribute for the `<video>` element.
@@ -3799,6 +3801,7 @@ function wp_video_shortcode( $attr, $content = '' ) {
 		'loop'     => '',
 		'autoplay' => '',
 		'muted'    => 'false',
+		'controls' => 'true',
 		'preload'  => 'metadata',
 		'width'    => 640,
 		'height'   => 360,
@@ -3889,6 +3892,8 @@ function wp_video_shortcode( $attr, $content = '' ) {
 		wp_enqueue_script( 'mediaelement-vimeo' );
 	}
 
+	$controls = wp_validate_boolean( $atts['controls'] );
+
 	/*
 	 * MediaElement.js has issues with some URL formats for Vimeo and YouTube,
 	 * so update the URL to prevent the ME.js player from breaking.
@@ -3906,6 +3911,11 @@ function wp_video_shortcode( $attr, $content = '' ) {
 			// Add loop param for mejs bug - see #40977, not needed after #39686.
 			$loop        = $atts['loop'] ? '1' : '0';
 			$atts['src'] = add_query_arg( 'loop', $loop, $vimeo_src );
+
+			// Vimeo shows its own controls inside the iframe, so they need to be disabled there too.
+			if ( ! $controls ) {
+				$atts['src'] = add_query_arg( 'controls', '0', $atts['src'] );
+			}
 		}
 	}
 
@@ -3919,6 +3929,11 @@ function wp_video_shortcode( $attr, $content = '' ) {
 	 * @param array  $atts  Array of video shortcode attributes.
 	 */
 	$atts['class'] = apply_filters( 'wp_video_shortcode_class', $atts['class'], $atts );
+
+	// MediaElement.js adds its own control bar, which is hidden using this class.
+	if ( ! $controls ) {
+		$atts['class'] .= ' wp-video-no-controls';
+	}
 
 	$html_atts = array(
 		'class'    => $atts['class'],
@@ -3956,7 +3971,11 @@ function wp_video_shortcode( $attr, $content = '' ) {
 		}
 	}
 
-	$html    = sprintf( '<video %s controls="controls">', implode( ' ', $attr_strings ) );
+	if ( $controls ) {
+		$attr_strings[] = 'controls="controls"';
+	}
+
+	$html    = sprintf( '<video %s>', implode( ' ', $attr_strings ) );
 	$fileurl = '';
 	$source  = '<source type="%s" src="%s" />';
 
