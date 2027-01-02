@@ -902,27 +902,29 @@ class Tests_Multisite_WpCacheSwitchToBlogFallback extends WP_UnitTestCase {
 	 * @covers ::wp_cache_switch_to_blog_fallback
 	 */
 	public function test_transient_expiration_after_fallback() {
+		if ( wp_using_ext_object_cache() ) {
+			$this->markTestSkipped( 'This test reads expiration times from the options table, which an external object cache bypasses.' );
+		}
 
-		// Set a transient that expires immediately (0 seconds).
-		set_transient( 'expiring_transient', 'expiring_value', 0 );
+		// An expiration of 0 means the transient never expires.
+		set_transient( 'non_expiring_transient', 'non_expiring_value', 0 );
+
+		// Store a transient, then move its expiration time into the past.
+		set_transient( 'expired_transient', 'expired_value', 3600 );
+		update_option( '_transient_timeout_expired_transient', time() - 1 );
 
 		// Call the fallback.
 		$this->call_cache_switch_fallback();
 
-		/*
-		 * Try to get the expired transient. It should not exist.
-		 * (Note: WordPress transients with 0 expiration might vary in behavior.)
-		 */
-		$result = get_transient( 'expiring_transient' );
-
-		// We don't assert false here because the behavior might vary, but we verify get_transient doesn't error.
-		$this->assertTrue( is_string( $result ) || false === $result );
+		$this->assertSame( 'non_expiring_value', get_transient( 'non_expiring_transient' ), 'A transient with no expiration should survive the fallback.' );
+		$this->assertFalse( get_transient( 'expired_transient' ), 'An expired transient should not be returned after the fallback.' );
 
 		// Set a transient with a long expiration and verify it works after fallback.
 		set_transient( 'long_expiring_transient', 'long_value', 3600 );
 		$this->assertSame( 'long_value', get_transient( 'long_expiring_transient' ) );
 
 		// Clean up.
+		delete_transient( 'non_expiring_transient' );
 		delete_transient( 'long_expiring_transient' );
 	}
 
