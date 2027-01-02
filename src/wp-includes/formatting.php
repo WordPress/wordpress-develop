@@ -4021,6 +4021,8 @@ function sanitize_email( $email ) {
  *
  * @since 1.5.0
  * @since 5.3.0 Added support for showing a difference in seconds.
+ * @since 7.3.0 A difference that rounds up to the next unit is shown in that unit,
+ *              such as "1 hour" instead of "60 minutes".
  *
  * @param int $from Unix timestamp from which the difference begins.
  * @param int $to   Optional. Unix timestamp to end the time difference. Default becomes time() if not set.
@@ -4033,6 +4035,12 @@ function human_time_diff( $from, $to = 0 ) {
 
 	$diff = (int) abs( $to - $from );
 
+	/*
+	 * Each unit is used until its rounded value would reach the next unit, so that, for example,
+	 * 59 minutes and 30 seconds is "1 hour" rather than "60 minutes". The week threshold needs
+	 * no adjustment: the longest difference shown in weeks (just under 30 days) rounds down
+	 * to 4 weeks.
+	 */
 	if ( $diff < MINUTE_IN_SECONDS ) {
 		$secs = $diff;
 		if ( $secs <= 1 ) {
@@ -4040,15 +4048,15 @@ function human_time_diff( $from, $to = 0 ) {
 		}
 		/* translators: Time difference between two dates, in seconds. %s: Number of seconds. */
 		$since = sprintf( _n( '%s second', '%s seconds', $secs ), $secs );
-	} elseif ( $diff < HOUR_IN_SECONDS ) {
+	} elseif ( $diff < HOUR_IN_SECONDS - MINUTE_IN_SECONDS / 2 ) {
 		$mins = (int) round( $diff / MINUTE_IN_SECONDS );
 		/* translators: Time difference between two dates, in minutes. %s: Number of minutes. */
 		$since = sprintf( _n( '%s minute', '%s minutes', $mins ), $mins );
-	} elseif ( $diff < DAY_IN_SECONDS ) {
+	} elseif ( $diff < DAY_IN_SECONDS - HOUR_IN_SECONDS / 2 ) {
 		$hours = (int) round( $diff / HOUR_IN_SECONDS );
 		/* translators: Time difference between two dates, in hours. %s: Number of hours. */
 		$since = sprintf( _n( '%s hour', '%s hours', $hours ), $hours );
-	} elseif ( $diff < WEEK_IN_SECONDS ) {
+	} elseif ( $diff < WEEK_IN_SECONDS - DAY_IN_SECONDS / 2 ) {
 		$days = (int) round( $diff / DAY_IN_SECONDS );
 		/* translators: Time difference between two dates, in days. %s: Number of days. */
 		$since = sprintf( _n( '%s day', '%s days', $days ), $days );
@@ -4056,7 +4064,8 @@ function human_time_diff( $from, $to = 0 ) {
 		$weeks = (int) round( $diff / WEEK_IN_SECONDS );
 		/* translators: Time difference between two dates, in weeks. %s: Number of weeks. */
 		$since = sprintf( _n( '%s week', '%s weeks', $weeks ), $weeks );
-	} elseif ( $diff < YEAR_IN_SECONDS ) {
+	} elseif ( $diff < 12 * MONTH_IN_SECONDS - MONTH_IN_SECONDS / 2 ) {
+		// A year is longer than 12 months of 30 days, so this is not tied to YEAR_IN_SECONDS.
 		$months = (int) round( $diff / MONTH_IN_SECONDS );
 		/* translators: Time difference between two dates, in months. %s: Number of months. */
 		$since = sprintf( _n( '%s month', '%s months', $months ), $months );
