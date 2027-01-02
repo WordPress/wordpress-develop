@@ -131,6 +131,85 @@ class Tests_Widgets_wpWidgetCustomHtml extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the Text widget class is only added to the widget container.
+	 *
+	 * @ticket 42998
+	 * @covers WP_Widget_Custom_HTML::widget
+	 * @dataProvider data_widget_container_classes
+	 *
+	 * @param string $before_widget Opening widget markup.
+	 * @param string $expected      Expected opening widget markup.
+	 */
+	public function test_widget_container_classes( $before_widget, $expected ) {
+		$widget = new WP_Widget_Custom_HTML();
+		$args   = array(
+			'widget_id'     => 'custom_html-2',
+			'before_widget' => $before_widget,
+			'after_widget'  => '</div></section>',
+		);
+
+		ob_start();
+		$widget->widget( $args, array( 'content' => 'Test' ) );
+		$output = ob_get_clean();
+
+		$this->assertStringStartsWith( $expected, $output );
+	}
+
+	/**
+	 * Data provider for test_widget_container_classes().
+	 *
+	 * @return array
+	 */
+	public static function data_widget_container_classes() {
+		return array(
+			'nested wrapper'       => array(
+				'<section class="widget widget_custom_html"><div class="widget-wrap">',
+				'<section class="widget_text widget widget_custom_html"><div class="widget-wrap">',
+			),
+			'classless container'  => array(
+				'<section><div class="widget-wrap">',
+				'<section><div class="widget-wrap">',
+			),
+			'existing widget_text' => array(
+				'<section class="widget widget_text widget_custom_html"><div>',
+				'<section class="widget widget_text widget_custom_html"><div>',
+			),
+			'layout wrapper'       => array(
+				'<section class="column"><div class="widget widget_custom_html">',
+				'<section class="column"><div class="widget_text widget widget_custom_html">',
+			),
+			'classless wrapper'    => array(
+				'<section><div class="widget widget_custom_html">',
+				'<section><div class="widget_text widget widget_custom_html">',
+			),
+			'leading sibling'      => array(
+				'<hr class="separator"><section class="widget widget_custom_html"><div class="widget-wrap">',
+				'<hr class="separator"><section class="widget_text widget widget_custom_html"><div class="widget-wrap">',
+			),
+			'ID in wrapper'        => array(
+				'<section class="column"><div id="custom_html-2" class="widget">',
+				'<section class="column"><div id="custom_html-2" class="widget_text widget">',
+			),
+			'ID inside plain tag'  => array(
+				'<section><div id="custom_html-2" class="widget">',
+				'<section><div id="custom_html-2" class="widget_text widget">',
+			),
+			'ID after sibling'     => array(
+				'<hr class="separator"><section id="custom_html-2" class="widget"><div class="widget-wrap">',
+				'<hr class="separator"><section id="custom_html-2" class="widget_text widget"><div class="widget-wrap">',
+			),
+			'class takes priority' => array(
+				'<section id="custom_html-2" class="column"><div class="widget widget_custom_html">',
+				'<section id="custom_html-2" class="column"><div class="widget_text widget widget_custom_html">',
+			),
+			'no widget class'      => array(
+				'<section class="widget"><div class="widget-wrap">',
+				'<section class="widget_text widget"><div class="widget-wrap">',
+			),
+		);
+	}
+
+	/**
 	 * Filters the content of the Custom HTML widget using the legacy widget_text filter.
 	 *
 	 * @param string                $text     The widget content.
