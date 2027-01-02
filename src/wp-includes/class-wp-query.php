@@ -3395,8 +3395,13 @@ class WP_Query {
 		$is_unfiltered_query = $old_request === $this->request && "{$wpdb->posts}.*" === $fields;
 
 		if ( null === $this->posts ) {
+			/*
+			 * Splitting the query only pays off when the posts are read from, and added to,
+			 * the object cache. When caching is disabled, fetch the full rows in one query.
+			 */
 			$split_the_query = (
 				$is_unfiltered_query
+				&& $query_vars['cache_results']
 				&& (
 					wp_using_ext_object_cache()
 					|| ( ! empty( $limits ) && $query_vars['posts_per_page'] < 500 )

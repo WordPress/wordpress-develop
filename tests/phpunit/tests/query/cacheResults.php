@@ -2067,4 +2067,47 @@ class Test_Query_CacheResults extends WP_UnitTestCase {
 		// No additional queries expected.
 		$this->assertSame( 0, $num_queries, 'Unexpected number of queries during second query of term meta.' );
 	}
+
+	/**
+	 * Ensures queried posts, and their meta and terms, are not added to the object cache
+	 * when `cache_results` is false.
+	 *
+	 * A query with a LIMIT clause and fewer than 500 posts per page would otherwise be split
+	 * into a query for the post IDs, followed by priming the caches of those posts.
+	 *
+	 * @ticket 37762
+	 *
+	 * @dataProvider data_cache_results_false_does_not_add_posts_to_cache
+	 *
+	 * @param string $group The cache group to check.
+	 */
+	public function test_cache_results_false_does_not_add_posts_to_cache( $group ) {
+		$query = new WP_Query(
+			array(
+				'post__in'       => self::$posts,
+				'posts_per_page' => 5,
+				'cache_results'  => false,
+			)
+		);
+
+		$this->assertCount( 5, $query->posts, 'The query should return all five posts.' );
+		$this->assertSame(
+			array_fill_keys( self::$posts, false ),
+			wp_cache_get_multiple( self::$posts, $group ),
+			"The posts should not be added to the '{$group}' cache group."
+		);
+	}
+
+	/**
+	 * Data provider for test_cache_results_false_does_not_add_posts_to_cache().
+	 *
+	 * @return array[]
+	 */
+	public function data_cache_results_false_does_not_add_posts_to_cache() {
+		return array(
+			'posts'                  => array( 'posts' ),
+			'post meta'              => array( 'post_meta' ),
+			'category relationships' => array( 'category_relationships' ),
+		);
+	}
 }
