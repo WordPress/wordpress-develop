@@ -363,6 +363,271 @@ class Tests_Cron extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a single argument passed outside an array identifies the same event as the array form.
+	 *
+	 * @ticket 34913
+	 *
+	 * @dataProvider data_non_array_cron_args
+	 *
+	 * @covers ::wp_schedule_single_event
+	 * @covers ::wp_next_scheduled
+	 * @covers ::wp_clear_scheduled_hook
+	 *
+	 * @expectedIncorrectUsage wp_schedule_single_event
+	 * @expectedIncorrectUsage wp_next_scheduled
+	 * @expectedDeprecated wp_clear_scheduled_hook
+	 *
+	 * @param mixed $arg The argument passed to the cron functions.
+	 */
+	public function test_clear_scheduled_hook_with_non_array_args( $arg ) {
+		$hook      = __FUNCTION__;
+		$timestamp = $this->plus_thirty_minutes;
+
+		$this->assertTrue( wp_schedule_single_event( $timestamp, $hook, $arg ), 'The event should be scheduled.' );
+
+		$key    = md5( serialize( array( $arg ) ) );
+		$events = _get_cron_array()[ $timestamp ][ $hook ];
+
+		$this->assertSame( array( $key ), array_keys( $events ), 'The event should be stored under the key of the array form.' );
+		$this->assertIsArray( $events[ $key ]['args'], 'The arguments should be stored as an array.' );
+		$this->assertSame( $timestamp, wp_next_scheduled( $hook, $arg ), 'The event should be found by the original argument.' );
+		$this->assertSame( $timestamp, wp_next_scheduled( $hook, array( $arg ) ), 'The event should be found by the array form.' );
+		$this->assertFalse( wp_next_scheduled( $hook ), 'The event should differ from one without arguments.' );
+		$this->assertFalse( wp_schedule_single_event( $timestamp, $hook, array( $arg ) ), 'The array form should be a duplicate.' );
+		$this->assertSame( 1, wp_clear_scheduled_hook( $hook, $arg ), 'The event should be cleared.' );
+		$this->assertSame( array(), _get_cron_array(), 'No events should remain.' );
+		$this->assertStringContainsString( $hook, $this->caught_doing_it_wrong['wp_schedule_single_event'], 'The notice should name the hook.' );
+	}
+
+	/**
+	 * Data provider for test_clear_scheduled_hook_with_non_array_args().
+	 *
+	 * @return array<string, array{ 0: mixed }>
+	 */
+	public static function data_non_array_cron_args() {
+		return array(
+			'string'  => array( 'str' ),
+			'integer' => array( 0 ),
+			'false'   => array( false ),
+			'null'    => array( null ),
+			'object'  => array( (object) array( 'id' => 34913 ) ),
+		);
+	}
+
+	/**
+	 * Tests that recurring events accept a non-array argument throughout their lifecycle.
+	 *
+	 * @ticket 34913
+	 *
+	 * @covers ::wp_schedule_event
+	 * @covers ::wp_get_schedule
+	 * @covers ::wp_get_scheduled_event
+	 * @covers ::wp_reschedule_event
+	 * @covers ::wp_unschedule_event
+	 *
+	 * @expectedIncorrectUsage wp_schedule_event
+	 * @expectedIncorrectUsage wp_get_schedule
+	 * @expectedIncorrectUsage wp_get_scheduled_event
+	 * @expectedIncorrectUsage wp_reschedule_event
+	 * @expectedIncorrectUsage wp_unschedule_event
+	 */
+	public function test_recurring_event_with_non_array_args() {
+		$hook      = __FUNCTION__;
+		$timestamp = $this->plus_thirty_minutes;
+
+		$this->assertTrue( wp_schedule_event( $timestamp, 'hourly', $hook, 'str' ), 'The event should be scheduled.' );
+		$this->assertSame( 'hourly', wp_get_schedule( $hook, 'str' ), 'The schedule should be found.' );
+		$this->assertSame( array( 'str' ), wp_get_scheduled_event( $hook, 'str', $timestamp )->args, 'The arguments should be an array.' );
+		$this->assertTrue( wp_reschedule_event( $timestamp, 'hourly', $hook, 'str' ), 'The event should be rescheduled.' );
+		$this->assertTrue( wp_unschedule_event( $timestamp, $hook, 'str' ), 'The first occurrence should be unscheduled.' );
+		$this->assertSame( 1, wp_clear_scheduled_hook( $hook, array( 'str' ) ), 'Only the next occurrence should remain.' );
+	}
+
+	/**
+	 * Tests that an event already stored with a non-array argument can be run and removed.
+	 *
+	 * @ticket 34913
+	 *
+	 * @covers ::wp_get_ready_cron_jobs
+	 * @covers ::wp_next_scheduled
+	 * @covers ::wp_schedule_single_event
+	 * @covers ::wp_clear_scheduled_hook
+	 */
+	public function test_stored_event_with_non_array_args() {
+		$hook      = __FUNCTION__;
+		$timestamp = time() - MINUTE_IN_SECONDS;
+		$args      = array( 'str' );
+		$key       = md5( serialize( 'str' ) );
+
+		$crons = array();
+
+		$crons[ $timestamp ][ $hook ][ $key ] = array(
+			'schedule' => false,
+			'args'     => 'str',
+		);
+		_set_cron_array( $crons );
+
+		$ready = wp_get_ready_cron_jobs();
+		$this->assertSame( $args, $ready[ $timestamp ][ $hook ][ $key ]['args'], 'The callback should receive an array of arguments.' );
+		$this->assertSame( $timestamp, wp_next_scheduled( $hook, $args ), 'The event should be found by the array form.' );
+		$this->assertFalse( wp_schedule_single_event( $timestamp, $hook, $args ), 'The array form should be a duplicate.' );
+		$this->assertSame( $crons, _get_cron_array(), 'The stored event should not be rewritten.' );
+		$this->assertSame( 1, wp_clear_scheduled_hook( $hook, $args ), 'The event should be cleared.' );
+		$this->assertSame( array(), _get_cron_array(), 'No events should remain.' );
+	}
+
+	/**
+	 * Tests that the 'schedule_event' filter receives the arguments as originally passed.
+	 *
+	 * @ticket 34913
+	 *
+	 * @covers ::wp_schedule_single_event
+	 * @covers ::wp_schedule_event
+	 *
+	 * @expectedIncorrectUsage wp_schedule_single_event
+	 * @expectedIncorrectUsage wp_schedule_event
+	 */
+	public function test_schedule_event_filter_receives_original_non_array_args() {
+		$hook      = __FUNCTION__;
+		$timestamp = $this->plus_thirty_minutes;
+		$observed  = array();
+
+		add_filter(
+			'schedule_event',
+			static function ( $event ) use ( &$observed ) {
+				$observed[] = $event->args;
+				return $event;
+			}
+		);
+
+		wp_schedule_single_event( $timestamp, $hook, 'single' );
+		wp_schedule_event( $timestamp, 'daily', $hook, 'recurring' );
+
+		$this->assertSame( array( 'single', 'recurring' ), $observed, 'The filter should receive the original arguments.' );
+		$this->assertSame( $timestamp, wp_next_scheduled( $hook, array( 'single' ) ), 'The single event should be stored in the array form.' );
+		$this->assertSame( $timestamp, wp_next_scheduled( $hook, array( 'recurring' ) ), 'The recurring event should be stored in the array form.' );
+	}
+
+	/**
+	 * Tests that running one of two events with matching arguments leaves the other in the queue.
+	 *
+	 * An event stored with the argument 'str' and one stored with array( 'str' ) have different
+	 * keys, so both can exist at the same timestamp. wp-cron.php unschedules each event before
+	 * running its callback, so if that callback stops the request, the other event must remain.
+	 *
+	 * @ticket 34913
+	 *
+	 * @dataProvider data_matching_non_array_and_array_events
+	 *
+	 * @covers ::wp_get_ready_cron_jobs
+	 * @covers ::wp_unschedule_event
+	 *
+	 * @param array $non_array_event Event stored with a non-array argument.
+	 * @param array $array_event     Event stored with an array of arguments.
+	 */
+	public function test_matching_non_array_and_array_events_are_unscheduled_separately( $non_array_event, $array_event ) {
+		$hook      = __FUNCTION__;
+		$timestamp = time() - MINUTE_IN_SECONDS;
+		$remaining = array(
+			md5( serialize( 'str' ) )          => $non_array_event,
+			md5( serialize( array( 'str' ) ) ) => $array_event,
+		);
+
+		_set_cron_array( array( $timestamp => array( $hook => $remaining ) ) );
+
+		$ready = wp_get_ready_cron_jobs()[ $timestamp ][ $hook ];
+		$this->assertCount( 2, $ready, 'Both events should be ready to run.' );
+
+		foreach ( $ready as $key => $event ) {
+			$this->assertSame( array( 'str' ), $event['args'], 'The callback should receive an array of arguments.' );
+			$this->assertSame( $remaining[ $key ]['schedule'], $event['schedule'], 'The event should keep its own schedule.' );
+
+			wp_unschedule_event( $timestamp, $hook, $event['args'] );
+			unset( $remaining[ $key ] );
+
+			$this->assertSame( $remaining, _get_cron_array()[ $timestamp ][ $hook ] ?? array(), 'Only the event being run should be unscheduled.' );
+		}
+	}
+
+	/**
+	 * Data provider for test_matching_non_array_and_array_events_are_unscheduled_separately().
+	 *
+	 * @return array<string, array{ 0: array, 1: array }>
+	 */
+	public static function data_matching_non_array_and_array_events() {
+		$single    = array( 'schedule' => false );
+		$recurring = array(
+			'schedule' => 'hourly',
+			'interval' => HOUR_IN_SECONDS,
+		);
+
+		return array(
+			'single non-array and recurring array' => array(
+				$single + array( 'args' => 'str' ),
+				$recurring + array( 'args' => array( 'str' ) ),
+			),
+			'recurring non-array and single array' => array(
+				$recurring + array( 'args' => 'str' ),
+				$single + array( 'args' => array( 'str' ) ),
+			),
+		);
+	}
+
+	/**
+	 * Tests that clearing a hook removes both forms of the same argument.
+	 *
+	 * @ticket 34913
+	 *
+	 * @covers ::wp_clear_scheduled_hook
+	 */
+	public function test_clear_scheduled_hook_removes_matching_non_array_and_array_events() {
+		$hook   = __FUNCTION__;
+		$events = array(
+			md5( serialize( 'str' ) )          => array(
+				'schedule' => false,
+				'args'     => 'str',
+			),
+			md5( serialize( array( 'str' ) ) ) => array(
+				'schedule' => 'hourly',
+				'args'     => array( 'str' ),
+				'interval' => HOUR_IN_SECONDS,
+			),
+		);
+
+		_set_cron_array( array( $this->plus_thirty_minutes => array( $hook => $events ) ) );
+
+		$this->assertSame( 2, wp_clear_scheduled_hook( $hook, array( 'str' ) ), 'Both events should be cleared.' );
+		$this->assertSame( array(), _get_cron_array(), 'No events should remain.' );
+	}
+
+	/**
+	 * Tests that scheduling a recurring event again replaces an entry stored with a non-array argument.
+	 *
+	 * @ticket 34913
+	 *
+	 * @covers ::wp_schedule_event
+	 */
+	public function test_schedule_event_replaces_stored_event_with_non_array_args() {
+		$hook      = __FUNCTION__;
+		$timestamp = $this->plus_thirty_minutes;
+		$args      = array( false );
+
+		$crons = array();
+
+		$crons[ $timestamp ][ $hook ][ md5( serialize( false ) ) ] = array(
+			'schedule' => 'daily',
+			'args'     => false,
+			'interval' => DAY_IN_SECONDS,
+		);
+		_set_cron_array( $crons );
+
+		$this->assertSame( 'daily', wp_get_schedule( $hook, $args ), 'The stored event should be found.' );
+		$this->assertTrue( wp_schedule_event( $timestamp, 'hourly', $hook, $args ), 'The event should be scheduled again.' );
+		$this->assertSame( 'hourly', wp_get_schedule( $hook, $args ), 'The new schedule should be used.' );
+		$this->assertSame( 1, wp_clear_scheduled_hook( $hook, $args ), 'Only one event should be stored.' );
+	}
+
+	/**
 	 * @ticket 10468
 	 *
 	 * @covers ::wp_clear_scheduled_hook

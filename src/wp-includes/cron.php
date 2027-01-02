@@ -131,7 +131,9 @@ function wp_schedule_single_event( $timestamp, $hook, $args = array(), $wp_error
 	 */
 	$crons = _get_cron_array();
 
-	$key       = md5( serialize( $event->args ) );
+	// Leave the original arguments available to the 'schedule_event' filter.
+	$args      = _wp_cron_normalize_args( $event->args, $event->hook, __FUNCTION__ );
+	$keys      = _wp_cron_event_keys( $args );
 	$duplicate = false;
 
 	if ( $event->timestamp < time() + 10 * MINUTE_IN_SECONDS ) {
@@ -155,9 +157,11 @@ function wp_schedule_single_event( $timestamp, $hook, $args = array(), $wp_error
 			break;
 		}
 
-		if ( isset( $cron[ $event->hook ][ $key ] ) ) {
-			$duplicate = true;
-			break;
+		foreach ( $keys as $key ) {
+			if ( isset( $cron[ $event->hook ][ $key ] ) ) {
+				$duplicate = true;
+				break 2;
+			}
 		}
 	}
 
@@ -201,9 +205,11 @@ function wp_schedule_single_event( $timestamp, $hook, $args = array(), $wp_error
 		return false;
 	}
 
+	$key = $keys[0];
+
 	$crons[ $event->timestamp ][ $event->hook ][ $key ] = array(
 		'schedule' => $event->schedule,
-		'args'     => $event->args,
+		'args'     => is_array( $event->args ) ? $event->args : array( $event->args ),
 	);
 
 	ksort( $crons );
@@ -321,13 +327,20 @@ function wp_schedule_event( $timestamp, $recurrence, $hook, $args = array(), $wp
 		return false;
 	}
 
-	$key = md5( serialize( $event->args ) );
+	$args = _wp_cron_normalize_args( $event->args, $event->hook, __FUNCTION__ );
+	$keys = _wp_cron_event_keys( $args );
+	$key  = $keys[0];
 
 	$crons = _get_cron_array();
 
+	// Replace a previous occurrence even if its arguments were stored outside an array.
+	if ( isset( $keys[1] ) && ! isset( $crons[ $event->timestamp ][ $event->hook ][ $key ] ) ) {
+		unset( $crons[ $event->timestamp ][ $event->hook ][ $keys[1] ] );
+	}
+
 	$crons[ $event->timestamp ][ $event->hook ][ $key ] = array(
 		'schedule' => $event->schedule,
-		'args'     => $event->args,
+		'args'     => $args,
 		'interval' => $event->interval,
 	);
 
@@ -385,6 +398,7 @@ function wp_reschedule_event( $timestamp, $recurrence, $hook, $args = array(), $
 		return false;
 	}
 
+	$args      = _wp_cron_normalize_args( $args, $hook, __FUNCTION__ );
 	$schedules = wp_get_schedules();
 	$interval  = 0;
 
@@ -509,6 +523,8 @@ function wp_unschedule_event( $timestamp, $hook, $args = array(), $wp_error = fa
 		return false;
 	}
 
+	$args = _wp_cron_normalize_args( $args, $hook, __FUNCTION__ );
+
 	/**
 	 * Filter to override unscheduling of events.
 	 *
@@ -545,9 +561,13 @@ function wp_unschedule_event( $timestamp, $hook, $args = array(), $wp_error = fa
 	}
 
 	$crons = _get_cron_array();
-	$key   = md5( serialize( $args ) );
 
-	unset( $crons[ $timestamp ][ $hook ][ $key ] );
+	foreach ( _wp_cron_event_keys( $args ) as $key ) {
+		if ( isset( $crons[ $timestamp ][ $hook ][ $key ] ) ) {
+			unset( $crons[ $timestamp ][ $hook ][ $key ] );
+			break;
+		}
+	}
 
 	if ( empty( $crons[ $timestamp ][ $hook ] ) ) {
 		unset( $crons[ $timestamp ][ $hook ] );
@@ -647,11 +667,13 @@ function wp_clear_scheduled_hook( $hook, $args = array(), $wp_error = false ) {
 	}
 
 	$results = array();
-	$key     = md5( serialize( $args ) );
+	$keys    = _wp_cron_event_keys( $args );
 
 	foreach ( $crons as $timestamp => $cron ) {
-		if ( isset( $cron[ $hook ][ $key ] ) ) {
-			$results[] = wp_unschedule_event( $timestamp, $hook, $args, true );
+		foreach ( $keys as $key ) {
+			if ( isset( $cron[ $hook ][ $key ] ) ) {
+				$results[] = wp_unschedule_event( $timestamp, $hook, $args, true );
+			}
 		}
 	}
 
@@ -790,6 +812,8 @@ function wp_unschedule_hook( $hook, $wp_error = false ) {
  * }
  */
 function wp_get_scheduled_event( $hook, $args = array(), $timestamp = null ) {
+	$args = _wp_cron_normalize_args( $args, $hook, __FUNCTION__ );
+
 	/**
 	 * Filter to override retrieving a scheduled event.
 	 *
@@ -823,39 +847,38 @@ function wp_get_scheduled_event( $hook, $args = array(), $timestamp = null ) {
 		return false;
 	}
 
-	$key = md5( serialize( $args ) );
+	$keys = _wp_cron_event_keys( $args );
 
-	if ( ! $timestamp ) {
-		// Get next event.
-		$next = false;
-		foreach ( $crons as $timestamp => $cron ) {
-			if ( isset( $cron[ $hook ][ $key ] ) ) {
-				$next = $timestamp;
-				break;
+	if ( $timestamp ) {
+		$crons = array( $timestamp => $crons[ $timestamp ] ?? array() );
+	}
+
+	foreach ( $crons as $event_timestamp => $cron ) {
+		if ( ! isset( $cron[ $hook ] ) ) {
+			continue;
+		}
+
+		foreach ( $keys as $key ) {
+			if ( ! isset( $cron[ $hook ][ $key ] ) ) {
+				continue;
 			}
-		}
 
-		if ( ! $next ) {
-			return false;
-		}
+			$event = (object) array(
+				'hook'      => $hook,
+				'timestamp' => $timestamp ? $timestamp : $event_timestamp,
+				'schedule'  => $cron[ $hook ][ $key ]['schedule'],
+				'args'      => $args,
+			);
 
-		$timestamp = $next;
-	} elseif ( ! isset( $crons[ $timestamp ][ $hook ][ $key ] ) ) {
-		return false;
+			if ( isset( $cron[ $hook ][ $key ]['interval'] ) ) {
+				$event->interval = $cron[ $hook ][ $key ]['interval'];
+			}
+
+			return $event;
+		}
 	}
 
-	$event = (object) array(
-		'hook'      => $hook,
-		'timestamp' => $timestamp,
-		'schedule'  => $crons[ $timestamp ][ $hook ][ $key ]['schedule'],
-		'args'      => $args,
-	);
-
-	if ( isset( $crons[ $timestamp ][ $hook ][ $key ]['interval'] ) ) {
-		$event->interval = $crons[ $timestamp ][ $hook ][ $key ]['interval'];
-	}
-
-	return $event;
+	return false;
 }
 
 /**
@@ -871,6 +894,7 @@ function wp_get_scheduled_event( $hook, $args = array(), $timestamp = null ) {
  * @return int|false The Unix timestamp (UTC) of the next time the event will occur. False if the event doesn't exist.
  */
 function wp_next_scheduled( $hook, $args = array() ) {
+	$args       = _wp_cron_normalize_args( $args, $hook, __FUNCTION__ );
 	$next_event = wp_get_scheduled_event( $hook, $args );
 
 	if ( ! $next_event ) {
@@ -1196,6 +1220,7 @@ function wp_get_schedules() {
  * @return string|false Schedule name on success, false if no schedule.
  */
 function wp_get_schedule( $hook, $args = array() ) {
+	$args     = _wp_cron_normalize_args( $args, $hook, __FUNCTION__ );
 	$schedule = false;
 	$event    = wp_get_scheduled_event( $hook, $args );
 
@@ -1252,6 +1277,24 @@ function wp_get_ready_cron_jobs() {
 			break;
 		}
 
+		/*
+		 * Pass arguments stored outside an array to the callback as an array, keeping the stored key.
+		 *
+		 * These events go last because wp_unschedule_event() removes the array form first when both
+		 * forms are stored. Running them in the same order means that only the event about to run is
+		 * removed, so the other one is not lost if the callback stops the request.
+		 */
+		foreach ( (array) $cronhooks as $hook => $events ) {
+			foreach ( (array) $events as $key => $event ) {
+				if ( is_array( $event ) && array_key_exists( 'args', $event ) && ! is_array( $event['args'] ) ) {
+					$event['args'] = array( $event['args'] );
+
+					unset( $cronhooks[ $hook ][ $key ] );
+					$cronhooks[ $hook ][ $key ] = $event;
+				}
+			}
+		}
+
 		$results[ $timestamp ] = $cronhooks;
 	}
 
@@ -1261,6 +1304,57 @@ function wp_get_ready_cron_jobs() {
 //
 // Private functions.
 //
+
+/**
+ * Ensures a cron event has an array of callback arguments.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param mixed  $args          Arguments passed to the cron function.
+ * @param string $hook          Action hook of the event.
+ * @param string $function_name Function that received the arguments.
+ * @return array Arguments to pass to the callback.
+ */
+function _wp_cron_normalize_args( $args, $hook, $function_name ) {
+	if ( is_array( $args ) ) {
+		return $args;
+	}
+
+	_doing_it_wrong(
+		$function_name,
+		sprintf(
+			/* translators: %s: Cron event hook name. */
+			__( 'The arguments for the %s cron event must be passed as an array.' ),
+			'<code>' . esc_html( $hook ) . '</code>'
+		),
+		'7.3.0'
+	);
+
+	return array( $args );
+}
+
+/**
+ * Gets the event keys matching a set of cron arguments, preferring the array form.
+ *
+ * Before WordPress 7.3, a single argument passed outside an array was stored
+ * under a different key. Check that key too, without rewriting the cron option.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @param array $args Arguments to pass to the callback.
+ * @return string[] Event keys.
+ */
+function _wp_cron_event_keys( $args ) {
+	$keys = array( md5( serialize( $args ) ) );
+
+	if ( 1 === count( $args ) && array_key_exists( 0, $args ) && ! is_array( $args[0] ) ) {
+		$keys[] = md5( serialize( $args[0] ) );
+	}
+
+	return $keys;
+}
 
 /**
  * Retrieves cron info array option.
