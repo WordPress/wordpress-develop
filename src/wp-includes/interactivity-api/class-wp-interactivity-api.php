@@ -382,6 +382,7 @@ final class WP_Interactivity_API {
 	 * @since 6.6.0
 	 *
 	 * @param string|null $store_namespace Optional. The unique store namespace identifier.
+	 * @return array The context for the specified store namespace.
 	 */
 	public function get_context( ?string $store_namespace = null ): array {
 		if ( null === $this->context_stack ) {

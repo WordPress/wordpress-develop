@@ -52,6 +52,8 @@ final class WP_Privacy_Policy_Content {
 	 * Performs a quick check to determine whether any privacy info has changed.
 	 *
 	 * @since 4.9.6
+	 *
+	 * @return bool Whether any privacy info has changed.
 	 */
 	public static function text_change_check() {
 

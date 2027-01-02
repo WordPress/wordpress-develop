@@ -6986,6 +6986,8 @@ class wp_xmlrpc_server extends IXR_Server {
 	 * Retrieves an empty array because we don't support per-post text filters.
 	 *
 	 * @since 1.5.0
+	 *
+	 * @return array An array of text filters.
 	 */
 	public function mt_supportedTextFilters() {
 		/** This action is documented in wp-includes/class-wp-xmlrpc-server.php */
