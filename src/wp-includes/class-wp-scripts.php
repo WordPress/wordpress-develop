@@ -361,6 +361,7 @@ class WP_Scripts extends WP_Dependencies {
 			$translations  = wp_get_inline_script_tag( $translations, array( 'id' => "{$handle}-js-translations" ) );
 		}
 
+		$this->print_client_data( $handle );
 		$this->print_extra_script( $handle );
 
 		// A single item may alias a set of items, by having dependencies, but no source.
@@ -598,6 +599,98 @@ class WP_Scripts extends WP_Dependencies {
 		$id = "{$handle}-js-{$position}";
 
 		return wp_get_inline_script_tag( $js, compact( 'id' ) );
+	}
+
+	/**
+	 * Prints the client data associated with a script as JSON.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $handle The script's registered handle.
+	 */
+	private function print_client_data( string $handle ): void {
+		/**
+		 * Filters client data associated with a given script.
+		 *
+		 * Scripts may require data for initialization or immediately on page load. These are
+		 * suitable use cases for this data. It does not replace the REST API or fetching data
+		 * from the client.
+		 *
+		 * The dynamic portion of the hook name, `$handle`, refers to the handle of the script
+		 * that the data is associated with.
+		 *
+		 * Example:
+		 *
+		 *     add_filter(
+		 *         'script_client_data_my-handle',
+		 *         function ( array $client_data ): array {
+		 *             $client_data['dataForClient'] = 'ok';
+		 *             return $client_data;
+		 *         }
+		 *     );
+		 *
+		 * If the filter returns no data (an empty array), nothing will be embedded in the page.
+		 *
+		 * The data for a given script, if provided, will be JSON serialized in a script tag with
+		 * an ID of the form `wp-script-client-data-{$handle}`. The tag is printed before the
+		 * script and its localized data, translations, and inline scripts.
+		 *
+		 * The data can be read on the client with a pattern like the following; you are encouraged
+		 * to use this pattern _verbatim_ to avoid common pitfalls or vulnerabilities:
+		 *
+		 * Example:
+		 *
+		 *     const dataContainer = document.querySelector( 'script[id="wp-script-client-data-my-handle"]' );
+		 *     let clientData = {};
+		 *     if ( dataContainer instanceof HTMLScriptElement ) {
+		 *         try {
+		 *             clientData = JSON.parse( dataContainer.text );
+		 *         } catch {}
+		 *     }
+		 *     // clientData.dataForClient === 'ok';
+		 *     initMyScriptWithData( clientData );
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param array $client_data JSON-serializable data for the script.
+		 */
+		$client_data = apply_filters( "script_client_data_{$handle}", array() );
+
+		if ( ! is_array( $client_data ) || array() === $client_data ) {
+			return;
+		}
+
+		// WP_Script_Modules::print_script_module_data() explains these flags.
+		$json_encode_flags = JSON_HEX_TAG | JSON_UNESCAPED_SLASHES;
+		if ( is_utf8_charset() ) {
+			$json_encode_flags |= JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS;
+		}
+
+		$json = wp_json_encode( $client_data, $json_encode_flags );
+		if ( false === $json ) {
+			// Translation filters can change the last JSON error.
+			$json_error = json_last_error_msg();
+
+			_doing_it_wrong(
+				__METHOD__,
+				sprintf(
+					/* translators: 1: Filter name, 2: JSON encoding error message. */
+					__( 'The data returned by the %1$s filter could not be encoded as JSON. %2$s' ),
+					"<code>script_client_data_{$handle}</code>",
+					$json_error
+				),
+				'7.3.0'
+			);
+			return;
+		}
+
+		wp_print_inline_script_tag(
+			$json,
+			array(
+				'type' => 'application/json',
+				'id'   => "wp-script-client-data-{$handle}",
+			)
+		);
 	}
 
 	/**

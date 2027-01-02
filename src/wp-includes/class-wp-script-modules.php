@@ -1073,6 +1073,7 @@ class WP_Script_Modules {
 	 * The data will be embedded in the page HTML and can be read by Script Modules on page load.
 	 *
 	 * @since 6.7.0
+	 * @since 7.3.0 Skips data that cannot be encoded as JSON and calls _doing_it_wrong().
 	 *
 	 * Data can be associated with a Script Module via the
 	 * {@see "script_module_data_{$module_id}"} filter.
@@ -1134,53 +1135,70 @@ class WP_Script_Modules {
 			 *
 			 * @since 6.7.0
 			 *
-			 * @param array $data The data associated with the Script Module.
+			 * @param array $data JSON-serializable data for the Script Module.
 			 */
 			$data = apply_filters( "script_module_data_{$module_id}", array() );
 
-			if ( is_array( $data ) && array() !== $data ) {
-				/*
-				 * This data will be printed as JSON inside a script tag like this:
-				 *   <script type="application/json"></script>
-				 *
-				 * A script tag must be closed by a sequence beginning with `</`. It's impossible to
-				 * close a script tag without using `<`. We ensure that `<` is escaped and `/` can
-				 * remain unescaped, so `</script>` will be printed as `\u003C/script\u00E3`.
-				 *
-				 *   - JSON_HEX_TAG: All < and > are converted to \u003C and \u003E.
-				 *   - JSON_UNESCAPED_SLASHES: Don't escape /.
-				 *
-				 * If the page will use UTF-8 encoding, it's safe to print unescaped unicode:
-				 *
-				 *   - JSON_UNESCAPED_UNICODE: Encode multibyte Unicode characters literally (instead of as `\uXXXX`).
-				 *   - JSON_UNESCAPED_LINE_TERMINATORS: The line terminators are kept unescaped when
-				 *     JSON_UNESCAPED_UNICODE is supplied. It uses the same behaviour as it was
-				 *     before PHP 7.1 without this constant. Available as of PHP 7.1.0.
-				 *
-				 * The JSON specification requires encoding in UTF-8, so if the generated HTML page
-				 * is not encoded in UTF-8 then it's not safe to include those literals. They must
-				 * be escaped to avoid encoding issues.
-				 *
-				 * @link https://www.rfc-editor.org/rfc/rfc8259.html for details on encoding requirements.
-				 * @link https://www.php.net/manual/en/json.constants.php for details on these constants.
-				 * @link https://html.spec.whatwg.org/#script-data-state for details on script tag parsing.
-				 */
-				$json_encode_flags = JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS;
-				if ( ! is_utf8_charset() ) {
-					$json_encode_flags = JSON_HEX_TAG | JSON_UNESCAPED_SLASHES;
-				}
-
-				wp_print_inline_script_tag(
-					(string) wp_json_encode(
-						$data,
-						$json_encode_flags
-					),
-					array(
-						'type' => 'application/json',
-						'id'   => "wp-script-module-data-{$module_id}",
-					)
-				);
+			if ( ! is_array( $data ) || array() === $data ) {
+				continue;
 			}
+
+			/*
+			 * This data will be printed as JSON inside a script tag like this:
+			 *   <script type="application/json"></script>
+			 *
+			 * A script tag must be closed by a sequence beginning with `</`. It's impossible to
+			 * close a script tag without using `<`. We ensure that `<` is escaped and `/` can
+			 * remain unescaped, so `</script>` will be printed as `\u003C/script\u003E`.
+			 *
+			 *   - JSON_HEX_TAG: All < and > are converted to \u003C and \u003E.
+			 *   - JSON_UNESCAPED_SLASHES: Don't escape /.
+			 *
+			 * If the page will use UTF-8 encoding, it's safe to print unescaped unicode:
+			 *
+			 *   - JSON_UNESCAPED_UNICODE: Encode multibyte Unicode characters literally (instead of as `\uXXXX`).
+			 *   - JSON_UNESCAPED_LINE_TERMINATORS: The line terminators are kept unescaped when
+			 *     JSON_UNESCAPED_UNICODE is supplied. It uses the same behaviour as it was
+			 *     before PHP 7.1 without this constant. Available as of PHP 7.1.0.
+			 *
+			 * The JSON specification requires encoding in UTF-8, so if the generated HTML page
+			 * is not encoded in UTF-8 then it's not safe to include those literals. They must
+			 * be escaped to avoid encoding issues.
+			 *
+			 * @link https://www.rfc-editor.org/rfc/rfc8259.html for details on encoding requirements.
+			 * @link https://www.php.net/manual/en/json.constants.php for details on these constants.
+			 * @link https://html.spec.whatwg.org/#script-data-state for details on script tag parsing.
+			 */
+			$json_encode_flags = JSON_HEX_TAG | JSON_UNESCAPED_SLASHES;
+			if ( is_utf8_charset() ) {
+				$json_encode_flags |= JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_LINE_TERMINATORS;
+			}
+
+			$json = wp_json_encode( $data, $json_encode_flags );
+			if ( false === $json ) {
+				// Translation filters can change the last JSON error.
+				$json_error = json_last_error_msg();
+
+				_doing_it_wrong(
+					__METHOD__,
+					sprintf(
+						/* translators: 1: Filter name, 2: JSON encoding error message. */
+						__( 'The data returned by the %1$s filter could not be encoded as JSON. %2$s' ),
+						"<code>script_module_data_{$module_id}</code>",
+						$json_error
+					),
+					'7.3.0'
+				);
+				continue;
+			}
+
+			wp_print_inline_script_tag(
+				$json,
+				array(
+					'type' => 'application/json',
+					'id'   => "wp-script-module-data-{$module_id}",
+				)
+			);
 		}
 	}
 
