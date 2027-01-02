@@ -8191,6 +8191,155 @@ class Tests_Theme_wpThemeJson extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a percentage dimension preset on the button block gets the calc() width
+	 * when the preset slug changes under kebab-casing, or when the preset is defined at
+	 * the top level and the button block also has its own presets.
+	 *
+	 * @ticket 67152
+	 *
+	 * @covers WP_Theme_JSON::get_styles_for_block
+	 *
+	 * @dataProvider data_update_button_width_declarations_preset_lookup
+	 *
+	 * @param array      $settings       Theme JSON settings.
+	 * @param string     $width_style    The button width style value.
+	 * @param array|null $theme_settings Optional. Theme JSON settings merged in from the theme origin.
+	 */
+	public function test_update_button_width_declarations_preset_lookup( $settings, $width_style, $theme_settings = null ) {
+		$theme_json = new WP_Theme_JSON(
+			array(
+				'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+				'settings' => $settings,
+				'styles'   => array(
+					'blocks' => array(
+						'core/button' => array(
+							'dimensions' => array(
+								'width' => $width_style,
+							),
+						),
+					),
+				),
+			),
+			'default'
+		);
+
+		if ( null !== $theme_settings ) {
+			$theme_json->merge(
+				new WP_Theme_JSON(
+					array(
+						'version'  => WP_Theme_JSON::LATEST_SCHEMA,
+						'settings' => $theme_settings,
+					),
+					'theme'
+				)
+			);
+		}
+
+		$button_node = array(
+			'name'       => 'core/button',
+			'path'       => array( 'styles', 'blocks', 'core/button' ),
+			'selector'   => '.wp-block-button .wp-block-button__link',
+			'selectors'  => array(
+				'root'       => '.wp-block-button .wp-block-button__link',
+				'dimensions' => array(
+					'root'  => '.wp-block-button',
+					'width' => '.wp-block-button',
+				),
+			),
+			'duotone'    => null,
+			'variations' => array(),
+			'css'        => '.wp-block-button .wp-block-button__link',
+		);
+
+		$this->assertSame(
+			':root :where(.wp-block-button){width: calc(25 * 1% - (var(--wp--style--block-gap, 0.5em) * (1 - 25 / 100)));}',
+			$theme_json->get_styles_for_block( $button_node ),
+			'A percentage preset width should use the calc() formula.'
+		);
+	}
+
+	/**
+	 * Data provider for test_update_button_width_declarations_preset_lookup().
+	 *
+	 * @return array[]
+	 */
+	public static function data_update_button_width_declarations_preset_lookup() {
+		$quarter_preset = static function ( $slug ) {
+			return array(
+				'dimensions' => array(
+					'dimensionSizes' => array(
+						array(
+							'slug' => $slug,
+							'name' => 'Quarter',
+							'size' => '25%',
+						),
+					),
+				),
+			);
+		};
+
+		return array(
+			'slug with letters then digits' => array(
+				'settings'    => $quarter_preset( 'w25' ),
+				'width_style' => 'var:preset|dimension|w25',
+			),
+			'camelCase slug'                => array(
+				'settings'    => $quarter_preset( 'oneQuarter' ),
+				'width_style' => 'var:preset|dimension|oneQuarter',
+			),
+			'top-level preset with block-level presets set' => array(
+				'settings'    => array_merge(
+					$quarter_preset( 'quarter' ),
+					array(
+						'blocks' => array(
+							'core/button' => array(
+								'dimensions' => array(
+									'dimensionSizes' => array(
+										array(
+											'slug' => 'wide',
+											'name' => 'Wide',
+											'size' => '400px',
+										),
+									),
+								),
+							),
+						),
+					)
+				),
+				'width_style' => 'var:preset|dimension|quarter',
+			),
+			'theme preset overriding a default preset with the same slug' => array(
+				'settings'       => array(
+					'dimensions' => array(
+						'dimensionSizes' => array(
+							array(
+								'slug' => 'quarter',
+								'name' => 'Half',
+								'size' => '50%',
+							),
+						),
+					),
+					'blocks'     => array(
+						'core/button' => array(
+							'dimensions' => array(
+								'dimensionSizes' => array(
+									array(
+										'slug' => 'wide',
+										'name' => 'Wide',
+										'size' => '400px',
+									),
+								),
+							),
+						),
+					),
+				),
+				'width_style'    => 'var:preset|dimension|quarter',
+				'theme_settings' => $quarter_preset( 'quarter' ),
+			),
+		);
+	}
+
+	/**
 	 * @ticket 57559
 	 */
 	public function test_shadow_preset_styles() {
