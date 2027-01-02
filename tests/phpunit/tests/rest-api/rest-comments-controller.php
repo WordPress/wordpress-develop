@@ -4373,6 +4373,467 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
+	 * Tests that a contributor cannot update another user's note via the REST API.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_contributor_cannot_update_others_note(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$contributor_id,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => self::$admin_id,
+				'comment_content' => 'Admin note',
+			)
+		);
+		assert( is_int( $note_id ) );
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'content', 'Modified by contributor' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_edit', $response, 403 );
+	}
+
+	/**
+	 * Tests that a contributor cannot delete another user's note via the REST API.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_contributor_cannot_delete_others_note(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$contributor_id,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => self::$admin_id,
+				'comment_content' => 'Admin note',
+			)
+		);
+		assert( is_int( $note_id ) );
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'DELETE', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'force', true );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_delete', $response, 403 );
+	}
+
+	/**
+	 * Tests that a note author can update their own note via the REST API.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_note_author_can_update_own_note() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$contributor_id,
+				'post_status' => 'draft',
+			)
+		);
+		$note    = self::factory()->comment->create_and_get(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => self::$contributor_id,
+				'comment_content' => 'Original content',
+			)
+		);
+		assert( $note instanceof WP_Comment );
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note->comment_ID );
+		$request->set_param( 'content', 'Updated content' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Updated content', get_comment( $note->comment_ID )->comment_content );
+	}
+
+	/**
+	 * Tests that a note author cannot update their own note without post edit access.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_note_author_cannot_update_own_note_without_edit_post_access(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$admin_id,
+				'post_status' => 'publish',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => self::$contributor_id,
+				'comment_content' => 'Contributor note',
+			)
+		);
+		assert( is_int( $note_id ) );
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'content', 'Updated by note author' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_edit', $response, 403 );
+	}
+
+	/**
+	 * Tests that a note author cannot delete their own note without post edit access.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_note_author_cannot_delete_own_note_without_edit_post_access(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$admin_id,
+				'post_status' => 'publish',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => self::$contributor_id,
+				'comment_content' => 'Contributor note',
+			)
+		);
+		assert( is_int( $note_id ) );
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'DELETE', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'force', true );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_delete', $response, 403 );
+	}
+
+	/**
+	 * Tests that an editor can update another user's note via the REST API.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_editor_can_update_others_note(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$contributor_id,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => self::$contributor_id,
+				'comment_content' => 'Contributor note',
+			)
+		);
+		assert( is_int( $note_id ) );
+
+		wp_set_current_user( self::$editor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'content', 'Edited by editor' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+	}
+
+	/**
+	 * Tests that a contributor can still read notes on their own post.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_contributor_can_read_others_notes_on_own_post(): void {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$contributor_id,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => self::$admin_id,
+				'comment_content' => 'Admin feedback',
+			)
+		);
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'context', 'edit' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $note_id, $response->get_data()['id'] );
+	}
+
+	/**
+	 * Tests that a note whose post no longer exists follows the rules for comments without a post.
+	 *
+	 * There is no post to check edit access against, so reading the note falls back
+	 * to the note's author or edit_comment, which map_meta_cap() maps to edit_posts.
+	 * A single note on a missing post returns an invalid post error, so this lists
+	 * the notes for the missing post instead.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_note_on_missing_post_follows_rules_for_comments_without_a_post(): void {
+		global $wpdb;
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$admin_id,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'note',
+				'user_id'         => self::$author_id,
+			)
+		);
+
+		// Remove the post but keep its comments, which wp_delete_post() would delete.
+		$wpdb->delete( $wpdb->posts, array( 'ID' => $post_id ) );
+		clean_post_cache( $post_id );
+
+		$this->assertSame( array( $note_id ), $this->get_note_ids_for_post( $post_id, self::$admin_id ), 'An administrator should be able to read the note.' );
+		$this->assertSame( array( $note_id ), $this->get_note_ids_for_post( $post_id, self::$author_id ), 'The note author should be able to read the note.' );
+		$this->assertSame( array(), $this->get_note_ids_for_post( $post_id, self::$contributor_id ), 'A user who cannot moderate comments should not be able to read another user\'s note.' );
+	}
+
+	/**
+	 * Tests that a note without a post ID can only be read by users who can moderate comments.
+	 *
+	 * This matches the existing rule for any comment without a post.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_note_without_post_id_requires_moderate_comments_to_read(): void {
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => 0,
+				'comment_type'    => 'note',
+				'user_id'         => self::$author_id,
+			)
+		);
+
+		$this->assertSame( 200, $this->get_comment_status_in_edit_context( $note_id, self::$editor_id ), 'An editor should be able to read the note.' );
+		$this->assertSame( 403, $this->get_comment_status_in_edit_context( $note_id, self::$author_id ), 'The note author should not be able to read the note without moderate_comments.' );
+	}
+
+	/**
+	 * Lists the notes for a post as the given user.
+	 *
+	 * @param int $post_id Post ID.
+	 * @param int $user_id User ID to make the request as.
+	 * @return int[] The IDs of the notes in the response.
+	 */
+	private function get_note_ids_for_post( int $post_id, int $user_id ): array {
+		wp_set_current_user( $user_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'post', $post_id );
+		$request->set_param( 'type', 'note' );
+		$request->set_param( 'status', 'all' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'Listing the notes should succeed.' );
+
+		return wp_list_pluck( $response->get_data(), 'id' );
+	}
+
+	/**
+	 * Requests a comment in the edit context as the given user.
+	 *
+	 * @param int $comment_id Comment ID.
+	 * @param int $user_id    User ID to make the request as.
+	 * @return int The response status.
+	 */
+	private function get_comment_status_in_edit_context( int $comment_id, int $user_id ): int {
+		wp_set_current_user( $user_id );
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments/' . $comment_id );
+		$request->set_param( 'context', 'edit' );
+
+		return rest_get_server()->dispatch( $request )->get_status();
+	}
+
+	/**
+	 * Creates a draft post by the contributor with a pending root note by the admin.
+	 *
+	 * @return int[] The post ID and the note ID.
+	 */
+	private function create_admin_note_on_contributor_draft(): array {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => self::$contributor_id,
+				'post_status' => 'draft',
+			)
+		);
+		$note_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '0',
+				'user_id'          => self::$admin_id,
+				'comment_content'  => 'Please change this',
+			)
+		);
+
+		return array( $post_id, $note_id );
+	}
+
+	/**
+	 * Tests that a user who can edit the post can resolve and reopen another user's note thread.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_contributor_can_resolve_and_reopen_others_note_on_own_post(): void {
+		list( , $note_id ) = $this->create_admin_note_on_contributor_draft();
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'status', 'approved' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'Resolving the thread should succeed.' );
+		$this->assertSame( 'approved', wp_get_comment_status( $note_id ), 'The root note should be approved once resolved.' );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'status', 'hold' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'Reopening the thread should succeed.' );
+		$this->assertSame( 'unapproved', wp_get_comment_status( $note_id ), 'The root note should be held once reopened.' );
+		$this->assertSame( 'Please change this', get_comment( $note_id )->comment_content, 'The note content should be unchanged.' );
+	}
+
+	/**
+	 * Tests that changing a note's status does not allow other changes to another user's note.
+	 *
+	 * @ticket 64779
+	 *
+	 * @dataProvider data_disallowed_note_status_updates
+	 *
+	 * @param array<string, mixed> $params Request parameters.
+	 */
+	public function test_contributor_cannot_change_others_note_beyond_resolving( array $params ): void {
+		list( , $note_id ) = $this->create_admin_note_on_contributor_draft();
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_body_params( $params );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_edit', $response, 403 );
+
+		$note = get_comment( $note_id );
+		$this->assertSame( 'unapproved', wp_get_comment_status( $note ), 'The note status should be unchanged.' );
+		$this->assertSame( 'Please change this', $note->comment_content, 'The note content should be unchanged.' );
+		$this->assertSame( '', get_comment_meta( $note_id, '_wp_note_status', true ), 'The note meta should be unchanged.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: array<string, mixed> }>
+	 */
+	public function data_disallowed_note_status_updates(): array {
+		return array(
+			'trash'                  => array( array( 'status' => 'trash' ) ),
+			'spam'                   => array( array( 'status' => 'spam' ) ),
+			'status with content'    => array(
+				array(
+					'status'  => 'approved',
+					'content' => 'Looks good to me',
+				),
+			),
+			'status with meta'       => array(
+				array(
+					'status' => 'approved',
+					'meta'   => array( '_wp_note_status' => 'resolved' ),
+				),
+			),
+			'content without status' => array( array( 'content' => 'Looks good to me' ) ),
+		);
+	}
+
+	/**
+	 * Tests that only a thread's root note can be resolved by a user who cannot edit the note.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_contributor_cannot_change_status_of_others_reply_note(): void {
+		list( $post_id, $note_id ) = $this->create_admin_note_on_contributor_draft();
+
+		$reply_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_parent'   => $note_id,
+				'comment_type'     => 'note',
+				'comment_approved' => '0',
+				'user_id'          => self::$admin_id,
+				'comment_content'  => 'Admin reply',
+			)
+		);
+
+		wp_set_current_user( self::$contributor_id );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $reply_id );
+		$request->set_param( 'status', 'approved' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_edit', $response, 403 );
+		$this->assertSame( 'unapproved', wp_get_comment_status( $reply_id ) );
+	}
+
+	/**
+	 * Tests that a user who cannot edit the post cannot resolve a note thread on it.
+	 *
+	 * @ticket 64779
+	 */
+	public function test_user_without_edit_post_access_cannot_resolve_note(): void {
+		list( , $note_id ) = $this->create_admin_note_on_contributor_draft();
+
+		$other_contributor = self::factory()->user->create( array( 'role' => 'contributor' ) );
+		wp_set_current_user( $other_contributor );
+
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/comments/' . $note_id );
+		$request->set_param( 'status', 'approved' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_cannot_edit', $response, 403 );
+		$this->assertSame( 'unapproved', wp_get_comment_status( $note_id ) );
+	}
+
+	/**
 	 * Test retrieving comments by type as authenticated user.
 	 *
 	 * @dataProvider data_comment_type_provider
