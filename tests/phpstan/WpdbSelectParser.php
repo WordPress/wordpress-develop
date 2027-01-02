@@ -149,10 +149,6 @@ final class WpdbSelectParser {
 		'TABLES'       => array(
 			array( null, 'non-empty-string' ),
 		),
-		'FULL TABLES'  => array(
-			array( null, 'non-empty-string' ),
-			array( 'Table_type', 'non-empty-string' ),
-		),
 		// Most of the values are null for a view.
 		'TABLE STATUS' => array(
 			array( 'Name', 'non-empty-string' ),
@@ -343,14 +339,8 @@ final class WpdbSelectParser {
 			}
 			$statement = 'COLUMNS';
 		} else {
-			$i = 1;
-			if ( 'EXTENDED' === ( $texts[ $i ] ?? '' ) ) {
-				++$i;
-			}
-			$full = 'FULL' === ( $texts[ $i ] ?? '' );
-			if ( $full ) {
-				++$i;
-			}
+			$full    = 'FULL' === ( $texts[1] ?? '' );
+			$i       = $full ? 2 : 1;
 			$keyword = $texts[ $i ] ?? '';
 			$next    = $texts[ $i + 1 ] ?? '';
 
@@ -358,11 +348,11 @@ final class WpdbSelectParser {
 				$statement = $full ? 'FULL COLUMNS' : 'COLUMNS';
 			} elseif ( ! $full && in_array( $keyword, array( 'INDEX', 'INDEXES', 'KEYS' ), true ) && in_array( $next, array( 'FROM', 'IN' ), true ) ) {
 				$statement = 'INDEX';
-			} elseif ( 'TABLES' === $keyword ) {
-				$statement = $full ? 'FULL TABLES' : 'TABLES';
+			} elseif ( ! $full && 'TABLES' === $keyword ) {
+				$statement = 'TABLES';
 			} elseif ( ! $full && 'TABLE' === $keyword && 'STATUS' === $next ) {
 				$statement = 'TABLE STATUS';
-			} elseif ( ! $full && 1 === $i && ( in_array( $keyword, array( 'VARIABLES', 'STATUS' ), true ) || ( in_array( $keyword, array( 'GLOBAL', 'SESSION', 'LOCAL' ), true ) && in_array( $next, array( 'VARIABLES', 'STATUS' ), true ) ) ) ) {
+			} elseif ( ! $full && ( in_array( $keyword, array( 'VARIABLES', 'STATUS' ), true ) || ( in_array( $keyword, array( 'GLOBAL', 'SESSION', 'LOCAL' ), true ) && in_array( $next, array( 'VARIABLES', 'STATUS' ), true ) ) ) ) {
 				$statement = 'VARIABLES';
 			} else {
 				return null;
@@ -788,7 +778,7 @@ final class WpdbSelectParser {
 	 */
 	private static function tokenize( string $query ): ?array {
 		$result = preg_match_all(
-			'/\s+|--|#|\/\*|\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"|`[^`]*`|(?:[\w$]|\{[^{}]*\})*\{wpdb:\w+\}(?:[\w$]|\{[^{}]*\})*|\{[^{}]*\}|[\w$]+|<=>|[<>!]=|<>|\|\||&&|./s',
+			'/\s+|--|#|\/\*|\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"|`[^`]*`|(?:[\w$]|\{[^{}]*\})*\{wpdb:\w+\}(?:[\w$]|\{[^{}]*\})*|\{[^{}]*\}|[\w$]+|./s',
 			$query,
 			$matches,
 			PREG_OFFSET_CAPTURE
