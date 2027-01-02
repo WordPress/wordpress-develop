@@ -4083,8 +4083,49 @@ function wp_ajax_crop_image() {
 			// Copy attachment properties.
 			$attachment = wp_copy_parent_attachment_properties( $cropped, $attachment_id, $context );
 
-			$attachment_id = wp_insert_attachment( $attachment, $cropped );
-			$metadata      = wp_generate_attachment_metadata( $attachment_id, $cropped );
+			/*
+			 * Reuse the attachment that already holds a crop for this context, parent and theme
+			 * instead of adding a new one for every crop, and update it in place.
+			 */
+			$cropped_attachment_id = wp_get_contextual_crop_attachment_id( $attachment_id, $context );
+			$replaced_file         = '';
+			$replaced_relative     = '';
+			$replaced_metadata     = array();
+
+			if ( $cropped_attachment_id ) {
+				$replaced_file     = (string) get_attached_file( $cropped_attachment_id );
+				$replaced_relative = (string) get_post_meta( $cropped_attachment_id, '_wp_attached_file', true );
+				$replaced_metadata = wp_get_attachment_metadata( $cropped_attachment_id, true );
+
+				if ( ! is_array( $replaced_metadata ) ) {
+					$replaced_metadata = array();
+				}
+
+				$attachment['ID'] = $cropped_attachment_id;
+
+				/*
+				 * The crop is updated in place, following the same approach as the previous crop
+				 * lookup for header images, so properties the parent no longer has are left as is.
+				 */
+				$attachment_id = wp_update_post( $attachment, true );
+
+				if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
+					wp_send_json_error( array( 'message' => __( 'Image could not be processed.' ) ) );
+				}
+
+				update_attached_file( $attachment_id, $cropped );
+			} else {
+				$attachment_id = wp_insert_attachment( $attachment, $cropped );
+			}
+
+			// Remember the theme the crop was made for, so that it is not reused for another theme.
+			$cropped_theme = wp_get_contextual_crop_theme( $context );
+
+			if ( '' !== $cropped_theme ) {
+				update_post_meta( $attachment_id, '_wp_attachment_context_theme', $cropped_theme );
+			}
+
+			$metadata = wp_generate_attachment_metadata( $attachment_id, $cropped );
 
 			/**
 			 * Filters the cropped image attachment metadata.
@@ -4097,6 +4138,38 @@ function wp_ajax_crop_image() {
 			 */
 			$metadata = apply_filters( 'wp_ajax_cropped_attachment_metadata', $metadata );
 			wp_update_attachment_metadata( $attachment_id, $metadata );
+
+			/*
+			 * The attachment now points at the newly cropped file, so the files of the crop it
+			 * replaced can be deleted, unless another attachment still uses that file or the
+			 * crop path is the one that was just saved.
+			 */
+			if ( $replaced_file && wp_normalize_path( $replaced_file ) !== wp_normalize_path( $cropped ) ) {
+				$is_still_used = $replaced_relative && get_posts(
+					array(
+						'post_type'      => 'attachment',
+						'post_status'    => 'inherit',
+						'posts_per_page' => 1,
+						'fields'         => 'ids',
+						'post__not_in'   => array( $attachment_id ),
+						'meta_key'       => '_wp_attached_file',
+						'meta_value'     => $replaced_relative,
+					)
+				);
+
+				if ( ! $is_still_used ) {
+					if ( empty( $replaced_metadata['file'] ) ) {
+						wp_delete_file( $replaced_file );
+					} else {
+						wp_delete_attachment_files(
+							$attachment_id,
+							$replaced_metadata,
+							get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true ),
+							$replaced_file
+						);
+					}
+				}
+			}
 
 			/**
 			 * Filters the attachment ID for a cropped image.
