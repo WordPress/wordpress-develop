@@ -11,6 +11,7 @@ declare(strict_types=1);
 namespace WordPress\PHPStan;
 
 use PhpParser\Node\Expr\MethodCall;
+use PHPStan\Analyser\DependencyTracker;
 use PHPStan\Analyser\Scope;
 use PHPStan\PhpDoc\TypeStringResolver;
 use PHPStan\Reflection\MethodReflection;
@@ -86,6 +87,13 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	private TypeStringResolver $type_string_resolver;
 
 	/**
+	 * Schema of the core tables.
+	 *
+	 * @var WpdbSchema
+	 */
+	private WpdbSchema $schema;
+
+	/**
 	 * Parser for the select list of a query.
 	 *
 	 * @var WpdbSelectParser
@@ -114,7 +122,8 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 */
 	public function __construct( TypeStringResolver $type_string_resolver, bool $tables_match_schema, array $tables ) {
 		$this->type_string_resolver = $type_string_resolver;
-		$this->parser               = new WpdbSelectParser( new WpdbSchema( null, $tables ), $tables_match_schema );
+		$this->schema               = new WpdbSchema( null, $tables );
+		$this->parser               = new WpdbSelectParser( $this->schema, $tables_match_schema );
 	}
 
 	/**
@@ -145,9 +154,9 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	 * @link https://developer.wordpress.org/reference/classes/wpdb/get_col/
 	 * @link https://developer.wordpress.org/reference/classes/wpdb/get_results/
 	 *
-	 * @param MethodReflection $methodReflection Method being analyzed.
-	 * @param MethodCall       $methodCall       The method call node.
-	 * @param Scope            $scope            Analysis scope.
+	 * @param MethodReflection        $methodReflection Method being analyzed.
+	 * @param MethodCall              $methodCall       The method call node.
+	 * @param Scope&DependencyTracker $scope            Analysis scope.
 	 * @return Type|null Type, or null to use the declared return type.
 	 */
 	public function getTypeFromMethodCall( MethodReflection $methodReflection, MethodCall $methodCall, Scope $scope ): ?Type {
@@ -181,6 +190,9 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 			$narrowed = TypeCombinator::remove( $declared, $is_ddl ? new IntegerType() : new ConstantBooleanType( true ) );
 			return $narrowed->equals( $declared ) ? null : $narrowed;
 		}
+
+		// So that the file is analyzed again when the schema changes.
+		$scope->trackFileDependency( $this->schema->get_schema_file() );
 
 		$result = $this->parser->parse( $query );
 		if ( null === $result || array() === $result['columns'] ) {

@@ -79,6 +79,15 @@ final class WpdbSchema {
 	}
 
 	/**
+	 * Gets the path to `schema.php`, on whose contents the types depend.
+	 *
+	 * @return string
+	 */
+	public function get_schema_file(): string {
+		return $this->schema_file;
+	}
+
+	/**
 	 * Determines whether a table is known, as a core table or a declared one.
 	 *
 	 * @param string $table Table, by its `wpdb` property name, like `posts`.

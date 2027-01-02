@@ -271,8 +271,6 @@ parameters:
 			status: 'string|null'
 ```
 
-PHPStan does not know that files with queries depend on `schema.php`, so after changing a column there, [clear the cache](#clear-the-cache-after-changing-anything-in-this-directory) so that the queries are analyzed again.
-
 ### Testing the extensions
 
 The extensions have tests of their own under [`Tests/`](Tests), built on PHPStan's test harness. The two rules are run over fixture files and the errors they report are compared with the ones expected. The visitors and the return type extensions are checked through the types PHPStan infers for the `assertType()` calls in their fixtures. Reference comments resolve against a small WordPress tree of fixtures in [`Tests/data/wordpress`](Tests/data/wordpress) rather than against `src`, so a broken reference can be tested without one existing in core.
