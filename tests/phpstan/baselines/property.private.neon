@@ -19,32 +19,7 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Access to private property WP_Block_Type\:\:\$uses_context\.$#'
-			identifier: property.private
-			count: 1
-			path: ../../../src/wp-admin/includes/post.php
-		-
-			message: '#^Access to private property WP_Block_Type\:\:\$variations\.$#'
-			identifier: property.private
-			count: 1
-			path: ../../../src/wp-admin/includes/post.php
-		-
-			message: '#^Access to private property WP_Block_Type\:\:\$uses_context\.$#'
-			identifier: property.private
-			count: 1
-			path: ../../../src/wp-includes/class-wp-block.php
-		-
 			message: '#^Access to private property WP_Object_Cache\:\:\$cache\.$#'
 			identifier: property.private
 			count: 2
 			path: ../../../src/wp-includes/ms-blogs.php
-		-
-			message: '#^Access to private property WP_Block_Type\:\:\$uses_context\.$#'
-			identifier: property.private
-			count: 1
-			path: ../../../src/wp-includes/rest-api/endpoints/class-wp-rest-block-types-controller.php
-		-
-			message: '#^Access to private property WP_Block_Type\:\:\$variations\.$#'
-			identifier: property.private
-			count: 1
-			path: ../../../src/wp-includes/rest-api/endpoints/class-wp-rest-block-types-controller.php

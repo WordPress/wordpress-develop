@@ -14,6 +14,10 @@
  *
  * @see register_block_type()
  *
+ * @property array[]  $variations   Block variations. Reads go through WP_Block_Type::get_variations().
+ * @property string[] $uses_context Context values inherited by blocks of this type.
+ *                                  Reads go through WP_Block_Type::get_uses_context().
+ *
  * @phpstan-type Block_Style array{
  *     name: string,
  *     label?: string,
