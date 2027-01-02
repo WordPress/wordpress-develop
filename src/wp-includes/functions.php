@@ -1221,7 +1221,8 @@ function add_query_arg( ...$args ) {
 			$qs[ $k ] = $v;
 		}
 	} else {
-		$qs[ $args[0] ] = $args[1];
+		// A null key is coerced to an empty string, which avoids a deprecation notice on PHP 8.6 and newer.
+		$qs[ null === $args[0] ? '' : $args[0] ] = $args[1];
 	}
 
 	foreach ( $qs as $k => $v ) {
