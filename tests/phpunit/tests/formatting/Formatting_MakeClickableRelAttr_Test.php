@@ -7,7 +7,7 @@
  *
  * @covers ::_make_clickable_rel_attr
  */
-class Tests_Formatting_MakeClickableRelAttr extends WP_UnitTestCase {
+class Formatting_MakeClickableRelAttr_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that external HTTP and HTTPS links receive `rel="nofollow"`.

@@ -7,7 +7,7 @@
  *
  * @covers ::_split_str_by_whitespace
  */
-class Tests_Formatting_SplitStrByWhitespace extends WP_UnitTestCase {
+class Formatting_SplitStrByWhitespace_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests that text shorter than the goal is returned in a single chunk.
