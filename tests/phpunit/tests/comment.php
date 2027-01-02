@@ -1047,6 +1047,38 @@ class Tests_Comment extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 33073
+	 *
+	 * @covers ::wp_notify_postauthor
+	 */
+	public function test_wp_notify_postauthor_should_decode_html_entities_in_translated_strings() {
+		$filter = static function ( $translation, $text ) {
+			if ( 'New comment on your post "%s"' === $text ) {
+				return 'New comment&nbsp;on your post &quot;%s&quot;';
+			}
+			return $translation;
+		};
+		add_filter( 'gettext', $filter, 10, 2 );
+
+		$c = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => self::$post_id,
+			)
+		);
+
+		add_filter( 'comment_notification_text', array( $this, 'save_comment_notification_text' ) );
+		$sent = wp_notify_postauthor( $c );
+		remove_filter( 'comment_notification_text', array( $this, 'save_comment_notification_text' ) );
+
+		remove_filter( 'gettext', $filter );
+
+		$this->assertTrue( $sent );
+		$this->assertStringContainsString( "New comment\u{00A0}on your post", self::$notify_message );
+		$this->assertStringNotContainsString( '&nbsp;', self::$notify_message );
+		$this->assertStringNotContainsString( '&quot;', self::$notify_message );
+	}
+
+	/**
 	 * @covers ::wp_new_comment_notify_postauthor
 	 */
 	public function test_wp_new_comment_notify_postauthor_should_send_email_when_comment_is_approved() {
