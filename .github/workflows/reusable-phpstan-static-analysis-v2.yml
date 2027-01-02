@@ -328,13 +328,14 @@ jobs:
 
           # Whether the errors include ignore errors decides what to say about them, but not whether to
           # fail: every error that reaches this point fails the run. Ignore errors concern an ignore
-          # configuration that no longer describes the code. They are `ignore.unmatched`, where a
-          # pattern matched nothing at all, and `ignore.count`, where it matched a different number of
-          # times than the entry records. The `ignore.` prefix is matched rather than those two names
-          # so that any later addition to the group is caught as well. Any other error that cannot be
-          # ignored is something regenerating the baselines would not help with, so it is reported
-          # plainly instead.
-          ignore_errors=$( jq '[ .files[].messages[] | select( .identifier // "" | startswith( "ignore." ) ) ] | length' "${report}" )
+          # that no longer describes the code. They are `ignore.unmatched`, where a pattern matched
+          # nothing at all, `ignore.count`, where it matched a different number of times than the entry
+          # records, and `ignore.unmatchedLine` and `ignore.unmatchedIdentifier`, where an
+          # `@phpstan-ignore` annotation matched nothing. These are named rather than matched by the
+          # `ignore.` prefix, because it also covers errors about how an annotation is written, such as
+          # `ignore.noComment` for one without a reason. Any other error that cannot be ignored is
+          # something `--fix` would not help with, so it is reported plainly instead.
+          ignore_errors=$( jq '[ .files[].messages[] | select( .identifier | IN( "ignore.unmatched", "ignore.count", "ignore.unmatchedLine", "ignore.unmatchedIdentifier" ) ) ] | length' "${report}" )
 
           # The summary is Markdown, and its code spans and fences are written literally, so the
           # heredoc is quoted to keep the backticks out of the shell's hands. The links are

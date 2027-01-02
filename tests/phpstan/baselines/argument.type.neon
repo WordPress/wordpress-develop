@@ -294,7 +294,7 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/template.php
 		-
-			message: '#^Parameter \#3 \$overwrite of method WP_Filesystem_Base\:\:copy\(\) expects bool, int given\.$#'
+			message: '#^Parameter \#3 \$overwrite of method WP_Filesystem_Base\<array\<string, mixed\>\>\:\:copy\(\) expects bool, int given\.$#'
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-admin/includes/update-core.php

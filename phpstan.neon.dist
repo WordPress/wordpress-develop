@@ -48,6 +48,11 @@ parameters:
 	level: 5
 	reportUnmatchedIgnoredErrors: true
 
+	# Require each inline @phpstan-ignore to say why the error is ignored, in parentheses after
+	# its identifier, so that it is not mistaken for work left to do.
+	# https://phpstan.org/user-guide/ignoring-errors#ignoring-in-code-using-phpdocs
+	reportIgnoresWithoutComments: true
+
 
 	# The following ignored errors are not intended to be fixed, as distinct from the baselines
 	# included above.
