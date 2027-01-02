@@ -300,15 +300,9 @@ $editor_settings = array(
 $editor_settings['__experimentalAdditionalBlockPatterns']          = WP_Block_Patterns_Registry::get_instance()->get_all_registered( true );
 $editor_settings['__experimentalAdditionalBlockPatternCategories'] = WP_Block_Pattern_Categories_Registry::get_instance()->get_all_registered( true );
 
-$autosave = wp_get_post_autosave( $post->ID );
-if ( $autosave ) {
-	if ( mysql2date( 'U', $autosave->post_modified_gmt, false ) > mysql2date( 'U', $post->post_modified_gmt, false ) ) {
-		$editor_settings['autosave'] = array(
-			'editLink' => get_edit_post_link( $autosave->ID ),
-		);
-	} else {
-		wp_delete_post_revision( $autosave->ID );
-	}
+$autosave_setting = wp_get_block_editor_autosave( $post );
+if ( $autosave_setting ) {
+	$editor_settings['autosave'] = $autosave_setting;
 }
 
 if ( ! empty( $post_type_object->template ) ) {

@@ -2688,3 +2688,89 @@ function _enable_content_editor_for_navigation_post_type( $post ) {
 
 	add_post_type_support( $post_type, 'editor' );
 }
+
+/**
+ * Resolves the block editor autosave setting for a post and user.
+ *
+ * Preserves a newer autosave when its revisioned fields or revisioned meta
+ * differ from the current post. Preserves an older differing autosave when
+ * another user saved the post more recently (for example after taking over
+ * editing), while deleting older autosaves superseded by the same user's save
+ * or autosaves whose content already matches the post.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Post|int $post    Post object or ID being edited.
+ * @param int         $user_id Optional. User ID to check autosaves for. Defaults to the current user.
+ * @return array{editLink: string|null}|null Autosave setting array with 'editLink', or null if no differing autosave exists.
+ */
+function wp_get_block_editor_autosave( $post, $user_id = 0 ) {
+	$post = get_post( $post );
+	if ( ! $post ) {
+		return null;
+	}
+
+	if ( ! $user_id ) {
+		$user_id = get_current_user_id();
+	}
+
+	$autosave = wp_get_post_autosave( $post->ID, $user_id );
+	if ( ! $autosave ) {
+		return null;
+	}
+
+	$autosave_is_newer = mysql2date( 'U', $autosave->post_modified_gmt, false ) > mysql2date( 'U', $post->post_modified_gmt, false );
+
+	if ( ! $autosave_is_newer ) {
+		$revisions       = wp_get_post_revisions(
+			$post->ID,
+			array(
+				'name'          => $post->ID . '-revision-v1',
+				'numberposts'   => 1,
+				'no_found_rows' => true,
+			)
+		);
+		$latest_revision = $revisions ? reset( $revisions ) : null;
+
+		if (
+			$latest_revision instanceof WP_Post &&
+			(int) $latest_revision->post_author === (int) $user_id &&
+			mysql2date( 'U', $latest_revision->post_date_gmt, false ) > mysql2date( 'U', $autosave->post_modified_gmt, false )
+		) {
+			wp_delete_post_revision( $autosave->ID );
+			return null;
+		}
+	}
+
+	$autosave_is_different = false;
+	$fields                = array_intersect(
+		array_keys( _wp_post_revision_fields( $post ) ),
+		array_keys( _wp_post_revision_fields( $autosave ) )
+	);
+
+	foreach ( $fields as $field ) {
+		$autosave_value = $autosave->$field;
+		$post_value     = $post->$field;
+		if (
+			normalize_whitespace( is_string( $autosave_value ) ? $autosave_value : '' ) !==
+			normalize_whitespace( is_string( $post_value ) ? $post_value : '' )
+		) {
+			$autosave_is_different = true;
+			break;
+		}
+	}
+
+	if ( ! $autosave_is_different ) {
+		$autosave_is_different = wp_check_revisioned_meta_fields_have_changed( false, $autosave, $post );
+	}
+
+	if ( $autosave_is_different ) {
+		return array(
+			'editLink' => get_edit_post_link( $autosave->ID ),
+		);
+	}
+
+	wp_delete_post_revision( $autosave->ID );
+
+	return null;
+}
