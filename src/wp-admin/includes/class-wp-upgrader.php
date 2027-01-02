@@ -226,6 +226,7 @@ class WP_Upgrader {
 
 		$this->strings['no_package']           = __( 'Package not available.' );
 		$this->strings['download_failed']      = __( 'Download failed.' );
+		$this->strings['downloading_updates']  = __( 'Downloading updates&#8230;' );
 		$this->strings['installing_package']   = __( 'Installing the latest version&#8230;' );
 		$this->strings['no_files']             = __( 'The package contains no files.' );
 		$this->strings['folder_exists']        = __( 'Destination folder already exists.' );
@@ -485,6 +486,8 @@ class WP_Upgrader {
 			if ( function_exists( 'set_time_limit' ) ) {
 				set_time_limit( 300 );
 			}
+
+			$this->skin->feedback( 'downloading_updates' );
 
 			$downloads = download_url_multiple( $urls_to_download );
 		}
