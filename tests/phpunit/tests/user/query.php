@@ -1908,6 +1908,51 @@ class Tests_User_Query extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 67258
+	 *
+	 * @dataProvider data_multiple_capabilities_of_the_same_role
+	 *
+	 * @param string|string[] $capability Capabilities to query.
+	 */
+	public function test_get_multiple_capabilities_should_match_users_whose_role_has_each_capability( $capability ) {
+		$wp_user_search = new WP_User_Query(
+			array(
+				'capability' => $capability,
+				'fields'     => 'ID',
+			)
+		);
+
+		// The administrator created during the installation has the ID 1.
+		$expected = array_merge( array( 1 ), self::$admin_ids, self::$editor_ids, self::$author_ids );
+
+		$this->assertSameSets( $expected, array_map( 'intval', $wp_user_search->get_results() ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ capability: string|string[] }>
+	 */
+	public static function data_multiple_capabilities_of_the_same_role() {
+		return array(
+			'array'                  => array( 'capability' => array( 'edit_posts', 'publish_posts' ) ),
+			'array in reverse order' => array( 'capability' => array( 'publish_posts', 'edit_posts' ) ),
+			'comma-separated string' => array( 'capability' => 'edit_posts,publish_posts' ),
+			'three capabilities'     => array( 'capability' => array( 'read', 'edit_posts', 'publish_posts' ) ),
+		);
+	}
+
+	/**
+	 * @ticket 67258
+	 */
+	public function test_repeated_capabilities_should_not_change_the_query() {
+		$query          = new WP_User_Query( array( 'capability' => 'edit_posts,publish_posts' ) );
+		$query_repeated = new WP_User_Query( array( 'capability' => 'edit_posts,publish_posts,edit_posts' ) );
+
+		$this->assertSame( $query->request, $query_repeated->request );
+	}
+
+	/**
 	 * @ticket 16841
 	 */
 	public function test_get_multiple_capabilities_should_only_match_users_who_have_each_capability_added_to_user() {

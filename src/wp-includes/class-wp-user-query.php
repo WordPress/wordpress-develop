@@ -468,6 +468,8 @@ class WP_User_Query {
 			} elseif ( is_string( $qv['capability'] ) ) {
 				$capabilities = array_map( 'trim', explode( ',', $qv['capability'] ) );
 			}
+
+			$capabilities = array_unique( $capabilities );
 		}
 
 		$capability__in = array();
@@ -489,7 +491,6 @@ class WP_User_Query {
 			foreach ( $capabilities as $cap ) {
 				if ( in_array( $cap, $role_caps, true ) ) {
 					$caps_with_roles[ $cap ][] = $role;
-					break;
 				}
 			}
 
