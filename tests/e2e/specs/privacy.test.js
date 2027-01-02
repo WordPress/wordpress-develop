@@ -123,6 +123,10 @@ test( 'copies suggested policy text without tutorial or toolbar text', async ( {
 	} );
 	// Keep the notice's dismissal timer from racing the second copy on slow runners.
 	await page.clock.pauseAt( new Date( '2026-01-01T01:00:00Z' ) );
+	// Let the label receive the first click, as it does when other styles override `pointer-events`.
+	const labelPointerEvents = await page.addStyleTag( {
+		content: '.privacy-text-copy span { pointer-events: auto !important; }',
+	} );
 	// Repeat while the success notice is visible to catch copying the toolbar into the clipboard.
 	for ( let attempt = 0; attempt < 2; attempt++ ) {
 		await page.evaluate( () =>
@@ -132,8 +136,16 @@ test( 'copies suggested policy text without tutorial or toolbar text', async ( {
 			await expect(
 				panel.getByText( 'Copied!', { exact: true } )
 			).toBeVisible();
+			// Restore the default pointer behavior, so the second click lands on the button.
+			await labelPointerEvents.evaluate( ( style ) => style.remove() );
+			await copyButton.click();
+		} else {
+			// The notice is still hidden, so this also checks that the label click shows it.
+			await expect(
+				panel.getByText( 'Copied!', { exact: true } )
+			).toBeHidden();
+			await copyButton.locator( 'span[aria-hidden="true"]' ).click();
 		}
-		await copyButton.click();
 		await expect(
 			panel.getByText( 'Copied!', { exact: true } )
 		).toBeVisible();
