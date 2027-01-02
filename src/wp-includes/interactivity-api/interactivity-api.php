@@ -88,7 +88,7 @@ function wp_interactivity_config( string $store_namespace, array $config = array
  *
  * This helper function simplifies the creation of `data-wp-context` directives
  * by providing a way to pass an array of data, which encodes into a JSON string
- * safe for direct use as a HTML attribute value.
+ * safe for direct use as an HTML attribute value.
  *
  * Example:
  *

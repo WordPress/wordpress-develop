@@ -2719,9 +2719,9 @@ function _local_storage_notice() {
 }
 
 /**
- * Outputs a HTML element with a star rating for a given rating.
+ * Outputs an HTML element with a star rating for a given rating.
  *
- * Outputs a HTML element with the star rating exposed on a 0..5 scale in
+ * Outputs an HTML element with the star rating exposed on a 0..5 scale in
  * half star increments (ie. 1, 1.5, 2 stars). Optionally, if specified, the
  * number of ratings may also be displayed by passing the $number parameter.
  *
