@@ -551,6 +551,118 @@ class WP_Upgrader {
 	}
 
 	/**
+	 * Temporarily removes the default `upgrader_process_complete` actions so bulk
+	 * installers can fire the hook per item and run the defaults once afterward.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return array List of removed actions with their original priority and argument count.
+	 *
+	 * @phpstan-return list<array{callback: callable, priority: int, accepted_args: int}>
+	 */
+	protected function defer_default_process_complete_actions(): array {
+		$defaults = array(
+			array(
+				'callback'      => 'wp_version_check',
+				'accepted_args' => 0,
+			),
+			array(
+				'callback'      => 'wp_update_plugins',
+				'accepted_args' => 0,
+			),
+			array(
+				'callback'      => 'wp_update_themes',
+				'accepted_args' => 0,
+			),
+			array(
+				'callback'      => array( 'Language_Pack_Upgrader', 'async_upgrade' ),
+				'accepted_args' => 1,
+			),
+		);
+
+		$deferred = array();
+		foreach ( $defaults as $action ) {
+			$priority = has_action( 'upgrader_process_complete', $action['callback'] );
+			if ( is_int( $priority ) ) {
+				remove_action( 'upgrader_process_complete', $action['callback'], $priority );
+				$deferred[] = array(
+					'callback'      => $action['callback'],
+					'priority'      => $priority,
+					'accepted_args' => $action['accepted_args'],
+				);
+			}
+		}
+
+		return $deferred;
+	}
+
+	/**
+	 * Re-attaches actions removed by defer_default_process_complete_actions()
+	 * and optionally invokes them once in priority order.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @global string[] $wp_current_filter Stores the list of current filters with the current one last.
+	 *
+	 * @param array $deferred Actions returned by {@see WP_Upgrader::defer_default_process_complete_actions()}.
+	 * @param bool  $invoke   Whether to invoke the restored actions once.
+	 *
+	 * @phpstan-param list<array{callback: callable, priority: int, accepted_args: int}> $deferred
+	 */
+	protected function restore_default_process_complete_actions( array $deferred, bool $invoke ): void {
+		global $wp_current_filter;
+
+		if ( empty( $deferred ) ) {
+			return;
+		}
+
+		$indexed = array();
+		foreach ( $deferred as $order => $action ) {
+			$indexed[] = array(
+				'order'  => $order,
+				'action' => $action,
+			);
+		}
+
+		usort(
+			$indexed,
+			static function ( array $a, array $b ): int {
+				return array( $a['action']['priority'], $a['order'] ) <=> array( $b['action']['priority'], $b['order'] );
+			}
+		);
+
+		foreach ( $indexed as $entry ) {
+			$action = $entry['action'];
+			add_action( 'upgrader_process_complete', $action['callback'], $action['priority'], $action['accepted_args'] );
+		}
+
+		if ( ! $invoke ) {
+			return;
+		}
+
+		/*
+		 * Push 'upgrader_process_complete' onto the current filter stack so callbacks
+		 * inspecting current_filter() (such as wp_update_plugins(), wp_update_themes(),
+		 * and Language_Pack_Upgrader::bulk_upgrade()) behave as they do when invoked
+		 * via do_action(), without re-firing third-party listeners.
+		 */
+		$wp_current_filter[] = 'upgrader_process_complete';
+
+		try {
+			foreach ( $indexed as $entry ) {
+				$action = $entry['action'];
+				if ( 0 === $action['accepted_args'] ) {
+					call_user_func( $action['callback'] );
+				} else {
+					call_user_func( $action['callback'], $this );
+				}
+			}
+		} finally {
+			array_pop( $wp_current_filter );
+		}
+	}
+
+	/**
 	 * Removes and returns the first queued prefetch entry matching a download_package() call.
 	 *
 	 * @since 7.3.0
