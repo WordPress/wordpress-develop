@@ -3601,6 +3601,10 @@ function wp_ajax_save_user_color_scheme() {
 	}
 
 	$previous_color_scheme = get_user_meta( get_current_user_id(), 'admin_color', true );
+	if ( ! isset( $_wp_admin_css_colors[ $previous_color_scheme ] ) ) {
+		$previous_color_scheme = 'modern';
+	}
+
 	update_user_meta( get_current_user_id(), 'admin_color', $color_scheme );
 
 	wp_send_json_success(

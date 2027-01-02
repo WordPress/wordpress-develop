@@ -547,13 +547,14 @@ function media_handle_sideload( $file_array, $post_id = 0, $desc = null, $post_d
  * @since 5.3.0 Formalized the existing and already documented `...$args` parameter
  *              by adding it to the function signature.
  *
- * @global string $body_id The ID attribute value for the body element.
+ * @global string $body_id              The ID attribute value for the body element.
+ * @global array  $_wp_admin_css_colors Registered admin CSS color schemes.
  *
  * @param callable $content_func Function that outputs the content.
  * @param mixed    ...$args      Optional additional parameters to pass to the callback function when it's called.
  */
 function wp_iframe( $content_func, ...$args ) {
-	global $body_id;
+	global $body_id, $_wp_admin_css_colors;
 
 	_wp_admin_html_begin();
 	?>
@@ -655,9 +656,11 @@ function wp_iframe( $content_func, ...$args ) {
 		$body_id_attr = ' id="' . $body_id . '"';
 	}
 
+	$admin_color = get_user_option( 'admin_color' );
+
 	?>
 	</head>
-	<body<?php echo $body_id_attr; ?> class="wp-core-ui no-js <?php echo 'admin-color-' . sanitize_html_class( get_user_option( 'admin_color' ), 'modern' ); ?>">
+	<body<?php echo $body_id_attr; ?> class="wp-core-ui no-js <?php echo 'admin-color-' . sanitize_html_class( isset( $_wp_admin_css_colors[ $admin_color ] ) ? $admin_color : '', 'modern' ); ?>">
 	<?php
 	wp_print_inline_script_tag(
 		<<<'JS'
