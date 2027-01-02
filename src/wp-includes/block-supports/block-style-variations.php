@@ -72,12 +72,14 @@ function wp_resolve_block_style_variation_ref_values( &$variation_data, $theme_j
  * different filter.
  *
  * @since 6.6.0
+ * @since 7.3.0 Added the `$source_block` parameter.
  * @access private
  *
- * @param array $parsed_block The parsed block.
+ * @param array      $parsed_block The parsed block.
+ * @param array|null $source_block Optional. The block before any `render_block_data` filter changed it. Default null.
  * @return array The parsed block with block style variation classname added.
  */
-function wp_render_block_style_variation_support_styles( $parsed_block ) {
+function wp_render_block_style_variation_support_styles( $parsed_block, $source_block = null ) {
 	$classes    = $parsed_block['attrs']['className'] ?? null;
 	$variations = wp_get_block_style_variation_name_from_class( $classes );
 
@@ -108,7 +110,11 @@ function wp_render_block_style_variation_support_styles( $parsed_block ) {
 	 */
 	wp_resolve_block_style_variation_ref_values( $variation_data, $theme_json );
 
-	$variation_instance = wp_unique_id( $variation . '--' );
+	/*
+	 * Name the block before any `render_block_data` filter changed it, because
+	 * other supports add counter-based classes in this filter.
+	 */
+	$variation_instance = wp_get_block_instance_class_name( $source_block ?? $parsed_block, $variation . '--' );
 	$class_name         = "is-style-$variation_instance";
 	$updated_class_name = $parsed_block['attrs']['className'] . " $class_name";
 
@@ -228,9 +234,9 @@ function wp_render_block_style_variation_class_name( $block_content, $block ) {
 
 	/*
 	 * Matches a class prefixed by `is-style`, followed by the
-	 * variation slug, then `--`, and finally an instance number.
+	 * variation slug, then `--`, a hash, and finally an instance number.
 	 */
-	preg_match( '/\bis-style-(\S+?--\d+)\b/', $block_class_name, $matches );
+	preg_match( '/\bis-style-(\S+?--[0-9a-f]+-\d+)\b/', $block_class_name, $matches );
 
 	if ( empty( $matches ) ) {
 		return $block_content;
@@ -263,7 +269,7 @@ function wp_enqueue_block_style_variation_styles() {
 // Register the block support.
 WP_Block_Supports::get_instance()->register( 'block-style-variation', array() );
 
-add_filter( 'render_block_data', 'wp_render_block_style_variation_support_styles' );
+add_filter( 'render_block_data', 'wp_render_block_style_variation_support_styles', 10, 2 );
 add_filter( 'render_block', 'wp_render_block_style_variation_class_name', 10, 2 );
 add_action( 'wp_enqueue_scripts', 'wp_enqueue_block_style_variation_styles', 1 );
 
