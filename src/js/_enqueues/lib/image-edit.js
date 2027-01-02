@@ -54,13 +54,20 @@
 				selection = this.iasapi.getSelection();
 			}
 
-			// If we don't already have a selection, select the entire image.
-			if ( 0 === selection.x1 && 0 === selection.y1 && 0 === selection.x2 && 0 === selection.y2 ) {
+			// If we don't already have a selection, select the entire image. A closed selection
+			// that started at the top left corner is all zeros too, so check the width field.
+			if ( ! $( '#imgedit-sel-width-' + postid ).val() && 0 === selection.x1 && 0 === selection.y1 && 0 === selection.x2 && 0 === selection.y2 ) {
 				this.iasapi.setSelection( 0, 0, img.innerWidth(), img.innerHeight(), true );
 				this.iasapi.setOptions( { show: true } );
 				this.iasapi.update();
 			} else {
-				this.iasapi.setSelection( startX, startY, width, height, true );
+				// The fields hold full size pixels, but the selection is set in preview pixels.
+				var sizer = this.hold.sizer;
+				startX = Math.round( startX * sizer );
+				startY = Math.round( startY * sizer );
+				width = $( '#imgedit-sel-width-' + postid ).val() ? Math.round( width * sizer ) : width;
+				height = $( '#imgedit-sel-height-' + postid ).val() ? Math.round( height * sizer ) : height;
+				this.iasapi.setSelection( startX, startY, startX + width, startY + height, true );
 				this.iasapi.setOptions( { show: true } );
 				this.iasapi.update();
 			}
@@ -1012,7 +1019,18 @@
 			 * @return {void}
 			 */
 			onSelectEnd: function(img, c) {
+				var sel;
+
 				imageEdit.setCropSelection(postid, c);
+
+				// Show the position of the selection in the Starting Coordinates fields.
+				sel = $( '#imgedit-selection-' + postid ).val();
+				if ( sel ) {
+					sel = JSON.parse( sel );
+					$( '#imgedit-start-x-' + postid ).val( sel.x );
+					$( '#imgedit-start-y-' + postid ).val( sel.y );
+				}
+
 				if ( ! $('#imgedit-crop > *').is(':visible') ) {
 					imageEdit.toggleControls($('.imgedit-crop.button'));
 				}
@@ -1216,6 +1234,8 @@
 		// Clear the selection fields after rotating.
 		$( '#imgedit-sel-width-' + postid ).val( '' );
 		$( '#imgedit-sel-height-' + postid ).val( '' );
+		$( '#imgedit-start-x-' + postid ).val( '0' );
+		$( '#imgedit-start-y-' + postid ).val( '0' );
 		this.currentCropSelection = null;
 	},
 
@@ -1243,6 +1263,8 @@
 		// Clear the selection fields after flipping.
 		$( '#imgedit-sel-width-' + postid ).val( '' );
 		$( '#imgedit-sel-height-' + postid ).val( '' );
+		$( '#imgedit-start-x-' + postid ).val( '0' );
+		$( '#imgedit-start-y-' + postid ).val( '0' );
 		this.currentCropSelection = null;
 	},
 
@@ -1396,12 +1418,14 @@
 				x1 = 0;
 				x2 = imgw;
 				elX.val( Math.min( this.hold.w, Math.round( x2 / sizer ) ) );
+				elX1.val( 0 );
 			}
 
 			if ( y2 > imgh ) {
 				y1 = 0;
 				y2 = imgh;
 				elY.val( Math.min( this.hold.h, Math.round( y2 / sizer ) ) );
+				elY1.val( 0 );
 			}
 
 			ias.setSelection( x1, y1, x2, y2 );
