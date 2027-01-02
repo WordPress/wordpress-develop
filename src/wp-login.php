@@ -402,7 +402,7 @@ function login_footer( $input_id = '' ) {
 					wp_dropdown_languages( apply_filters( 'login_language_dropdown_args', $args ) );
 					?>
 
-					<?php if ( isset( $_GET['redirect_to'] ) && '' !== $_GET['redirect_to'] ) { ?>
+					<?php if ( isset( $_GET['redirect_to'] ) && is_string( $_GET['redirect_to'] ) && '' !== $_GET['redirect_to'] ) { ?>
 						<input type="hidden" name="redirect_to" value="<?php echo sanitize_url( $_GET['redirect_to'] ); ?>" />
 					<?php } ?>
 
@@ -784,7 +784,7 @@ switch ( $action ) {
 		break;
 
 	case 'postpass':
-		$redirect_to = $_POST['redirect_to'] ?? wp_get_referer();
+		$redirect_to = isset( $_POST['redirect_to'] ) && is_string( $_POST['redirect_to'] ) ? $_POST['redirect_to'] : wp_get_referer();
 
 		if ( ! isset( $_POST['post_password'] ) || ! is_string( $_POST['post_password'] ) ) {
 			wp_safe_redirect( $redirect_to );
@@ -991,12 +991,12 @@ switch ( $action ) {
 			exit;
 		}
 
-		if ( isset( $_COOKIE[ $rp_cookie ] ) && 0 < strpos( $_COOKIE[ $rp_cookie ], ':' ) ) {
+		if ( isset( $_COOKIE[ $rp_cookie ] ) && is_string( $_COOKIE[ $rp_cookie ] ) && 0 < strpos( $_COOKIE[ $rp_cookie ], ':' ) ) {
 			list( $rp_login, $rp_key ) = explode( ':', wp_unslash( $_COOKIE[ $rp_cookie ] ), 2 );
 
 			$user = check_password_reset_key( $rp_key, $rp_login );
 
-			if ( isset( $_POST['pass1'] ) && ! hash_equals( $rp_key, $_POST['rp_key'] ) ) {
+			if ( isset( $_POST['pass1'] ) && ( ! isset( $_POST['rp_key'] ) || ! is_string( $_POST['rp_key'] ) || ! hash_equals( $rp_key, $_POST['rp_key'] ) ) ) {
 				$user = false;
 			}
 		} else {
@@ -1022,6 +1022,13 @@ switch ( $action ) {
 		}
 
 		$errors = new WP_Error();
+
+		// Treat password fields that are not strings, such as arrays, as empty.
+		foreach ( array( 'pass1', 'pass2' ) as $password_field ) {
+			if ( isset( $_POST[ $password_field ] ) && ! is_string( $_POST[ $password_field ] ) ) {
+				$_POST[ $password_field ] = '';
+			}
+		}
 
 		// Check if password is one or all empty spaces.
 		if ( ! empty( $_POST['pass1'] ) ) {
