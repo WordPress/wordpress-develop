@@ -1599,7 +1599,13 @@ class Tests_Blocks_Register extends WP_UnitTestCase {
 	 * @param array $block_styles Array of block styles to test.
 	 */
 	public function test_register_block_style_name_contains_spaces( array $block_styles ) {
-		register_block_style( 'core/query', $block_styles );
+		$result = register_block_style( 'core/query', $block_styles );
+
+		$this->assertFalse( $result, 'Registering a block style with spaces in its name should fail.' );
+		$this->assertFalse(
+			WP_Block_Styles_Registry::get_instance()->is_registered( 'core/query', $block_styles['name'] ),
+			'A block style with spaces in its name should not be registered.'
+		);
 	}
 
 	/**
