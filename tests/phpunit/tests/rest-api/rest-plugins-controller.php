@@ -400,6 +400,43 @@ class WP_REST_Plugins_Controller_Test extends WP_Test_REST_Controller_Testcase {
 	}
 
 	/**
+	 * Tests that a plugin name containing a NUL byte is rejected.
+	 *
+	 * PHP 8.6 throws a ValueError from file_exists() for such a path.
+	 *
+	 * @ticket 66978
+	 *
+	 * @dataProvider data_plugin_with_nul_byte
+	 *
+	 * @param string $method HTTP method.
+	 * @param string $plugin Plugin name containing a NUL byte.
+	 */
+	public function test_item_routes_reject_plugin_with_nul_byte( $method, $plugin ) {
+		wp_set_current_user( self::$super_admin );
+
+		$request  = new WP_REST_Request( $method, self::BASE . '/' . $plugin );
+		$response = rest_do_request( $request );
+
+		$this->assertErrorResponse( 'rest_invalid_param', $response, 400 );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_plugin_with_nul_byte() {
+		return array(
+			'GET, NUL byte in file name'         => array( 'GET', "a\0b" ),
+			'GET, NUL byte in directory name'    => array( 'GET', "a\0b/plugin" ),
+			'PUT, NUL byte in file name'         => array( 'PUT', "a\0b" ),
+			'PUT, NUL byte in directory name'    => array( 'PUT', "a\0b/plugin" ),
+			'DELETE, NUL byte in file name'      => array( 'DELETE', "a\0b" ),
+			'DELETE, NUL byte in directory name' => array( 'DELETE', "a\0b/plugin" ),
+		);
+	}
+
+	/**
 	 * @ticket 50321
 	 */
 	public function test_create_item() {
