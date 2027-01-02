@@ -92,6 +92,10 @@ function wp_tests_wpdb_schema( wpdb $wpdb, string $unknown ): void {
 	assertType( 'list<mixed>|null', $wpdb->get_row( "SELECT * FROM $wpdb->users", ARRAY_N ) );
 	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT * FROM $wpdb->users", 10 ) );
 
+	// But a column the query names is there, or else the query fails.
+	assertType( '(object{ID: decimal-int-string, spam: decimal-int-string}&stdClass)|null', $wpdb->get_row( "SELECT ID, spam FROM $wpdb->users" ) );
+	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT spam FROM $wpdb->users" ) );
+
 	// The columns of a table which is not a core table are unknown.
 	assertType( '(object{foo: string|null, c: decimal-int-string}&stdClass)|null', $wpdb->get_row( "SELECT foo, COUNT(*) AS c FROM {$wpdb->prefix}custom" ) );
 	assertType( 'stdClass|null', $wpdb->get_row( "SELECT * FROM {$wpdb->prefix}custom" ) );

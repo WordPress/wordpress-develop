@@ -571,11 +571,12 @@ final class WpdbSelectParser {
 		if ( null !== $column_ref ) {
 			list( $qualifier, $name ) = $column_ref;
 			$column                   = $this->find_column( $tables, $qualifier, $name );
+			// A column not all sites have is not optional when named, since without it the query fails.
 			return array(
 				array(
 					'name'     => self::get_known_name( $alias ?? $name ),
 					'type'     => null !== $column ? $column['type'] : 'string|null',
-					'optional' => null !== $column && $column['optional'],
+					'optional' => false,
 				),
 			);
 		}
