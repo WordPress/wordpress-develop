@@ -1012,4 +1012,126 @@ class Tests_Query extends WP_UnitTestCase {
 		$query    = new WP_Query( array( 'post__in' => $post_ids ) );
 		return $query;
 	}
+
+	/**
+	 * Tests that is_front_page() and is_page() work in 'pre_get_posts' on a static front page.
+	 *
+	 * @ticket 21790
+	 *
+	 * @dataProvider data_permalink_structures
+	 *
+	 * @covers WP_Query::is_front_page
+	 * @covers WP_Query::is_page
+	 *
+	 * @param string $permalink_structure Permalink structure.
+	 */
+	public function test_static_front_page_conditionals_in_pre_get_posts( $permalink_structure ) {
+		$this->set_permalink_structure( $permalink_structure );
+
+		$front_page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$other_page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front_page_id );
+
+		$actual = array();
+		add_action(
+			'pre_get_posts',
+			static function ( $query ) use ( &$actual, $front_page_id, $other_page_id ) {
+				if ( $query->is_main_query() ) {
+					$actual = array(
+						'is_front_page' => is_front_page(),
+						'is_front'      => is_page( $front_page_id ),
+						'is_other'      => is_page( $other_page_id ),
+					);
+				}
+			}
+		);
+
+		$this->go_to( home_url( '/' ) );
+		$this->assertSame(
+			array(
+				'is_front_page' => true,
+				'is_front'      => true,
+				'is_other'      => false,
+			),
+			$actual,
+			'The static front page should be recognized.'
+		);
+
+		$this->go_to( get_permalink( $other_page_id ) );
+		$this->assertSame(
+			array(
+				'is_front_page' => false,
+				'is_front'      => false,
+				'is_other'      => true,
+			),
+			$actual,
+			'Another page should not be recognized as the front page.'
+		);
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string }>
+	 */
+	public function data_permalink_structures() {
+		return array(
+			'plain permalinks'  => array( '' ),
+			'pretty permalinks' => array( '/%postname%/' ),
+		);
+	}
+
+	/**
+	 * Tests that calling is_page() in 'pre_get_posts' does not fix the queried object too early.
+	 *
+	 * @ticket 21790
+	 *
+	 * @covers WP_Query::is_page
+	 */
+	public function test_is_page_in_pre_get_posts_should_not_store_queried_object() {
+		$page_id        = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$replacement_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+
+		add_action(
+			'pre_get_posts',
+			static function ( $query ) use ( $page_id, $replacement_id ) {
+				if ( $query->is_main_query() && $query->is_page( $page_id ) ) {
+					$query->set( 'page_id', $replacement_id );
+				}
+			}
+		);
+
+		$this->go_to( home_url( "/?page_id=$page_id" ) );
+
+		$this->assertSame( $replacement_id, get_queried_object_id(), 'The queried object should be the replacement page.' );
+		$this->assertTrue( is_page( $replacement_id ), 'is_page() should match the replacement page.' );
+		$this->assertFalse( is_page( $page_id ), 'is_page() should not match the original page.' );
+	}
+
+	/**
+	 * Tests that is_page() in 'pre_get_posts' does not match an ID that is not a page.
+	 *
+	 * @ticket 21790
+	 *
+	 * @covers WP_Query::is_page
+	 */
+	public function test_is_page_in_pre_get_posts_should_not_match_non_page() {
+		$post_id = self::factory()->post->create();
+		$actual  = null;
+
+		add_action(
+			'pre_get_posts',
+			static function ( $query ) use ( &$actual, $post_id ) {
+				if ( $query->is_main_query() ) {
+					$actual = $query->is_page( $post_id );
+				}
+			}
+		);
+
+		$this->go_to( home_url( "/?page_id=$post_id" ) );
+
+		$this->assertFalse( $actual );
+	}
 }
