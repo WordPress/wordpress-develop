@@ -369,4 +369,22 @@ class Tests_Ajax_wpAjaxReplytoComment extends WP_Ajax_UnitTestCase {
 		$this->assertSame( (string) $post_id, $comment->comment_post_ID );
 		$this->assertSame( '0', $comment->comment_parent, 'A parent on another post should be dropped.' );
 	}
+
+	/**
+	 * Tests that an array reply content is refused as empty content, not a fatal error.
+	 *
+	 * @ticket 67221
+	 */
+	public function test_array_content_is_refused_as_empty() {
+		$this->_setRole( 'administrator' );
+
+		$_POST['_ajax_nonce-replyto-comment'] = wp_create_nonce( 'replyto-comment' );
+		$_POST['content']                     = array( 'Lorem ipsum' );
+		$_POST['comment_type']                = array( 'comment' );
+		$_POST['comment_post_ID']             = self::$comment_post->ID;
+
+		$this->expectException( 'WPAjaxDieStopException' );
+		$this->expectExceptionMessage( 'Please type your comment text.' );
+		$this->_handleAjax( 'replyto-comment' );
+	}
 }
