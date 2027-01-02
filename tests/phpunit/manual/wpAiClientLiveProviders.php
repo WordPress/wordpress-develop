@@ -168,8 +168,8 @@ class Tests_AI_Client_LiveProviders extends WP_UnitTestCase {
 		wp_set_current_user( self::$admin_id );
 
 		// The request that lists the models of a provider has no timeout of its own.
-		add_filter( 'http_request_timeout', static fn () => 30 );
-		add_filter( 'wp_ai_client_default_request_timeout', static fn () => 120.0 );
+		add_filter( 'http_request_timeout', static fn (): int => 30 );
+		add_filter( 'wp_ai_client_default_request_timeout', static fn (): float => 120.0 );
 	}
 
 	/**
@@ -189,7 +189,7 @@ class Tests_AI_Client_LiveProviders extends WP_UnitTestCase {
 
 		// A model may quote a value as it is in the JSON it received, where slashes are escaped.
 		$answer  = str_replace( '\/', '/', $answer );
-		$missing = array_filter( array_column( $questions, 'answer' ), static fn ( $value ) => false === stripos( $answer, $value ) );
+		$missing = array_filter( array_column( $questions, 'answer' ), static fn ( $value ): bool => false === stripos( $answer, $value ) );
 		$context = "Model: $model. Answer: $answer";
 
 		$this->assertSameSets( $abilities, $called, "Every ability given to the model should be called. $context" );

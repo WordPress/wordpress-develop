@@ -24,9 +24,9 @@ class Functions_WpParseIdList_Test extends WP_UnitTestCase {
 		$this->assertThat(
 			$parsed_list,
 			$this->callback(
-				static fn ( array $arr ) => array_all(
+				static fn ( array $arr ): bool => array_all(
 					$arr,
-					static fn ( $v ) => is_int( $v ) && $v >= 0
+					static fn ( $v ): bool => is_int( $v ) && $v >= 0
 				)
 			),
 			'Array should contain only non-negative ints.'

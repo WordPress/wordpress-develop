@@ -1633,7 +1633,7 @@ class WP_Block_Processor {
 			return true;
 		}
 
-		return array_any( $block_type, fn( $block ) => $this->is_block_type( $block ) );
+		return array_any( $block_type, fn( $block ): bool => $this->is_block_type( $block ) );
 	}
 
 	/**

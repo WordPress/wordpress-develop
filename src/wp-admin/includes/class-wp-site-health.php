@@ -4262,7 +4262,7 @@ class WP_Site_Health {
 			'users_count'    => $wpdb->users,
 		);
 
-		return array_any( $threshold_map, fn( $table, $threshold ) => $thresholds[ $threshold ] <= $results[ $table ]->rows );
+		return array_any( $threshold_map, fn( $table, $threshold ): bool => $thresholds[ $threshold ] <= $results[ $table ]->rows );
 	}
 
 	/**

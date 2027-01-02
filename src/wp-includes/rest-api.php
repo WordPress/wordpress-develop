@@ -2243,7 +2243,7 @@ function rest_are_values_equal( $value1, $value2 ) {
 
 		return array_all(
 			$value1,
-			fn( $value, $index ) => array_key_exists( $index, $value2 ) && rest_are_values_equal( $value, $value2[ $index ] )
+			fn( $value, $index ): bool => array_key_exists( $index, $value2 ) && rest_are_values_equal( $value, $value2[ $index ] )
 		);
 	}
 

@@ -69,7 +69,7 @@ class Canonical_WpRedirectAdminLocations_Test extends WP_UnitTestCase {
 	 */
 	public function test_wp_change_password_url_filter() {
 		$custom_url = 'https://example.com/my-account/change-password/';
-		$url_filter = static fn() => $custom_url;
+		$url_filter = static fn(): string => $custom_url;
 
 		add_filter(
 			'allowed_redirect_hosts',

@@ -213,7 +213,7 @@ class Tests_Block_Supports_WpRenderElementsSupport extends WP_UnitTestCase {
 			$elements_class_name = array_first(
 				array_filter(
 					iterator_to_array( $processor->class_list() ),
-					fn( string $class_name ) => (bool) preg_match( '/^wp-elements-\d+$/', $class_name )
+					fn( string $class_name ): bool => (bool) preg_match( '/^wp-elements-\d+$/', $class_name )
 				)
 			);
 			$this->assertIsString( $elements_class_name, "Expected wp-elements class in block #$i." );

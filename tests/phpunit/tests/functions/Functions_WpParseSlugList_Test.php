@@ -24,9 +24,9 @@ class Functions_WpParseSlugList_Test extends WP_UnitTestCase {
 		$this->assertThat(
 			$parsed_list,
 			$this->callback(
-				static fn ( array $arr ) => array_all(
+				static fn ( array $arr ): bool => array_all(
 					$arr,
-					static fn ( $v ) => is_string( $v )
+					static fn ( $v ): bool => is_string( $v )
 				)
 			),
 			'Array should contain only strings.'

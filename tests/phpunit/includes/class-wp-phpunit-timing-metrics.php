@@ -109,8 +109,8 @@ final class WP_PHPUnit_Timing_Metrics {
 			'phpunit-p95-test-time'    => round( self::percentile( $test_times, 0.95 ) * 1000, 3 ),
 			'phpunit-p99-test-time'    => round( self::percentile( $test_times, 0.99 ) * 1000, 3 ),
 			'phpunit-max-test-time'    => round( max( $test_times ) * 1000, 3 ),
-			'phpunit-tests-over-500ms' => count( array_filter( $test_times, static fn ( $time ) => $time > 0.5 ) ),
-			'phpunit-tests-over-1s'    => count( array_filter( $test_times, static fn ( $time ) => $time > 1 ) ),
+			'phpunit-tests-over-500ms' => count( array_filter( $test_times, static fn ( $time ): bool => $time > 0.5 ) ),
+			'phpunit-tests-over-1s'    => count( array_filter( $test_times, static fn ( $time ): bool => $time > 1 ) ),
 		);
 	}
 

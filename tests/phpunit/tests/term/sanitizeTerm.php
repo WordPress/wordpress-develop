@@ -52,7 +52,7 @@ class Tests_Term_SanitizeTerm extends WP_UnitTestCase {
 
 		return array(
 			'Object with term_id, edit context'    => array(
-				'input_callback'       => fn() => (object) array(
+				'input_callback'       => fn(): stdClass => (object) array(
 					'term_id'     => 123,
 					'name'        => 'Test Term',
 					'description' => $description,
@@ -61,7 +61,7 @@ class Tests_Term_SanitizeTerm extends WP_UnitTestCase {
 				'expected_description' => esc_html( $description ),
 			),
 			'Object without term_id, edit context' => array(
-				'input_callback'       => fn() => (object) array(
+				'input_callback'       => fn(): stdClass => (object) array(
 					'name'        => 'Test Term',
 					'description' => $description,
 				),
@@ -69,7 +69,7 @@ class Tests_Term_SanitizeTerm extends WP_UnitTestCase {
 				'expected_description' => esc_html( $description ),
 			),
 			'Array with term_id, edit context'     => array(
-				'input_callback'       => fn() => array(
+				'input_callback'       => fn(): array => array(
 					'term_id'     => 123,
 					'name'        => 'Test Term',
 					'description' => $description,
@@ -78,7 +78,7 @@ class Tests_Term_SanitizeTerm extends WP_UnitTestCase {
 				'expected_description' => esc_html( $description ),
 			),
 			'Array without term_id, edit context'  => array(
-				'input_callback'       => fn() => array(
+				'input_callback'       => fn(): array => array(
 					'name'        => 'Test Term',
 					'description' => $description,
 				),
@@ -86,7 +86,7 @@ class Tests_Term_SanitizeTerm extends WP_UnitTestCase {
 				'expected_description' => esc_html( $description ),
 			),
 			'Raw context'                          => array(
-				'input_callback'       => fn() => (object) array(
+				'input_callback'       => fn(): stdClass => (object) array(
 					'term_id'     => 123,
 					'description' => $description,
 				),
@@ -94,7 +94,7 @@ class Tests_Term_SanitizeTerm extends WP_UnitTestCase {
 				'expected_description' => $description,
 			),
 			'Display context'                      => array(
-				'input_callback'       => fn() => (object) array(
+				'input_callback'       => fn(): stdClass => (object) array(
 					'term_id'     => 123,
 					'description' => $description,
 				),
@@ -102,7 +102,7 @@ class Tests_Term_SanitizeTerm extends WP_UnitTestCase {
 				'expected_description' => "<p>$description</p>\n",
 			),
 			'Attribute context'                    => array(
-				'input_callback'       => fn() => (object) array(
+				'input_callback'       => fn(): stdClass => (object) array(
 					'term_id'     => 123,
 					'description' => $description,
 				),
@@ -110,7 +110,7 @@ class Tests_Term_SanitizeTerm extends WP_UnitTestCase {
 				'expected_description' => esc_attr( "<p>$description</p>\n" ),
 			),
 			'JS context'                           => array(
-				'input_callback'       => fn() => (object) array(
+				'input_callback'       => fn(): stdClass => (object) array(
 					'term_id'     => 123,
 					'description' => $description,
 				),

@@ -539,7 +539,7 @@ class WP_Styles extends WP_Dependencies {
 			return true;
 		}
 
-		return array_any( (array) $this->default_dirs, fn( $test ) => str_starts_with( $src, $test ) );
+		return array_any( (array) $this->default_dirs, fn( $test ): bool => str_starts_with( $src, $test ) );
 	}
 
 	/**
