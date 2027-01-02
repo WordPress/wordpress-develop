@@ -528,9 +528,28 @@ class WP {
 			// Make a timestamp for our most recent modification.
 			$wp_modified_timestamp = strtotime( $wp_last_modified );
 
+			/*
+			 * If-None-Match may hold a comma-separated list of entity tags, and uses
+			 * weak comparison, so a weak tag such as W/"..." also matches.
+			 */
+			$etag_matches = false;
+			if ( $client_etag ) {
+				foreach ( explode( ',', $client_etag ) as $candidate_etag ) {
+					$candidate_etag = trim( $candidate_etag );
+					if ( str_starts_with( $candidate_etag, 'W/' ) ) {
+						$candidate_etag = substr( $candidate_etag, 2 );
+					}
+
+					if ( $candidate_etag === $wp_etag ) {
+						$etag_matches = true;
+						break;
+					}
+				}
+			}
+
 			if ( ( $client_last_modified && $client_etag )
-				? ( ( $client_modified_timestamp >= $wp_modified_timestamp ) && ( $client_etag === $wp_etag ) )
-				: ( ( $client_modified_timestamp >= $wp_modified_timestamp ) || ( $client_etag === $wp_etag ) )
+				? ( ( $client_modified_timestamp >= $wp_modified_timestamp ) && $etag_matches )
+				: ( ( $client_modified_timestamp >= $wp_modified_timestamp ) || $etag_matches )
 			) {
 				$status        = 304;
 				$exit_required = true;
