@@ -118,6 +118,36 @@ class Tests_Ajax_wpAjaxHealthCheckSiteStatusResult extends WP_Ajax_UnitTestCase 
 	}
 
 	/**
+	 * A complete run from the Site Health screen drops results of tests that are no longer registered.
+	 *
+	 * @ticket 67149
+	 */
+	public function test_posting_counts_and_results_drops_unregistered_tests(): void {
+		WP_Site_Health::update_site_status_detail(
+			array(
+				'deactivated_plugin' => array( 'status' => 'critical' ),
+				'loopback_requests'  => array( 'status' => 'recommended' ),
+			)
+		);
+
+		$this->set_user_with_site_health_capability();
+		$_POST['_wpnonce'] = wp_create_nonce( self::ACTION );
+		$_POST['counts']   = array(
+			'good'        => 1,
+			'recommended' => 0,
+			'critical'    => 0,
+		);
+		$_POST['results']  = wp_slash( wp_json_encode( array( 'php_version' => array( 'status' => 'good' ) ) ) );
+
+		$this->assertTrue( $this->dispatch_result_request()['success'], 'The request should succeed.' );
+		$this->assertSame(
+			array( 'loopback_requests', 'php_version' ),
+			array_keys( WP_Site_Health::get_site_status_detail()['results'] ),
+			'Only the result of the unregistered test should be dropped.'
+		);
+	}
+
+	/**
 	 * Posting only the results updates the detailed cache without changing the latest-run counts.
 	 *
 	 * @ticket 65232

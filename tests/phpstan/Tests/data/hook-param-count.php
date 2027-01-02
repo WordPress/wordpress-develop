@@ -156,3 +156,9 @@ $value = apply_filters_ref_array( 'ref_array_filter_long', array( $value, $conte
  * @param string $value Value.
  */
 do_action_deprecated( 'deprecated_action_long', array( $value, $context ), '6.0.0' );
+
+/** This action is documented in wp-includes/canonical.php */
+do_action( "edit_item_{$type}", $type );
+
+/** This action is documented in wp-includes/canonical.php */
+do_action( "edit_item_{$type}", $type, $context );

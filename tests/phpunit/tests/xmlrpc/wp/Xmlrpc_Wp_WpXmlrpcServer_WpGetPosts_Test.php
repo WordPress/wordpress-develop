@@ -121,8 +121,6 @@ class Xmlrpc_Wp_WpXmlrpcServer_WpGetPosts_Test extends WP_XMLRPC_UnitTestCase {
 		$this->assertNotIXRError( $results3 );
 		$this->assertCount( 1, $results3 );
 		$this->assertSame( (string) $post->ID, $results3[0]['post_id'] );
-
-		_unregister_post_type( $cpt_name );
 	}
 
 	public function test_fields() {

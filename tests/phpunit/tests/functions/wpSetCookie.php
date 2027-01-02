@@ -111,4 +111,40 @@ class Tests_Functions_WpSetCookie extends WP_UnitTestCase {
 
 		$this->assertSame( 'None', $this->sent_cookies[0]['options']['samesite'] );
 	}
+
+	/**
+	 * Tests that a cookie is removed with the Secure option on an HTTPS request.
+	 *
+	 * Browsers ignore a cookie with `SameSite=None` that is not secure, so without
+	 * the option the cookie would not be removed.
+	 *
+	 * @ticket 37000
+	 *
+	 * @dataProvider data_wp_remove_cookie_secure
+	 *
+	 * @param string $https    Value of `$_SERVER['HTTPS']`.
+	 * @param array  $options  Options passed to wp_remove_cookie().
+	 * @param bool   $expected Expected Secure option.
+	 */
+	public function test_wp_remove_cookie_secure( string $https, array $options, bool $expected ): void {
+		$_SERVER['HTTPS'] = $https;
+		add_filter( 'send_cookie', array( $this, 'filter_capture_cookie' ), 10, 4 );
+
+		wp_remove_cookie( 'test_cookie', $options );
+
+		$this->assertSame( $expected, $this->sent_cookies[0]['options']['secure'] ?? null );
+	}
+
+	/**
+	 * Data provider for test_wp_remove_cookie_secure().
+	 *
+	 * @return array<string, array{ 0: string, 1: array<string, bool>, 2: bool }>
+	 */
+	public static function data_wp_remove_cookie_secure(): array {
+		return array(
+			'HTTPS request'                  => array( 'on', array(), true ),
+			'HTTP request'                   => array( 'off', array(), false ),
+			'HTTPS request, option is false' => array( 'on', array( 'secure' => false ), false ),
+		);
+	}
 }

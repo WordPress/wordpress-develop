@@ -259,7 +259,7 @@ parameters:
 			count: 1
 			path: ../../../src/wp-admin/includes/nav-menu.php
 		-
-			message: '#^Parameter \#7 \$callback_args of function add_meta_box expects array\|null, WP_Post_Type given\.$#'
+			message: '#^Parameter \#7 \$callback_args of function add_meta_box expects array\|null, WP_Post_Type\|WP_Taxonomy given\.$#'
 			identifier: argument.type
 			count: 2
 			path: ../../../src/wp-admin/includes/nav-menu.php
@@ -729,16 +729,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/class-wp-customize-manager.php
 		-
-			message: '#^Parameter \#1 \$postarr of function wp_insert_post expects array\{ID\?\: int, post_author\?\: int, post_date\?\: string, post_date_gmt\?\: string, post_content\?\: string, post_content_filtered\?\: string, post_title\?\: string, post_excerpt\?\: string, \.\.\., \.\.\.\}, array\<int\<min, \-1\>\|int\<1, max\>\|string\|false\> given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/class-wp-customize-manager.php
-		-
-			message: '#^Parameter \#1 \$postarr of function wp_insert_post expects array\{ID\?\: int, post_author\?\: int, post_date\?\: string, post_date_gmt\?\: string, post_content\?\: string, post_content_filtered\?\: string, post_title\?\: string, post_excerpt\?\: string, \.\.\., \.\.\.\}, array\<string\> given\.$#'
-			identifier: argument.type
-			count: 2
-			path: ../../../src/wp-includes/class-wp-embed.php
-		-
 			message: '#^Parameter \#3 \$value of function curl_setopt expects int, string given\.$#'
 			identifier: argument.type
 			count: 1
@@ -994,11 +984,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/media.php
 		-
-			message: '#^Parameter \#5 \$text of function wp_get_attachment_link expects string\|false, bool given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/media.php
-		-
 			message: '#^Parameter \#2 \$callback of function array_walk expects callable\(decimal\-int\-string, int\<0, max\>\)\: mixed, ''clean_bookmark_cache'' given\.$#'
 			identifier: argument.type
 			count: 1
@@ -1164,7 +1149,7 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/rest-api/endpoints/class-wp-rest-global-styles-revisions-controller.php
 		-
-			message: '#^Parameter \#1 \$data_object of method WP_REST_Controller\:\:update_additional_fields_for_object\(\) expects object, array given\.$#'
+			message: '#^Parameter \#1 \$data_object of method WP_REST_Controller\:\:update_additional_fields_for_object\(\) expects object, array\<string, mixed\> given\.$#'
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php
