@@ -45,6 +45,14 @@ class Tests_Link_WpGetCanonicalUrl extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Cleans up after each test.
+	 */
+	public function tear_down() {
+		unset( $_SERVER['HTTPS'] );
+		parent::tear_down();
+	}
+
+	/**
 	 * Tests that false is returned for a non-existing post.
 	 */
 	public function test_non_existing_post() {
@@ -180,6 +188,88 @@ class Tests_Link_WpGetCanonicalUrl extends WP_UnitTestCase {
 
 		$this->assertNotFalse( $canonical_url, 'Attachment should have a canonical URL' );
 		$this->assertSame( get_attachment_link( self::$attachment_id ), $canonical_url, 'Canonical URL should match the attachment permalink' );
+	}
+
+	/**
+	 * Tests that the canonical URL uses the scheme of the home URL when the request is over HTTPS.
+	 *
+	 * @ticket 30581
+	 */
+	public function test_canonical_url_uses_home_scheme_on_ssl_request() {
+		$this->go_to( get_permalink( self::$post_id ) );
+		$expected = get_permalink( self::$post_id );
+
+		$_SERVER['HTTPS'] = 'on';
+
+		$this->assertStringStartsWith( 'https://', get_permalink( self::$post_id ), 'Permalink should use HTTPS during an SSL request.' );
+		$this->assertSame( $expected, wp_get_canonical_url( self::$post_id ), 'Canonical URL should keep the scheme of the home URL.' );
+	}
+
+	/**
+	 * Tests that the paginated canonical URL uses the scheme of the home URL when the request is over HTTPS.
+	 *
+	 * @ticket 30581
+	 */
+	public function test_paged_canonical_url_uses_home_scheme_on_ssl_request() {
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$link = trailingslashit( get_permalink( self::$post_id ) ) . user_trailingslashit( 2, 'single_paged' );
+		$this->go_to( $link );
+
+		$_SERVER['HTTPS'] = 'on';
+
+		$this->assertSame( $link, wp_get_canonical_url( self::$post_id ) );
+	}
+
+	/**
+	 * Tests that the comments paginated canonical URL uses the scheme of the home URL when the request is over HTTPS.
+	 *
+	 * @ticket 30581
+	 */
+	public function test_comments_paged_canonical_url_uses_home_scheme_on_ssl_request() {
+		global $wp_rewrite;
+
+		$cpage = 2;
+
+		$this->go_to( add_query_arg( 'cpage', $cpage, get_permalink( self::$post_id ) ) );
+
+		$expected = user_trailingslashit( trailingslashit( get_permalink( self::$post_id ) ) . $wp_rewrite->comments_pagination_base . '-' . $cpage, 'commentpaged' ) . '#comments';
+
+		$_SERVER['HTTPS'] = 'on';
+
+		$this->assertSame( $expected, wp_get_canonical_url( self::$post_id ) );
+	}
+
+	/**
+	 * Tests that the canonical URL uses HTTPS when the home URL does, even on a non-SSL request.
+	 *
+	 * @ticket 30581
+	 */
+	public function test_canonical_url_uses_https_home_scheme_on_non_ssl_request() {
+		update_option( 'home', set_url_scheme( get_option( 'home' ), 'https' ) );
+		$this->go_to( get_permalink( self::$post_id ) );
+
+		$this->assertFalse( is_ssl(), 'The request should not be over SSL.' );
+		$this->assertStringStartsWith( 'https://', wp_get_canonical_url( self::$post_id ) );
+	}
+
+	/**
+	 * Tests that rel_canonical() outputs the same URL for HTTP and HTTPS requests.
+	 *
+	 * @ticket 30581
+	 *
+	 * @covers ::rel_canonical
+	 */
+	public function test_rel_canonical_is_the_same_for_http_and_https_requests() {
+		$this->go_to( get_permalink( self::$post_id ) );
+		$http_output = get_echo( 'rel_canonical' );
+
+		$_SERVER['HTTPS'] = 'on';
+		$this->go_to( get_permalink( self::$post_id ) );
+		$https_output = get_echo( 'rel_canonical' );
+
+		$this->assertStringContainsString( 'http://', $http_output );
+		$this->assertSame( $http_output, $https_output );
 	}
 
 	/**
