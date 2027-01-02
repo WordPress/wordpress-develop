@@ -144,7 +144,7 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 	/**
 	 * Builds a run request for core/settings-update with the given ability input.
 	 *
-	 * A POST request carries the input in a JSON body, any other method in the query string.
+	 * A POST or PUT request carries the input in a JSON body, any other method in the query string.
 	 *
 	 * @param string               $method The HTTP method.
 	 * @param array<string, mixed> $input  The ability input.
@@ -152,7 +152,7 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 	 */
 	private function update_request( string $method, array $input ): WP_REST_Request {
 		$request = new WP_REST_Request( $method, self::UPDATE_RUN_ROUTE );
-		if ( 'POST' === $method ) {
+		if ( in_array( $method, array( 'POST', 'PUT' ), true ) ) {
 			$request->set_header( 'Content-Type', 'application/json' );
 			$request->set_body( wp_json_encode( array( 'input' => $input ) ) );
 		} else {
@@ -282,7 +282,7 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 		wp_set_current_user( 'subscriber' === $user ? self::$subscriber_id : 0 );
 		$before = get_option( 'blogname' );
 
-		$response = $this->server->dispatch( $this->update_request( 'POST', array( 'data' => array( 'title' => 'Changed title' ) ) ) );
+		$response = $this->server->dispatch( $this->update_request( 'PUT', array( 'data' => array( 'title' => 'Changed title' ) ) ) );
 
 		$this->assertSame( $status, $response->get_status(), 'The update should be refused with the expected status.' );
 		$this->assertSame( 'rest_ability_cannot_execute', $response->get_data()['code'], 'The error should identify the refused permission.' );
@@ -302,7 +302,7 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The update runs only through POST.
+	 * The update does not run through GET or POST.
 	 *
 	 * @ticket 64616
 	 *
@@ -325,12 +325,12 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 	/**
 	 * Data provider.
 	 *
-	 * @return array<string, array{0: string}> HTTP methods other than POST.
+	 * @return array<string, array{0: string}> HTTP methods that the update does not accept.
 	 */
 	public static function data_update_wrong_methods(): array {
 		return array(
-			'GET'    => array( 'GET' ),
-			'DELETE' => array( 'DELETE' ),
+			'GET'  => array( 'GET' ),
+			'POST' => array( 'POST' ),
 		);
 	}
 
@@ -346,7 +346,7 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 
 		$response = $this->server->dispatch(
 			$this->update_request(
-				'POST',
+				'PUT',
 				array(
 					'data' => array(
 						'title'          => 'Changed title',
@@ -371,7 +371,7 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 	public function test_update_admin_receives_saved_settings(): void {
 		$response = $this->server->dispatch(
 			$this->update_request(
-				'POST',
+				'PUT',
 				array(
 					'data' => array(
 						'title'          => 'Updated Site',
@@ -399,7 +399,7 @@ class Tests_REST_API_WpRestAbilitiesSettingsController extends WP_UnitTestCase {
 	public function test_update_null_without_default_returns_an_empty_object(): void {
 		update_option( 'blogname', 'Site to reset' );
 
-		$response = $this->server->dispatch( $this->update_request( 'POST', array( 'data' => array( 'title' => null ) ) ) );
+		$response = $this->server->dispatch( $this->update_request( 'PUT', array( 'data' => array( 'title' => null ) ) ) );
 
 		$this->assertSame( 200, $response->get_status(), 'An administrator should delete the stored value.' );
 		$this->assertSame( '{}', wp_json_encode( $response->get_data() ), 'The empty result should be sent as an empty object.' );

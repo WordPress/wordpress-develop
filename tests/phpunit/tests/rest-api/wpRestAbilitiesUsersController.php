@@ -559,17 +559,17 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A user is updated through the run route with a POST request.
+	 * A user is updated through the run route with a PUT request.
 	 *
 	 * @ticket 66720
 	 */
-	public function test_updates_a_user_with_a_post_request(): void {
+	public function test_updates_a_user_with_a_put_request(): void {
 		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
 		wp_set_current_user( self::$manager_id );
 
 		$response = $this->server->dispatch(
 			$this->write_request(
-				'POST',
+				'PUT',
 				self::UPDATE_ROUTE,
 				array(
 					'where' => array( 'id' => $user_id ),
@@ -611,7 +611,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The create and update abilities take POST requests only, and the delete ability takes
+	 * The create ability takes POST requests only, and the update and delete abilities take
 	 * DELETE and PUT requests only. A request with another method is refused.
 	 *
 	 * @ticket 66720
@@ -662,7 +662,7 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 			'create with GET'    => array( 'GET', self::CREATE_ROUTE ),
 			'create with DELETE' => array( 'DELETE', self::CREATE_ROUTE ),
 			'update with GET'    => array( 'GET', self::UPDATE_ROUTE ),
-			'update with DELETE' => array( 'DELETE', self::UPDATE_ROUTE ),
+			'update with POST'   => array( 'POST', self::UPDATE_ROUTE ),
 			'delete with GET'    => array( 'GET', self::DELETE_ROUTE ),
 			'delete with POST'   => array( 'POST', self::DELETE_ROUTE ),
 		);
@@ -747,8 +747,12 @@ class Tests_REST_API_WpRestAbilitiesUsersController extends WP_UnitTestCase {
 
 		wp_set_current_user( $callers[ $caller ] );
 
-		$method   = self::DELETE_ROUTE === $route ? 'DELETE' : 'POST';
-		$response = $this->server->dispatch( $this->write_request( $method, $route, $inputs[ $input_name ] ) );
+		$methods  = array(
+			self::CREATE_ROUTE => 'POST',
+			self::UPDATE_ROUTE => 'PUT',
+			self::DELETE_ROUTE => 'DELETE',
+		);
+		$response = $this->server->dispatch( $this->write_request( $methods[ $route ], $route, $inputs[ $input_name ] ) );
 
 		$this->assertSame( $status, $response->get_status(), "The call should be refused with status {$status}." );
 		$this->assertSame( $code, $response->get_data()['code'] ?? null, "The error code should be {$code}." );
