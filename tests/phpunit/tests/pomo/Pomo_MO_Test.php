@@ -140,7 +140,7 @@ class Pomo_MO_Test extends WP_UnitTestCase {
 		$again->import_from_file( $temp_fn );
 		unlink( $temp_fn );
 
-		$this->assertSame( count( $entries ), count( $again->entries ) );
+		$this->assertCount( count( $entries ), $again->entries );
 		foreach ( $entries as $entry ) {
 			// Keep assertEquals() because the objects are intentionally compared by value.
 			$this->assertEquals( $entry, $again->entries[ $entry->key() ] );

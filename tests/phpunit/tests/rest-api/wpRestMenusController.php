@@ -644,7 +644,7 @@ class Tests_REST_WpRestMenusController extends WP_Test_REST_Controller_Testcase 
 		$this->assertSame( $term->name, $data['name'] );
 		$this->assertSame( $term->slug, $data['slug'] );
 		$this->assertSame( $term->description, $data['description'] );
-		$this->assertFalse( isset( $data['parent'] ) );
+		$this->assertArrayNotHasKey( 'parent', $data );
 
 		$locations = get_nav_menu_locations();
 		if ( ! empty( $locations ) ) {

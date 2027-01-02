@@ -365,9 +365,9 @@ class Wp_Token_Map_WpTokenMap_Test extends WP_UnitTestCase {
 	private function get_html5_test_dataset() {
 		$html5 = self::get_test_input_array( 'HTML5' );
 
-		$this->assertSame(
+		$this->assertCount(
 			self::KNOWN_COUNT_OF_ALL_HTML5_NAMED_CHARACTER_REFERENCES,
-			count( $html5 ),
+			$html5,
 			'Found the wrong number of HTML5 named character references: confirm the entities.json file."'
 		);
 

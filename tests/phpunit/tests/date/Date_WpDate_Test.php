@@ -44,7 +44,7 @@ class Date_WpDate_Test extends WP_UnitTestCase {
 	 * @param int|float|string $timestamp Numeric timestamp.
 	 */
 	public function test_should_return_false_on_unparsable_numeric_timestamp( $timestamp ): void {
-		$this->assertTrue( is_numeric( $timestamp ), 'Expected the timestamp to pass the is_numeric() check.' );
+		$this->assertIsNumeric( $timestamp, 'Expected the timestamp to pass the is_numeric() check.' );
 		$this->assertFalse( wp_date( DATE_RFC3339, $timestamp ) ); // @phpstan-ignore argument.type (Intentionally invalid input.)
 	}
 
