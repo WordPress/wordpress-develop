@@ -32,5 +32,31 @@ test.describe( 'Settings -> General', { lock: GENERAL_SETTINGS }, () => {
 		await expect( page.locator( '#stylesheet' ) ).toHaveValue( stylesheet );
 		await expect( page.locator( '#template' ) ).toHaveValue( template );
 	} );
-} );
 
+	test( 'Submitting General Settings more than once shows a single language install spinner', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'options-general.php' );
+		await page.evaluate( () => {
+			const languageSelect = document.querySelector( '#WPLANG' );
+			if ( languageSelect ) {
+				languageSelect.add( new Option( 'Test', 'xx_XX', true, true ) );
+			}
+			document
+				.querySelector( '#submit' )
+				.form.addEventListener( 'submit', ( event ) =>
+					event.preventDefault()
+				);
+		} );
+
+		const saveButton = page.getByRole( 'button', { name: 'Save Changes' } );
+		await saveButton.click();
+		await saveButton.click();
+		await saveButton.click();
+
+		await expect( page.locator( '.language-install-spinner' ) ).toHaveCount(
+			1
+		);
+	} );
+} );
