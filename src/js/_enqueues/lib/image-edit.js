@@ -1207,11 +1207,20 @@
 	 * @return {boolean|void} Returns false if the rotate button is disabled.
 	 */
 	rotate : function(angle, postid, nonce, t) {
+		// Only quarter turns swap the image dimensions.
+		var swapDimensions = 0 !== angle % 180;
+
 		if ( $(t).hasClass('disabled') ) {
 			return false;
 		}
 		this.closePopup(t);
-		this.addStep({ 'r': { 'r': angle, 'fw': this.hold.h, 'fh': this.hold.w }}, postid, nonce);
+		this.addStep({
+			'r': {
+				'r': angle,
+				'fw': swapDimensions ? this.hold.h : this.hold.w,
+				'fh': swapDimensions ? this.hold.w : this.hold.h
+			}
+		}, postid, nonce);
 
 		// Clear the selection fields after rotating.
 		$( '#imgedit-sel-width-' + postid ).val( '' );
