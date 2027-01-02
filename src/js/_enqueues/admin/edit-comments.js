@@ -1367,6 +1367,11 @@ $( function(){
 		$( this ).attr( 'aria-expanded', 'true' );
 		commentReply.open( $el.data( 'commentId' ), $el.data( 'postId' ), action );
 	} );
+
+	// Open the form to add a comment from the Comments meta box.
+	$( '#add-new-comment' ).on( 'click', 'button', function() {
+		commentReply.addcomment( $( this ).data( 'postId' ) );
+	} );
 });
 
 })(jQuery);

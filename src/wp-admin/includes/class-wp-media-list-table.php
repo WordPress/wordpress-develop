@@ -650,7 +650,7 @@ class WP_Media_List_Table extends WP_List_Table {
 			if ( $user_can_edit ) {
 				$title = _draft_or_post_title( $post->post_parent );
 				printf(
-					'<br /><a href="#the-list" onclick="findPosts.open( \'media[]\', \'%s\' ); return false;" class="hide-if-no-js aria-button-if-js" aria-label="%s">%s</a>',
+					'<br /><a href="#the-list" data-attachment-id="%s" class="attach-to-parent hide-if-no-js aria-button-if-js" aria-label="%s">%s</a>',
 					$post->ID,
 					/* translators: %s: Attachment title. */
 					esc_attr( sprintf( __( 'Attach &#8220;%s&#8221; to existing content' ), $title ) ),
@@ -832,7 +832,7 @@ class WP_Media_List_Table extends WP_List_Table {
 			}
 
 			if ( $this->is_trash || ! EMPTY_TRASH_DAYS || ! MEDIA_TRASH ) {
-				$show_confirmation = ( ! $this->is_trash && ! MEDIA_TRASH ) ? " onclick='return showNotice.warn();'" : '';
+				$show_confirmation = ( ! $this->is_trash && ! MEDIA_TRASH ) ? ' data-confirm' : '';
 
 				$actions['delete'] = sprintf(
 					'<a href="%s" class="submitdelete aria-button-if-js"%s aria-label="%s">%s</a>',
@@ -884,7 +884,7 @@ class WP_Media_List_Table extends WP_List_Table {
 
 		if ( $this->detached && current_user_can( 'edit_post', $post->ID ) ) {
 			$actions['attach'] = sprintf(
-				'<a href="#the-list" onclick="findPosts.open( \'media[]\', \'%s\' ); return false;" class="hide-if-no-js aria-button-if-js" aria-label="%s">%s</a>',
+				'<a href="#the-list" data-attachment-id="%s" class="attach-to-parent hide-if-no-js aria-button-if-js" aria-label="%s">%s</a>',
 				$post->ID,
 				/* translators: %s: Attachment title. */
 				esc_attr( sprintf( __( 'Attach &#8220;%s&#8221; to existing content' ), $att_title ) ),
