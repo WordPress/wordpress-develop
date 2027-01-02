@@ -1335,6 +1335,37 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that no autosave is created when the data matches a post without an autosave.
+	 *
+	 * @ticket 32912
+	 *
+	 * @covers ::wp_create_post_autosave
+	 */
+	public function test_wp_create_post_autosave_should_not_create_autosave_matching_the_post() {
+		wp_set_current_user( self::$editor_id );
+
+		$post = self::factory()->post->create_and_get(
+			array(
+				'post_author' => self::$editor_id,
+				'post_status' => 'publish',
+			)
+		);
+
+		$autosave_id = wp_create_post_autosave(
+			array(
+				'post_ID'      => $post->ID,
+				'post_type'    => $post->post_type,
+				'post_title'   => $post->post_title,
+				'post_content' => $post->post_content,
+				'post_excerpt' => $post->post_excerpt,
+			)
+		);
+
+		$this->assertSame( 0, $autosave_id, 'An autosave ID should not be returned.' );
+		$this->assertFalse( wp_get_post_autosave( $post->ID, self::$editor_id ), 'An autosave should not be created.' );
+	}
+
+	/**
 	 * Test refreshed nonce for metabox loader.
 	 */
 	public function test_user_get_refreshed_metabox_nonce() {
