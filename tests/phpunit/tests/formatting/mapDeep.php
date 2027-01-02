@@ -172,6 +172,20 @@ class Tests_Formatting_MapDeep extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * @ticket 60355
+	 *
+	 * @requires PHP 8.1
+	 */
+	public function test_map_deep_should_skip_readonly_object_properties() {
+		require_once DIR_TESTDATA . '/formatting/class-readonly-property-object.php';
+
+		$object = map_deep( new WP_Tests_Readonly_Property_Object( 'a', 'x' ), array( $this, 'append_baba' ) );
+
+		$this->assertSame( 'a', $object->readonly, 'A readonly property should not be changed.' );
+		$this->assertSame( 'xbaba', $object->writable, 'Other properties should still be mapped.' );
+	}
+
 	public function append_baba( $value ) {
 		return $value . 'baba';
 	}
