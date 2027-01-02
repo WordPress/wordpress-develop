@@ -503,6 +503,32 @@ class Ai_Client_WpAiClientAbilityFunctionResolver_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that execute_ability does not run a registered ability when the AI client channel is off.
+	 *
+	 * @ticket 66911
+	 */
+	public function test_execute_ability_returns_error_when_channel_is_off() {
+		add_filter(
+			'wp_supports_abilities_channel',
+			static function ( bool $is_enabled, string $channel ): bool {
+				return 'ai_client' === $channel ? false : $is_enabled;
+			},
+			10,
+			2
+		);
+
+		$execute = new MockAction();
+		add_action( 'wp_before_execute_ability', array( $execute, 'action' ) );
+
+		$resolver = new WP_AI_Client_Ability_Function_Resolver( 'wpaiclienttests/simple' );
+		$response = $resolver->execute_ability( new FunctionCall( 'test-id', 'wpab__wpaiclienttests__simple', array() ) );
+
+		$this->assertSame( 'ability_not_found', $response->getResponse()['code'] ?? null, 'The model should get an error.' );
+		$this->assertSame( 0, $execute->get_call_count(), 'The ability should not run.' );
+		$this->assertTrue( wp_has_ability( 'wpaiclienttests/simple' ), 'The ability should stay registered.' );
+	}
+
+	/**
 	 * Tests that an empty object result is prepared for the AI client.
 	 *
 	 * @ticket 66267

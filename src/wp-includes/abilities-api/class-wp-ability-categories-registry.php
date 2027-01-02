@@ -205,8 +205,10 @@ final class WP_Ability_Categories_Registry {
 	 * The instance will be created if it does not exist yet.
 	 *
 	 * @since 6.9.0
+	 * @since 7.3.0 Returns null when the Abilities API is not supported.
 	 *
-	 * @return WP_Ability_Categories_Registry|null The main registry instance, or null when `init` action has not fired.
+	 * @return WP_Ability_Categories_Registry|null The main registry instance, or null when `init` action has not fired
+	 *                                             or the Abilities API is not supported.
 	 */
 	public static function get_instance(): ?self {
 		if ( ! did_action( 'init' ) ) {
@@ -219,6 +221,10 @@ final class WP_Ability_Categories_Registry {
 				),
 				'6.9.0'
 			);
+			return null;
+		}
+
+		if ( ! wp_supports_abilities() ) {
 			return null;
 		}
 
