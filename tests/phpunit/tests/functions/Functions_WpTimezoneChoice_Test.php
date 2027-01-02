@@ -152,4 +152,12 @@ class Functions_WpTimezoneChoice_Test extends WP_UnitTestCase {
 			'spanish optgroup Manual Offsets' => array( '<optgroup label="Compensaciones manuales" dir="auto">' ),
 		);
 	}
+
+	public function test_explicit_locale_after_switching_and_restoring(): void {
+		$this->assertStringContainsString( 'Puerto Moresby', wp_timezone_choice( '', 'es_ES' ) );
+		$this->assertTrue( switch_to_locale( 'de_DE' ) );
+		restore_current_locale();
+
+		$this->assertStringContainsString( 'Puerto Moresby', wp_timezone_choice( '', 'es_ES' ) );
+	}
 }

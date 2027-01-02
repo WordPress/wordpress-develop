@@ -7037,17 +7037,15 @@ function _wp_timezone_choice_usort_callback( $a, $b ) {
  * @return string HTML select element for timezones.
  */
 function wp_timezone_choice( $selected_zone, $locale = null ) {
-	static $mo_loaded = false, $locale_loaded = null;
-
 	$continents = array( 'Africa', 'America', 'Antarctica', 'Arctic', 'Asia', 'Atlantic', 'Australia', 'Europe', 'Indian', 'Pacific' );
 
 	// Load translations for continents and cities.
-	if ( ! $mo_loaded || $locale !== $locale_loaded ) {
-		$locale_loaded = $locale ? $locale : get_locale();
-		$mofile        = WP_LANG_DIR . '/continents-cities-' . $locale_loaded . '.mo';
+	$locale     = $locale ? $locale : get_locale();
+	$controller = WP_Translation_Controller::get_instance();
+	if ( $locale !== $controller->get_locale() || ! $controller->is_textdomain_loaded( 'continents-cities' ) ) {
+		$mofile = WP_LANG_DIR . '/continents-cities-' . $locale . '.mo';
 		unload_textdomain( 'continents-cities', true );
-		load_textdomain( 'continents-cities', $mofile, $locale_loaded );
-		$mo_loaded = true;
+		load_textdomain( 'continents-cities', $mofile, $locale );
 	}
 
 	$tz_identifiers = timezone_identifiers_list();
