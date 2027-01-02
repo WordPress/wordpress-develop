@@ -2935,6 +2935,9 @@ if ( ! function_exists( 'wp_hash_password' ) ) :
 	 *
 	 * @global PasswordHash $wp_hasher phpass object.
 	 *
+	 * @throws InvalidArgumentException If the password could not be hashed on PHP 7.4.
+	 * @throws ValueError               If the password could not be hashed on PHP 8.0+.
+	 *
 	 * @param string $password Plain text user password to hash.
 	 * @return string The hash string of the password.
 	 */
@@ -2992,16 +2995,25 @@ if ( ! function_exists( 'wp_hash_password' ) ) :
 		 */
 		$options = apply_filters( 'wp_hash_password_options', array(), $algorithm );
 
-		// Algorithms other than bcrypt don't need to use pre-hashing.
-		if ( PASSWORD_BCRYPT !== $algorithm ) {
-			return password_hash( $password, $algorithm, $options );
+		$password_to_hash = $password;
+		$prefix           = '';
+
+		if ( PASSWORD_BCRYPT === $algorithm ) {
+			// Use SHA-384 to retain entropy from a password that's longer than 72 bytes, and a `wp-sha384` key for domain separation.
+			$password_to_hash = base64_encode( hash_hmac( 'sha384', trim( $password ), 'wp-sha384', true ) );
+
+			// Add a prefix to facilitate distinguishing vanilla bcrypt hashes.
+			$prefix = '$wp';
 		}
 
-		// Use SHA-384 to retain entropy from a password that's longer than 72 bytes, and a `wp-sha384` key for domain separation.
-		$password_to_hash = base64_encode( hash_hmac( 'sha384', trim( $password ), 'wp-sha384', true ) );
+		$hash = password_hash( $password_to_hash, $algorithm, $options );
 
-		// Add a prefix to facilitate distinguishing vanilla bcrypt hashes.
-		return '$wp' . password_hash( $password_to_hash, $algorithm, $options );
+		// PHP 7.4 returns null instead of throwing a ValueError, which would otherwise store an unusable hash.
+		if ( ! is_string( $hash ) ) {
+			throw new InvalidArgumentException( __( 'The password could not be hashed.' ) );
+		}
+
+		return $prefix . $hash;
 	}
 endif;
 
