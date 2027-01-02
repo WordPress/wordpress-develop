@@ -101,12 +101,10 @@ jQuery( function( $ ) {
 		/*
 		 * When the "Install" button is disabled (e.g. the Plugin is already installed)
 		 * then we can't predict where the last focusable element is. We need to get
-		 * the tabbable elements and handle the keydown event again and again,
-		 * each time the active tab panel changes.
+		 * the tabbable elements again after the link's click handler switches
+		 * the visible panel. Listen on the tab container so that handler runs first.
 		 */
-		$( '#plugin-information-tabs a', $iframeBody ).on( 'click', function() {
-			handleTabbables();
-		});
+		$( '#plugin-information-tabs', $iframeBody ).on( 'click', 'a', handleTabbables );
 
 		// Close the modal when pressing Escape.
 		$iframeBody.on( 'keydown', function( event ) {
