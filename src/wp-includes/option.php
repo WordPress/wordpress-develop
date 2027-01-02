@@ -972,16 +972,18 @@ function update_option( $option, $value, $autoload = null, $args = array() ) {
 	if ( null !== $expected ) {
 		/*
 		 * Compare bytes in the character set of the connection, because the collation
-		 * of the column usually ignores case, accents, and trailing spaces. An empty
+		 * of the column usually ignores case, accents, and trailing spaces. MySQL compares
+		 * a hash, because a query with both values can exceed max_allowed_packet. An empty
 		 * autoload value keeps the stored one.
 		 */
+		$stored = $wpdb->is_mysql ? 'SHA2( CAST( option_value AS CHAR ), 256 )' : 'CAST( option_value AS CHAR )';
 		$result = $wpdb->query(
 			$wpdb->prepare(
-				"UPDATE $wpdb->options SET option_value = %s, autoload = COALESCE( NULLIF( %s, '' ), autoload ) WHERE option_name = %s AND CAST( option_value AS CHAR ) = CAST( %s AS BINARY )",
+				"UPDATE $wpdb->options SET option_value = %s, autoload = COALESCE( NULLIF( %s, '' ), autoload ) WHERE option_name = %s AND $stored = CAST( %s AS BINARY )", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				$serialized_value,
 				$update_args['autoload'] ?? '',
 				$option,
-				$expected
+				$wpdb->is_mysql ? hash( 'sha256', $expected ) : $expected
 			)
 		);
 	} else {
