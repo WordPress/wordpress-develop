@@ -1063,6 +1063,7 @@ function wp_nav_menu_item_taxonomy_meta_box( $data_object, $box ) {
 						'orderby'      => 'count',
 						'order'        => 'DESC',
 						'hierarchical' => false,
+						'hide_empty'   => false,
 					)
 				);
 			} else {
