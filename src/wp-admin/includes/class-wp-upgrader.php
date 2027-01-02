@@ -152,11 +152,14 @@ class WP_Upgrader {
 	/**
 	 * Package options already passed through the 'upgrader_package_options' filter.
 	 *
-	 * Consumed once by the matching WP_Upgrader::run() call so the filter is not
-	 * applied twice during a bulk upgrade, while nested run() calls remain filtered.
+	 * Stores the expected options array passed to WP_Upgrader::run() alongside the
+	 * filtered options to use in its place. Consumed once by the matching
+	 * WP_Upgrader::run() call so the filter is not applied twice during a bulk or
+	 * batched upgrade, while nested run() calls remain filtered.
 	 *
 	 * @since 7.3.0
 	 * @var array|null
+	 * @phpstan-var array{expected: array<string, mixed>, filtered: array<string, mixed>}|null
 	 */
 	private $prepared_package_options = null;
 
@@ -411,8 +414,67 @@ class WP_Upgrader {
 	 * @phpstan-return array<array-key, array<string, mixed>>
 	 */
 	protected function prefetch_packages( array $options_list, ?callable $before_item = null ): array {
-		$candidate_keys = array();
+		$batch = array();
 		foreach ( $options_list as $key => $options ) {
+			$batch[ $key ] = array(
+				'upgrader' => $this,
+				'options'  => $options,
+			);
+		}
+
+		return self::prefetch_package_batch( $batch, $before_item, false );
+	}
+
+	/**
+	 * Prefetches remote packages concurrently across separate WP_Upgrader instances.
+	 *
+	 * Intended for callers such as {@see WP_Automatic_Updater} that run one fresh
+	 * upgrader instance per item via `upgrade()`. Each entry must provide its own
+	 * WP_Upgrader instance and the exact unfiltered options array (including key
+	 * order) that `upgrade()` will pass to {@see WP_Upgrader::run()}, so the
+	 * filtered options and prefetched download are consumed without re-running
+	 * {@see 'upgrader_package_options'} or {@see 'upgrader_pre_download'}.
+	 *
+	 * Callers must invoke {@see WP_Upgrader::cleanup_prefetched_packages()} on each
+	 * upgrader instance after the batch finishes.
+	 *
+	 * @since 7.3.0
+	 * @access private
+	 *
+	 * @param array         $batch       Map of caller keys to arrays with `upgrader` and `options`.
+	 * @param callable|null $before_item Optional. Callback invoked with an item's key before its
+	 *                                   filters run, to initialize per-item upgrader/skin state.
+	 *                                   Default null.
+	 * @return array Filtered package option arrays keyed like `$batch` for the items
+	 *               passed through {@see 'upgrader_package_options'}.
+	 *
+	 * @phpstan-param array<array-key, array{upgrader: WP_Upgrader, options: array<string, mixed>}> $batch
+	 * @phpstan-param (callable(array-key): void)|null                                              $before_item
+	 * @phpstan-return array<array-key, array<string, mixed>>
+	 */
+	public static function prefetch_packages_for_upgraders( array $batch, ?callable $before_item = null ): array {
+		return self::prefetch_package_batch( $batch, $before_item, true );
+	}
+
+	/**
+	 * Shared implementation for prefetch_packages() and prefetch_packages_for_upgraders().
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array         $batch                 Map of caller keys to `upgrader` and `options` pairs.
+	 * @param callable|null $before_item           Optional callback invoked before each item's filters.
+	 * @param bool          $bind_prepared_options Whether to bind filtered options directly onto each
+	 *                                             upgrader instance for matching by raw options in run().
+	 * @return array Filtered package option arrays keyed like `$batch`.
+	 *
+	 * @phpstan-param array<array-key, array{upgrader: WP_Upgrader, options: array<string, mixed>}> $batch
+	 * @phpstan-param (callable(array-key): void)|null                                              $before_item
+	 * @phpstan-return array<array-key, array<string, mixed>>
+	 */
+	private static function prefetch_package_batch( array $batch, ?callable $before_item, bool $bind_prepared_options ): array {
+		$candidate_keys = array();
+		foreach ( $batch as $key => $item ) {
+			$options = $item['options'];
 			if ( isset( $options['package'] ) && is_string( $options['package'] ) && preg_match( '!^https?://!i', $options['package'] ) ) {
 				$candidate_keys[] = $key;
 			}
@@ -427,10 +489,25 @@ class WP_Upgrader {
 		 * implementation, which would leave prefetched files unused, download packages
 		 * twice, or apply 'upgrader_package_options' and 'upgrader_pre_download' twice.
 		 */
-		if (
-			self::class !== ( new ReflectionMethod( $this, 'download_package' ) )->getDeclaringClass()->getName() ||
-			self::class !== ( new ReflectionMethod( $this, 'run' ) )->getDeclaringClass()->getName()
-		) {
+		$supported_classes = array();
+		$eligible_keys     = array();
+		foreach ( $candidate_keys as $key ) {
+			$upgrader   = $batch[ $key ]['upgrader'];
+			$class_name = get_class( $upgrader );
+
+			if ( ! isset( $supported_classes[ $class_name ] ) ) {
+				$supported_classes[ $class_name ] = (
+					self::class === ( new ReflectionMethod( $upgrader, 'download_package' ) )->getDeclaringClass()->getName() &&
+					self::class === ( new ReflectionMethod( $upgrader, 'run' ) )->getDeclaringClass()->getName()
+				);
+			}
+
+			if ( $supported_classes[ $class_name ] ) {
+				$eligible_keys[] = $key;
+			}
+		}
+
+		if ( count( $eligible_keys ) < 2 ) {
 			return array();
 		}
 
@@ -438,14 +515,24 @@ class WP_Upgrader {
 		$entries          = array();
 		$urls_to_download = array();
 
-		foreach ( $candidate_keys as $key ) {
+		foreach ( $eligible_keys as $key ) {
 			if ( null !== $before_item ) {
 				$before_item( $key );
 			}
 
-			$options          = $this->filter_package_options( $options_list[ $key ] );
+			$upgrader         = $batch[ $key ]['upgrader'];
+			$raw_options      = $batch[ $key ]['options'];
+			$options          = $upgrader->filter_package_options( $raw_options );
 			$prepared[ $key ] = $options;
-			$package          = $options['package'];
+
+			if ( $bind_prepared_options ) {
+				$upgrader->prepared_package_options = array(
+					'expected' => $raw_options,
+					'filtered' => $options,
+				);
+			}
+
+			$package = $options['package'];
 
 			if ( ! is_string( $package ) || ! preg_match( '!^https?://!i', $package ) ) {
 				continue;
@@ -454,7 +541,7 @@ class WP_Upgrader {
 			$hook_extra = $options['hook_extra'];
 
 			/** This filter is documented in wp-admin/includes/class-wp-upgrader.php */
-			$reply = apply_filters( 'upgrader_pre_download', false, $package, $this, $hook_extra );
+			$reply = apply_filters( 'upgrader_pre_download', false, $package, $upgrader, $hook_extra );
 
 			if ( false !== $reply ) {
 				$entries[ $key ] = array(
@@ -497,7 +584,7 @@ class WP_Upgrader {
 				$entry['download'] = $downloads[ $key ];
 			}
 
-			$this->prefetched_packages[ $package ][] = $entry;
+			$batch[ $key ]['upgrader']->prefetched_packages[ $package ][] = $entry;
 		}
 
 		return $prepared;
@@ -512,7 +599,10 @@ class WP_Upgrader {
 	 * @return array|false|WP_Error The result from {@see WP_Upgrader::run()}.
 	 */
 	protected function run_prepared_package( array $options ) {
-		$this->prepared_package_options = $options;
+		$this->prepared_package_options = array(
+			'expected' => $options,
+			'filtered' => $options,
+		);
 
 		try {
 			return $this->run( $options );
@@ -529,7 +619,7 @@ class WP_Upgrader {
 	 *
 	 * @since 7.3.0
 	 */
-	protected function cleanup_prefetched_packages(): void {
+	public function cleanup_prefetched_packages(): void {
 		foreach ( $this->prefetched_packages as $entries ) {
 			foreach ( $entries as $entry ) {
 				if ( ! isset( $entry['download'] ) ) {
@@ -547,7 +637,8 @@ class WP_Upgrader {
 			}
 		}
 
-		$this->prefetched_packages = array();
+		$this->prefetched_packages      = array();
+		$this->prepared_package_options = null;
 	}
 
 	/**
@@ -1099,7 +1190,8 @@ class WP_Upgrader {
 	 *                              or false if unable to connect to the filesystem.
 	 */
 	public function run( $options ) {
-		if ( null !== $this->prepared_package_options && $this->prepared_package_options === $options ) {
+		if ( null !== $this->prepared_package_options && $this->prepared_package_options['expected'] === $options ) {
+			$options                        = $this->prepared_package_options['filtered'];
 			$this->prepared_package_options = null;
 		} else {
 			$options = $this->filter_package_options( $options );
