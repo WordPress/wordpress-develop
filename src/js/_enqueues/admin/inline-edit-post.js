@@ -486,6 +486,167 @@ window.wp = window.wp || {};
 	},
 
 	/**
+	 * Extracts the hierarchical depth level from a table row's class list.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @memberof inlineEditPost
+	 *
+	 * @param {jQuery} $row Table row element.
+	 * @return {number} Nesting level (0 for top-level).
+	 */
+	getRowLevel : function( $row ) {
+		var match = ( $row.attr( 'class' ) || '' ).match( /\blevel-(\d+)\b/ );
+		return match ? parseInt( match[1], 10 ) : 0;
+	},
+
+	/**
+	 * Collects consecutive descendant rows immediately following a row.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @memberof inlineEditPost
+	 *
+	 * @param {jQuery} $afterRow Starting row (for example `#edit-{id}`).
+	 * @param {number} baseLevel Level of the parent row.
+	 * @return {jQuery} Matching descendant rows in DOM order.
+	 */
+	getDescendantRows : function( $afterRow, baseLevel ) {
+		var descendants = [],
+			$cursor = $afterRow.next( 'tr' );
+
+		while ( $cursor.length ) {
+			if ( ! $cursor.hasClass( 'inline-editor' ) && ! $cursor.hasClass( 'hidden' ) ) {
+				if ( this.getRowLevel( $cursor ) <= baseLevel ) {
+					break;
+				}
+				descendants.push( $cursor[0] );
+			}
+			$cursor = $cursor.next( 'tr' );
+		}
+
+		return $( descendants );
+	},
+
+	/**
+	 * Updates a row's hierarchical level class and visual dash prefix.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @memberof inlineEditPost
+	 *
+	 * @param {jQuery} $row     Table row element.
+	 * @param {number} newLevel Target nesting level.
+	 * @return {void}
+	 */
+	setRowLevel : function( $row, newLevel ) {
+		var oldLevel = this.getRowLevel( $row ),
+			$titleWrap = $row.find( '.column-title > strong' ),
+			dashes = '',
+			i;
+
+		if ( oldLevel !== newLevel ) {
+			$row.removeClass( 'level-' + oldLevel ).addClass( 'level-' + newLevel );
+		}
+
+		if ( $titleWrap.length ) {
+			$titleWrap.children( 'span[aria-hidden="true"]' ).remove();
+			// Remove stray whitespace text nodes left between removed dash spans.
+			$titleWrap.contents().filter( function() {
+				return 3 === this.nodeType && /^\s*$/.test( this.nodeValue );
+			} ).remove();
+
+			for ( i = 0; i < newLevel; i++ ) {
+				dashes += '<span aria-hidden="true">&#8212;</span> ';
+			}
+			if ( dashes ) {
+				$titleWrap.prepend( dashes );
+			}
+		}
+	},
+
+	/**
+	 * Repositions a hierarchical row and its descendants under its new parent.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @memberof inlineEditPost
+	 *
+	 * @param {jQuery} $row         Updated post row.
+	 * @param {jQuery} $descendants Descendant rows belonging to `$row`.
+	 * @param {number} newParent    Target parent post ID (0 for top-level).
+	 * @return {void}
+	 */
+	repositionHierarchicalRow : function( $row, $descendants, newParent ) {
+		var self = this,
+			rowId = this.getId( $row ),
+			rowOrder = parseInt( $( '#inline_' + rowId + ' .menu_order' ).text(), 10 ) || 0,
+			rowTitle = ( $( '#inline_' + rowId + ' .post_title' ).text() || '' ).toLowerCase(),
+			$parentRow = newParent > 0 ? $( this.what + newParent ) : $(),
+			parentLevel = newParent > 0 ? this.getRowLevel( $parentRow ) : -1,
+			targetLevel = parentLevel + 1,
+			$siblings = $(),
+			$insertBefore = $(),
+			$afterSubtree = $(),
+			$cursor,
+			cursorLevel;
+
+		if ( newParent > 0 && ! $parentRow.length ) {
+			return;
+		}
+
+		if ( 0 === newParent ) {
+			$siblings = $( '#the-list > tr' ).not( $row ).not( $descendants ).filter( function() {
+				return 0 === self.getRowLevel( $( this ) ) && ! $( this ).hasClass( 'hidden' ) && ! $( this ).hasClass( 'inline-editor' );
+			} );
+		} else {
+			$afterSubtree = $parentRow;
+			$cursor = $parentRow.next( 'tr' );
+			while ( $cursor.length ) {
+				if ( $cursor.is( $row ) || $descendants.index( $cursor[0] ) !== -1 ) {
+					$cursor = $cursor.next( 'tr' );
+					continue;
+				}
+				if ( ! $cursor.hasClass( 'hidden' ) && ! $cursor.hasClass( 'inline-editor' ) ) {
+					cursorLevel = this.getRowLevel( $cursor );
+					if ( cursorLevel <= parentLevel ) {
+						break;
+					}
+					if ( cursorLevel === targetLevel ) {
+						$siblings = $siblings.add( $cursor );
+					}
+					$afterSubtree = $cursor;
+				}
+				$cursor = $cursor.next( 'tr' );
+			}
+		}
+
+		$siblings.each( function() {
+			var $sib = $( this ),
+				sibId = self.getId( $sib ),
+				sibOrder = parseInt( $( '#inline_' + sibId + ' .menu_order' ).text(), 10 ) || 0,
+				sibTitle = ( $( '#inline_' + sibId + ' .post_title' ).text() || '' ).toLowerCase();
+
+			if ( rowOrder < sibOrder || ( rowOrder === sibOrder && rowTitle.localeCompare( sibTitle ) < 0 ) ) {
+				$insertBefore = $sib;
+				return false;
+			}
+		} );
+
+		if ( $insertBefore.length ) {
+			$insertBefore.before( $row );
+		} else if ( newParent > 0 ) {
+			$afterSubtree.after( $row );
+		} else {
+			$( '#the-list' ).append( $row );
+		}
+
+		if ( $descendants.length ) {
+			$row.after( $descendants );
+		}
+	},
+
+	/**
 	 * Saves the changes made in the quick edit window to the post.
 	 * Ajax saving is only for Quick Edit and not for bulk edit.
 	 *
@@ -496,11 +657,27 @@ window.wp = window.wp || {};
 	 *                   Enter on a focused field.
 	 */
 	save : function(id) {
-		var params, fields, page = $('.post_status_page').val() || '';
+		var params, fields, page = $('.post_status_page').val() || '',
+			$editRow, $postRow, oldLevel, oldParent, $parentSelect, hasParentSelect,
+			newParent, oldOrder, newOrder, oldTitle, newTitle, queryParams, isHierarchicalView;
 
 		if ( typeof(id) === 'object' ) {
 			id = this.getId(id);
 		}
+
+		$editRow = $( '#edit-' + id );
+		$postRow = $( inlineEditPost.what + id );
+		oldLevel = this.getRowLevel( $postRow );
+		oldParent = parseInt( $( '#inline_' + id + ' .post_parent' ).text(), 10 ) || 0;
+		$parentSelect = $editRow.find( 'select[name="post_parent"]' );
+		hasParentSelect = $parentSelect.length > 0;
+		newParent = hasParentSelect ? ( parseInt( $parentSelect.val(), 10 ) || 0 ) : oldParent;
+		oldOrder = parseInt( $( '#inline_' + id + ' .menu_order' ).text(), 10 ) || 0;
+		newOrder = parseInt( $editRow.find( 'input[name="menu_order"]' ).val(), 10 ) || 0;
+		oldTitle = $( '#inline_' + id + ' .post_title' ).text();
+		newTitle = $editRow.find( 'input[name="post_title"]' ).val();
+		queryParams = typeof URLSearchParams !== 'undefined' ? new URLSearchParams( window.location.search ) : null;
+		isHierarchicalView = hasParentSelect && ( ! queryParams || ( ! queryParams.get( 's' ) && ! queryParams.get( 'orderby' ) ) );
 
 		$( 'table.widefat .spinner' ).addClass( 'is-active' );
 
@@ -512,22 +689,47 @@ window.wp = window.wp || {};
 			post_status: page
 		};
 
-		fields = $('#edit-'+id).find(':input').serialize();
+		fields = $editRow.find(':input').serialize();
 		params = fields + '&' + $.param(params);
 
 		// Make Ajax request.
 		$.post( ajaxurl, params,
 			function(r) {
 				var $errorNotice = $( '#edit-' + id + ' .inline-edit-save .notice-error' ),
-					$error = $errorNotice.find( '.error' );
+					$error = $errorNotice.find( '.error' ),
+					$descendants = $(),
+					$updatedRow, newLevel, levelDelta;
 
 				$( 'table.widefat .spinner' ).removeClass( 'is-active' );
 
 				if (r) {
 					if ( -1 !== r.indexOf( '<tr' ) ) {
+						if ( isHierarchicalView ) {
+							$descendants = inlineEditPost.getDescendantRows( $( '#edit-' + id ), oldLevel );
+						}
+
 						$(inlineEditPost.what+id).siblings('tr.hidden').addBack().remove();
 						$('#edit-'+id).before(r).remove();
-						$( inlineEditPost.what + id ).hide().fadeIn( 400, function() {
+						$updatedRow = $( inlineEditPost.what + id );
+
+						if ( isHierarchicalView ) {
+							newLevel = inlineEditPost.getRowLevel( $updatedRow );
+							levelDelta = newLevel - oldLevel;
+
+							if ( 0 !== levelDelta && $descendants.length ) {
+								$descendants.each( function() {
+									var $desc = $( this ),
+										descNewLevel = Math.max( 0, inlineEditPost.getRowLevel( $desc ) + levelDelta );
+									inlineEditPost.setRowLevel( $desc, descNewLevel );
+								} );
+							}
+
+							if ( newParent !== oldParent || newOrder !== oldOrder || newTitle !== oldTitle ) {
+								inlineEditPost.repositionHierarchicalRow( $updatedRow, $descendants, newParent );
+							}
+						}
+
+						$updatedRow.hide().fadeIn( 400, function() {
 							// Move focus back to the Quick Edit button. $( this ) is the row being animated.
 							$( this ).find( '.editinline' )
 								.attr( 'aria-expanded', 'false' )
