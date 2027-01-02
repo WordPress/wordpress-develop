@@ -385,6 +385,31 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 	}
 
 	/**
+ * @ticket 67230
+ */
+	public function test_bulk_edit_posts_should_not_make_private_posts_sticky() {
+		wp_set_current_user( self::$admin_id );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_status' => 'private',
+			)
+		);
+
+		bulk_edit_posts(
+			array(
+				'post_type' => 'post',
+				'_status'   => '-1',
+				'sticky'    => 'sticky',
+				'post'      => array( $post_id ),
+			)
+		);
+
+		$this->assertSame( 'private', get_post_status( $post_id ) );
+		$this->assertNotContains( $post_id, get_option( 'sticky_posts' ) );
+	}
+
+	/**
 	 * @ticket 11302
 	 */
 	public function test_bulk_edit_if_categories_unchanged() {

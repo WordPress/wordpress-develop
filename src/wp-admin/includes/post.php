@@ -720,8 +720,16 @@ function bulk_edit_posts( $post_data = null ) {
 		update_post_meta( $post_id, '_edit_last', get_current_user_id() );
 		$updated[] = $post_id;
 
-		if ( isset( $post_data['sticky'] ) && current_user_can( $ptype->cap->edit_others_posts ) ) {
-			if ( 'sticky' === $post_data['sticky'] ) {
+		// Private posts cannot be sticky. This matches edit_post().
+		// A local variable keeps this from carrying over to the next post in the loop.
+		$sticky = $post_data['sticky'] ?? '';
+
+		if ( 'private' === get_post_status( $post_id ) ) {
+			$sticky = 'unsticky';
+		}
+
+		if ( $sticky && current_user_can( $ptype->cap->edit_others_posts ) ) {
+			if ( 'sticky' === $sticky ) {
 				stick_post( $post_id );
 			} else {
 				unstick_post( $post_id );
