@@ -303,7 +303,9 @@ jobs:
 
             const unignorable = active.filter( ( error ) => ! error.ignorable );
             const ignorable = active.filter( ( error ) => error.ignorable );
-            const hasIgnoreErrors = unignorable.some( ( error ) => error.identifier?.startsWith( 'ignore.' ) );
+            // Only the errors that `--fix` resolves. Others, such as `ignore.noComment`, are about how an annotation is written.
+            const staleIgnoreIdentifiers = [ 'ignore.unmatched', 'ignore.count', 'ignore.unmatchedLine', 'ignore.unmatchedIdentifier' ];
+            const hasIgnoreErrors = unignorable.some( ( error ) => staleIgnoreIdentifiers.includes( error.identifier ) );
 
             const render = ( trackedLimit ) => {
               // The heading shows at a glance whether the check fails, has only warnings, or has nothing left to report.
