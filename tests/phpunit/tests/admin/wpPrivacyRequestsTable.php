@@ -303,4 +303,17 @@ class Tests_Admin_wpPrivacyRequestsTable extends WP_UnitTestCase {
 			'removal requests list' => array( 'WP_Privacy_Data_Removal_Requests_List_Table', 'remove_personal_data' ),
 		);
 	}
+
+	/**
+	 * Tests that the empty state message refers to requests.
+	 *
+	 * @ticket 67205
+	 *
+	 * @covers WP_Privacy_Requests_Table::no_items
+	 */
+	public function test_no_items_prints_no_requests_found() {
+		$this->expectOutputString( 'No requests found.' );
+
+		$this->get_mocked_class_instance()->no_items();
+	}
 }
