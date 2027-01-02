@@ -1001,7 +1001,7 @@ function wp_generate_tag_cloud( $tags, $args = '' ) {
 			'class'           => 'tag-cloud-link tag-link-' . $tag_id,
 			'font_size'       => $args['smallest'] + ( $count - $min_count ) * $font_step,
 			'aria_label'      => $aria_label ? sprintf( ' aria-label="%1$s (%2$s)"', esc_attr( $tag->name ), esc_attr( $formatted_count ) ) : '',
-			'show_count'      => $args['show_count'] ? '<span class="tag-link-count"> (' . $real_count . ')</span>' : '',
+			'show_count'      => $args['show_count'] ? '<span class="tag-link-count"> (' . number_format_i18n( $real_count ) . ')</span>' : '',
 		);
 	}
 
