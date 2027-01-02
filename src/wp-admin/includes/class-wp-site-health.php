@@ -866,6 +866,24 @@ class WP_Site_Health {
 			);
 			$result['status'] = 'good';
 
+			$minimum_patch_version = $this->get_php_minimum_secure_patch_version();
+
+			if ( $minimum_patch_version && version_compare( PHP_VERSION, $minimum_patch_version, '<' ) ) {
+				$result['label'] = sprintf(
+					/* translators: %s: The server PHP version. */
+					__( 'Your site is running a version of PHP (%s) that may be missing security fixes' ),
+					PHP_VERSION
+				);
+				$result['status'] = 'recommended';
+
+				$result['description'] .= '<p>' . sprintf(
+					/* translators: 1: The server PHP version, 2: The minimum PHP version with the latest known security fixes for this branch. */
+					__( 'PHP %1$s is older than %2$s, the first release in this branch with the latest known security fixes. Ask your hosting provider to update PHP. Some hosts backport security fixes without changing the version number, in which case your server may already be protected.' ),
+					PHP_VERSION,
+					$minimum_patch_version
+				) . '</p>';
+			}
+
 			return $result;
 		}
 
@@ -973,6 +991,45 @@ class WP_Site_Health {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Gets the minimum PHP patch version with the latest known security fixes
+	 * for the running PHP branch.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @return string|false The minimum patch version, or false if the branch is unknown.
+	 */
+	private function get_php_minimum_secure_patch_version() {
+		/**
+		 * Filters the minimum PHP patch version with the latest known security fixes, per branch.
+		 *
+		 * Keys are PHP branches in `major.minor` form, values are the first patch
+		 * release of that branch that contains the latest known security fixes.
+		 * Branches not listed here are not checked.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param string[] $versions Minimum patch versions, keyed by PHP branch.
+		 */
+		$versions = apply_filters(
+			'wp_php_minimum_secure_patch_versions',
+			array(
+				'8.2' => '8.2.36',
+				'8.3' => '8.3.37',
+				'8.4' => '8.4.28',
+				'8.5' => '8.5.13',
+			)
+		);
+
+		$branch = PHP_MAJOR_VERSION . '.' . PHP_MINOR_VERSION;
+
+		if ( ! is_array( $versions ) || empty( $versions[ $branch ] ) || ! is_string( $versions[ $branch ] ) ) {
+			return false;
+		}
+
+		return $versions[ $branch ];
 	}
 
 	/**
