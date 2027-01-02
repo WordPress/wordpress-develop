@@ -759,4 +759,40 @@ class Tests_Ajax_wpAjaxEditComment extends WP_Ajax_UnitTestCase {
 			'uppercase note' => array( 'NOTE' ),
 		);
 	}
+
+	/**
+	 * Quick Editing a comment with whitespace-only content is rejected.
+	 *
+	 * @ticket 67186
+	 */
+	public function test_edit_comment_rejects_whitespace_only_content(): void {
+		$this->_setRole( 'administrator' );
+
+		$post_id    = self::factory()->post->create();
+		$comment_id = self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_content' => 'Original comment content',
+			)
+		);
+
+		$_POST = wp_slash(
+			array(
+				'_ajax_nonce-replyto-comment' => wp_create_nonce( 'replyto-comment' ),
+				'comment_ID'                  => (string) $comment_id,
+				'content'                     => '   ',
+			)
+		);
+
+		try {
+			$this->_handleAjax( 'edit-comment' );
+			$this->fail( 'The handler should have rejected whitespace-only comment content.' );
+		} catch ( WPAjaxDieStopException $e ) {
+			$this->assertSame( 'Please type your comment text.', $e->getMessage() );
+		}
+
+		$comment = get_comment( $comment_id );
+		$this->assertInstanceOf( WP_Comment::class, $comment );
+		$this->assertSame( 'Original comment content', $comment->comment_content );
+	}
 }

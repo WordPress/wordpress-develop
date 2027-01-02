@@ -1445,7 +1445,7 @@ function wp_ajax_edit_comment() {
 		wp_die( -1 );
 	}
 
-	if ( '' === $_POST['content'] ) {
+	if ( '' === trim( $_POST['content'] ) ) {
 		wp_die( __( 'Please type your comment text.' ) );
 	}
 
