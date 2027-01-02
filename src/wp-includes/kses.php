@@ -1519,6 +1519,60 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 		}
 
 		/**
+		 * Moves past the NOSCRIPT element whose opening tag is the current token.
+		 *
+		 * The contents are read as plain text up to the first `</noscript` followed by
+		 * whitespace, `/` or `>`, as a browser with scripting enabled reads them. They are
+		 * never parsed as HTML. The element is removed from the output in full, so no
+		 * browser can read the output differently, and sanitizing resumes right after its
+		 * closing tag.
+		 *
+		 * The element is not skipped when it has no closing tag, or when its contents hold
+		 * block delimiters, since removing those would leave the blocks unbalanced.
+		 *
+		 * When the element is skipped, the processor is left on the closing tag, so that
+		 * nothing from the element reaches the output. Otherwise, the rest of the document
+		 * should not be used.
+		 *
+		 * @since 7.2.0
+		 * @access private
+		 *
+		 * @return bool Whether the processor moved past the NOSCRIPT element.
+		 */
+		private function skip_noscript_element(): bool {
+			$opener = $this->get_span();
+			if ( null === $opener ) {
+				return false;
+			}
+
+			$contents_start = $opener->start + $opener->length;
+			if ( 1 !== preg_match( '~</noscript[ \t\n\f\r/>]~i', $this->html, $matches, PREG_OFFSET_CAPTURE, $contents_start ) ) {
+				return false;
+			}
+
+			$closer_start = $matches[0][1];
+			if ( self::contains_a_block_delimiter( substr( $this->html, $contents_start, $closer_start - $contents_start ) ) ) {
+				return false;
+			}
+
+			// Continue tokenizing at the closing tag, as a browser with scripting enabled would.
+			$this->bookmarks['noscript-closer'] = new WP_HTML_Span( $closer_start, 0 );
+			$moved                              = $this->seek( 'noscript-closer' );
+			$this->release_bookmark( 'noscript-closer' );
+
+			// This only ever moves forward, so it cannot loop; keep it out of the seek limit.
+			if ( $moved ) {
+				--$this->seek_count;
+			}
+
+			return (
+				$moved &&
+				'NOSCRIPT' === $this->get_token_name() &&
+				$this->is_tag_closer()
+			);
+		}
+
+		/**
 		 * Finds the next token, first telling the tokenizer which special atomic elements a
 		 * browser would insert from their start tags, given the output written so far.
 		 *
@@ -1617,9 +1671,17 @@ function wp_sanitize_html_kses( $content, $allowed_html, $allowed_protocols = ar
 				 * based on whether the scripting flag is enabled in a browser.
 				 * Rely on trusted inputs for producing the appropriate NOSCRIPT
 				 * content, and prevent untrusted inputs from generating it.
+				 *
+				 * Remove the element and its contents, reading them as a browser
+				 * with scripting enabled does, so that the content after it is kept.
+				 * Stop when its end cannot be found or it holds block delimiters.
 				 */
 				if ( 'NOSCRIPT' === $token_name && ! $is_closer ) {
-					break;
+					if ( 'html' !== $namespace || ! $this->skip_noscript_element() ) {
+						break;
+					}
+
+					continue;
 				}
 
 				/*
