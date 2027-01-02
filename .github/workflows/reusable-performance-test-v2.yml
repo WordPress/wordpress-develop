@@ -291,6 +291,7 @@ jobs:
         run: |
           mkdir "./${LOCAL_DIR}/wp-content/mu-plugins"
           cp ./tests/performance/wp-content/mu-plugins/server-timing.php "./${LOCAL_DIR}/wp-content/mu-plugins/server-timing.php"
+          cp ./tests/performance/wp-content/mu-plugins/clear-cache.php "./${LOCAL_DIR}/wp-content/mu-plugins/clear-cache.php"
 
       - name: Run performance tests
         id: performance-tests

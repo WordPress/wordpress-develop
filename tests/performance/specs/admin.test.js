@@ -20,6 +20,9 @@ test.describe( 'Admin', () => {
 				await requestUtils.updateSiteSettings( {
 					language: 'en_US' === locale ? '' : locale,
 				} );
+
+				// Clear the server caches once per group with the clear-cache.php mu-plugin.
+				await requestUtils.request.get( '/?clear_cache' );
 			} );
 
 			test.afterAll( async ( { requestUtils }, testInfo ) => {
@@ -42,8 +45,9 @@ test.describe( 'Admin', () => {
 					admin,
 					metrics,
 				} ) => {
-					// Clear caches using the clear-cache.php mu-plugin. Not actually loading the page.
-					await page.goto( '/?clear_cache' );
+					// Warm the server caches with the measured page, as the same user. The request does
+					// not load in the browser, so the measured page starts with an empty browser cache.
+					await page.request.get( '/wp-admin/' );
 
 					// This is the actual page to test.
 					await admin.visitAdminPage( '/' );
