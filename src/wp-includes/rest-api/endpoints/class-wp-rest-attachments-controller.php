@@ -2053,10 +2053,13 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		if ( isset( $sideloaded['error'] ) ) {
 			@unlink( $tmpfname );
 
+			// A file type that is not allowed is a client error, not a server one.
+			$status = __( 'Sorry, you are not allowed to upload this file type.' ) === $sideloaded['error'] ? 400 : 500;
+
 			return new WP_Error(
 				'rest_upload_sideload_error',
 				$sideloaded['error'],
-				array( 'status' => 500 )
+				array( 'status' => $status )
 			);
 		}
 
@@ -2225,10 +2228,13 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		$file = wp_handle_upload( $files['file'], $overrides, $time );
 
 		if ( isset( $file['error'] ) ) {
+			// A file type that is not allowed is a client error, not a server one.
+			$status = __( 'Sorry, you are not allowed to upload this file type.' ) === $file['error'] ? 400 : 500;
+
 			return new WP_Error(
 				'rest_upload_unknown_error',
 				$file['error'],
-				array( 'status' => 500 )
+				array( 'status' => $status )
 			);
 		}
 
