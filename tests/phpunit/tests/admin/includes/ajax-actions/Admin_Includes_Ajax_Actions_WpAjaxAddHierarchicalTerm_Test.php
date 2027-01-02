@@ -148,17 +148,19 @@ class Admin_Includes_Ajax_Actions_WpAjaxAddHierarchicalTerm_Test extends WP_Ajax
 	}
 
 	/**
+	 * @ticket 41631
 	 * @ticket 65252
 	 */
-	public function test_add_category_skips_existing_term(): void {
+	public function test_add_category_returns_existing_term_checked(): void {
 		wp_set_current_user( self::$admin_id );
 
-		self::factory()->category->create( array( 'name' => 'Existing' ) );
+		$term_id = self::factory()->category->create( array( 'name' => 'Existing' ) );
 		$this->set_request( 'category', 'Existing' );
 
 		$response = $this->get_xml_response( 'category' );
 
-		$this->assertCount( 0, $response->category );
+		$this->assertSame( (string) $term_id, (string) $response->category['id'] );
+		$this->assertStringContainsString( "checked='checked'", (string) $response->category->response_data );
 		$this->assertCount(
 			1,
 			get_terms(

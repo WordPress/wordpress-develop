@@ -572,10 +572,14 @@ function _wp_ajax_add_hierarchical_term() {
 
 		$category_id = wp_insert_term( $category_name, $taxonomy->name, array( 'parent' => $parent ) );
 
-		if ( ! $category_id || is_wp_error( $category_id ) ) {
-			continue;
+		if ( is_wp_error( $category_id ) ) {
+			$category_id = $parent || ! isset( $add ) ? $category_id->get_error_data( 'term_exists' ) : null;
 		} else {
 			$category_id = $category_id['term_id'];
+		}
+
+		if ( ! $category_id ) {
+			continue;
 		}
 
 		$checked_categories[] = $category_id;
@@ -593,6 +597,7 @@ function _wp_ajax_add_hierarchical_term() {
 				'descendants_and_self' => $category_id,
 				'selected_cats'        => $checked_categories,
 				'popular_cats'         => $popular_ids,
+				'checked_ontop'        => false,
 			)
 		);
 
@@ -627,6 +632,7 @@ function _wp_ajax_add_hierarchical_term() {
 				'descendants_and_self' => $term_id,
 				'selected_cats'        => $checked_categories,
 				'popular_cats'         => $popular_ids,
+				'checked_ontop'        => false,
 			)
 		);
 

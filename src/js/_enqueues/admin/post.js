@@ -657,9 +657,15 @@ jQuery( function($) {
 		 * @return {void}
 		 */
 		catAddAfter = function( r, s ) {
-			var sup, drop = $('#new'+taxonomy+'_parent');
+			var sup, drop = $('#new'+taxonomy+'_parent'), termIds = [];
 
 			$( '#' + taxonomy + '-add-submit' ).prop( 'disabled', false );
+			$( '#' + taxonomy + 'checklist input[type="checkbox"]' ).each( function() {
+				if ( termIds.includes( this.value ) ) {
+					$( this ).closest( 'li' ).remove();
+				}
+				termIds.push( this.value );
+			} );
 			if ( 'undefined' != s.parsed.responses[0] && (sup = s.parsed.responses[0].supplemental.newcat_parent) ) {
 				drop.before(sup);
 				drop.remove();
