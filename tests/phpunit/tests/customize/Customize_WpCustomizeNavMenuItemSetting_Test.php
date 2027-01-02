@@ -306,7 +306,7 @@ class Customize_WpCustomizeNavMenuItemSetting_Test extends WP_UnitTestCase {
 		$setting    = new WP_Customize_Nav_Menu_Item_Setting( $this->wp_customize, $setting_id );
 
 		$value = $setting->value();
-		$this->assertSame( $menu_item->type_label, 'Custom Label' );
+		$this->assertSame( 'Custom Label', $menu_item->type_label );
 		$this->assertSame( $menu_item->type_label, $value['type_label'] );
 	}
 

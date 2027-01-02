@@ -592,7 +592,7 @@ class Tests_Link_GetAdjacentPost extends WP_UnitTestCase {
 
 		// Keep assertEquals() because the objects are intentionally compared by value.
 		$this->assertEquals( $post_one, get_adjacent_post( false, '', true ), 'Did not get first post after new post is added' );
-		$this->assertSame( get_num_queries() - $num_queries, 1, 'Number of queries run was not one after new post is added' );
+		$this->assertSame( 1, get_num_queries() - $num_queries, 'Number of queries run was not one after new post is added' );
 
 		// Keep assertEquals() because the objects are intentionally compared by value.
 		$this->assertEquals( $post_four, get_adjacent_post( true, '', false ), 'Did not get forth post after new post is added' );
@@ -605,7 +605,7 @@ class Tests_Link_GetAdjacentPost extends WP_UnitTestCase {
 		$num_queries = get_num_queries();
 		// Keep assertEquals() because the objects are intentionally compared by value.
 		$this->assertEquals( $post_four, get_adjacent_post( true, '', false ), 'Result of function call is wrong after after adding new term' );
-		$this->assertSame( get_num_queries() - $num_queries, 2, 'Number of queries run was not two after adding new term' );
+		$this->assertSame( 2, get_num_queries() - $num_queries, 'Number of queries run was not two after adding new term' );
 	}
 
 	/**

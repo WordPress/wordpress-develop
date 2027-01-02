@@ -399,7 +399,7 @@ class Tests_REST_Server extends WP_Test_REST_TestCase {
 		$this->assertFalse( $result->get_status() !== 200 );
 
 		$sent_headers = $result->get_headers();
-		$this->assertSame( $sent_headers['Allow'], 'GET' );
+		$this->assertSame( 'GET', $sent_headers['Allow'] );
 	}
 
 	/**
@@ -439,7 +439,7 @@ class Tests_REST_Server extends WP_Test_REST_TestCase {
 		$result = apply_filters( 'rest_post_dispatch', $result, rest_get_server(), $request );
 
 		$sent_headers = $result->get_headers();
-		$this->assertSame( $sent_headers['Allow'], 'GET, POST' );
+		$this->assertSame( 'GET, POST', $sent_headers['Allow'] );
 	}
 
 	/**
@@ -475,10 +475,10 @@ class Tests_REST_Server extends WP_Test_REST_TestCase {
 		$result = rest_get_server()->dispatch( $request );
 		$result = apply_filters( 'rest_post_dispatch', $result, rest_get_server(), $request );
 
-		$this->assertSame( $result->get_status(), 403 );
+		$this->assertSame( 403, $result->get_status() );
 
 		$sent_headers = $result->get_headers();
-		$this->assertSame( $sent_headers['Allow'], 'POST' );
+		$this->assertSame( 'POST', $sent_headers['Allow'] );
 	}
 
 	/**

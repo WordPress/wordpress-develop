@@ -51,7 +51,7 @@ class Xmlrpc_Wp_WpXmlrpcServer_WpGetPages_Test extends WP_XMLRPC_UnitTestCase {
 
 		foreach ( $results as $result ) {
 			$page = get_post( $result['page_id'] );
-			$this->assertSame( $page->post_type, 'page' );
+			$this->assertSame( 'page', $page->post_type );
 		}
 	}
 

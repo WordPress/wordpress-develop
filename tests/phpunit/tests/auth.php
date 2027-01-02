@@ -1877,8 +1877,8 @@ class Tests_Auth extends WP_UnitTestCase {
 
 		wp_populate_basic_auth_from_authorization_header();
 
-		$this->assertSame( $_SERVER['PHP_AUTH_USER'], 'username' );
-		$this->assertSame( $_SERVER['PHP_AUTH_PW'], 'password' );
+		$this->assertSame( 'username', $_SERVER['PHP_AUTH_USER'] );
+		$this->assertSame( 'password', $_SERVER['PHP_AUTH_PW'] );
 	}
 
 	/*
@@ -1905,8 +1905,8 @@ class Tests_Auth extends WP_UnitTestCase {
 
 		wp_populate_basic_auth_from_authorization_header();
 
-		$this->assertSame( $_SERVER['PHP_AUTH_USER'], 'username' );
-		$this->assertSame( $_SERVER['PHP_AUTH_PW'], 'pass:word' );
+		$this->assertSame( 'username', $_SERVER['PHP_AUTH_USER'] );
+		$this->assertSame( 'pass:word', $_SERVER['PHP_AUTH_PW'] );
 	}
 
 	/**

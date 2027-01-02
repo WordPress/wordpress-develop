@@ -428,7 +428,7 @@ class Tests_Term_Cache extends WP_UnitTestCase {
 
 		$term_meta = get_term_meta( $term_id, 'foo', true );
 		++$num_queries;
-		$this->assertSame( $term_meta, 'bar' );
+		$this->assertSame( 'bar', $term_meta );
 		$this->assertSame( $num_queries, get_num_queries() );
 	}
 

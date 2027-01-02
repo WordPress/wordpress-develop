@@ -405,7 +405,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$headers  = $response->get_headers();
 
 		$this->assertNotEmpty( $headers['Allow'] );
-		$this->assertSame( $headers['Allow'], 'GET' );
+		$this->assertSame( 'GET', $headers['Allow'] );
 
 		wp_set_current_user( self::$editor_id );
 		$request  = new WP_REST_Request( 'OPTIONS', sprintf( '/wp/v2/media/%d', $id1 ) );
@@ -414,7 +414,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		$headers  = $response->get_headers();
 
 		$this->assertNotEmpty( $headers['Allow'] );
-		$this->assertSame( $headers['Allow'], 'GET, POST, PUT, PATCH, DELETE' );
+		$this->assertSame( 'GET, POST, PUT, PATCH, DELETE', $headers['Allow'] );
 	}
 
 	public function test_get_items() {

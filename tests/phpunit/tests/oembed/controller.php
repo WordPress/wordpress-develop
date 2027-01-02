@@ -546,7 +546,7 @@ class Tests_oEmbed_Controller extends WP_UnitTestCase {
 
 		$this->assertSame( 403, $response->get_status() );
 		$data = $response->get_data();
-		$this->assertSame( $data['code'], 'rest_forbidden' );
+		$this->assertSame( 'rest_forbidden', $data['code'] );
 	}
 
 	public function test_proxy_with_invalid_oembed_provider() {
@@ -662,7 +662,7 @@ class Tests_oEmbed_Controller extends WP_UnitTestCase {
 
 		$this->assertSame( 400, $response->get_status() );
 		$data = $response->get_data();
-		$this->assertSame( $data['code'], 'rest_invalid_param' );
+		$this->assertSame( 'rest_invalid_param', $data['code'] );
 	}
 
 	/**

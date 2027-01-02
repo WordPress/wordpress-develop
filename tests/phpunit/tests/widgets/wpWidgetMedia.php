@@ -206,7 +206,7 @@ class Tests_Widgets_wpWidgetMedia extends WP_UnitTestCase {
 		$this->assertSame( 'What A false class with-token a hrefand linka', $result );
 
 		$result = $widget->sanitize_token_list( array( 'foo', '<i>bar', '">NO' ) );
-		$this->assertSame( $result, 'foo ibar NO' );
+		$this->assertSame( 'foo ibar NO', $result );
 	}
 
 	/**

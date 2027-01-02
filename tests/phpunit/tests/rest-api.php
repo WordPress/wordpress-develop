@@ -303,7 +303,7 @@ class Tests_REST_API extends WP_UnitTestCase {
 
 		$routes = $GLOBALS['wp_rest_server']->get_routes();
 
-		$this->assertSame( $routes['/test-ns/test'][0]['methods'], array( 'GET' => true ) );
+		$this->assertSame( array( 'GET' => true ), $routes['/test-ns/test'][0]['methods'] );
 	}
 
 	/**
@@ -324,7 +324,7 @@ class Tests_REST_API extends WP_UnitTestCase {
 
 		$routes = $GLOBALS['wp_rest_server']->get_routes();
 
-		$this->assertSame( $routes['/test-ns/test'][0]['methods'], array( 'GET' => true ) );
+		$this->assertSame( array( 'GET' => true ), $routes['/test-ns/test'][0]['methods'] );
 	}
 
 	/**
@@ -346,11 +346,11 @@ class Tests_REST_API extends WP_UnitTestCase {
 		$routes = $GLOBALS['wp_rest_server']->get_routes();
 
 		$this->assertSame(
-			$routes['/test-ns/test'][0]['methods'],
 			array(
 				'GET'  => true,
 				'POST' => true,
-			)
+			),
+			$routes['/test-ns/test'][0]['methods']
 		);
 	}
 
@@ -373,11 +373,11 @@ class Tests_REST_API extends WP_UnitTestCase {
 		$routes = $GLOBALS['wp_rest_server']->get_routes();
 
 		$this->assertSame(
-			$routes['/test-ns/test'][0]['methods'],
 			array(
 				'GET'  => true,
 				'POST' => true,
-			)
+			),
+			$routes['/test-ns/test'][0]['methods']
 		);
 	}
 
@@ -1089,7 +1089,7 @@ class Tests_REST_API extends WP_UnitTestCase {
 		);
 
 		$routes = $GLOBALS['wp_rest_server']->get_routes();
-		$this->assertSame( $routes['/test-ns/test'][0]['methods'], array( 'GET' => true ) );
+		$this->assertSame( array( 'GET' => true ), $routes['/test-ns/test'][0]['methods'] );
 	}
 
 	public function test_rest_preload_api_request_with_method() {
@@ -1104,7 +1104,7 @@ class Tests_REST_API extends WP_UnitTestCase {
 			array()
 		);
 
-		$this->assertSame( array_keys( $preload_data ), array( '/wp/v2/types', 'OPTIONS' ) );
+		$this->assertSame( array( '/wp/v2/types', 'OPTIONS' ), array_keys( $preload_data ) );
 		$this->assertArrayHasKey( '/wp/v2/media', $preload_data['OPTIONS'] );
 	}
 
@@ -2914,7 +2914,7 @@ class Tests_REST_API extends WP_UnitTestCase {
 			array()
 		);
 
-		$this->assertSame( array_keys( $preload_data ), array( '/', '/?_fields=description' ) );
+		$this->assertSame( array( '/', '/?_fields=description' ), array_keys( $preload_data ) );
 
 		// Unfiltered request has all fields
 		$this->assertArrayHasKey( 'description', $preload_data['/']['body'] );
@@ -2922,8 +2922,8 @@ class Tests_REST_API extends WP_UnitTestCase {
 
 		// Filtered request only has the desired fields.
 		$this->assertSame(
-			array_keys( $preload_data['/?_fields=description']['body'] ),
-			array( 'description' )
+			array( 'description' ),
+			array_keys( $preload_data['/?_fields=description']['body'] )
 		);
 	}
 

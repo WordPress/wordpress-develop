@@ -39,13 +39,13 @@ class Media_WpCopyParentAttachmentProperties_Test extends WP_UnitTestCase {
 		$object  = wp_copy_parent_attachment_properties( $file, $attachment );
 		$cropped = str_replace( wp_basename( $parent_url ), 'cropped-canola.jpg', $parent_url );
 
-		$this->assertSame( $object['post_title'], 'cropped-canola.jpg', 'Attachment title is not identical' );
-		$this->assertSame( $object['context'], '', 'Attachment context is not identical' );
-		$this->assertSame( $object['post_mime_type'], 'image/jpeg', 'Attachment mime type is not identical' );
+		$this->assertSame( 'cropped-canola.jpg', $object['post_title'], 'Attachment title is not identical' );
+		$this->assertSame( '', $object['context'], 'Attachment context is not identical' );
+		$this->assertSame( 'image/jpeg', $object['post_mime_type'], 'Attachment mime type is not identical' );
 		$this->assertSame( $object['post_content'], $cropped, 'Attachment content is not identical' );
 		$this->assertSame( $object['guid'], $cropped, 'Attachment GUID is not identical' );
-		$this->assertSame( $object['meta_input']['_wp_attachment_image_alt'], 'Alt text', 'Attachment alt text is not identical' );
-		$this->assertSame( $object['post_excerpt'], 'Image description', 'Attachment description is not identical' );
+		$this->assertSame( 'Alt text', $object['meta_input']['_wp_attachment_image_alt'], 'Attachment alt text is not identical' );
+		$this->assertSame( 'Image description', $object['post_excerpt'], 'Attachment description is not identical' );
 
 		unlink( $file );
 	}

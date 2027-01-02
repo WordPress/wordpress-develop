@@ -433,7 +433,7 @@ class Tests_User_Query_Cache extends WP_UnitTestCase {
 		$found2         = array_map( $callback, $found2 );
 		$queries_after  = get_num_queries();
 
-		$this->assertSame( $queries_after - $queries_before, 2, 'Ensure that query is not cached' );
+		$this->assertSame( 2, $queries_after - $queries_before, 'Ensure that query is not cached' );
 		$this->assertSameSets( $found1, $found2, 'Expected results to match.', 'Ensure that to results match' );
 	}
 

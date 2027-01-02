@@ -278,14 +278,14 @@ class Tests_Blocks_Render extends WP_UnitTestCase {
 
 		$updated_post_content = do_blocks( $post_content );
 		$this->assertSame(
-			$updated_post_content,
 			'before' .
 			'1:b1' .
 			'2:b1' .
 			'between' .
 			'3:b2' .
 			'4:b2' .
-			'after'
+			'after',
+			$updated_post_content
 		);
 	}
 
@@ -332,10 +332,10 @@ class Tests_Blocks_Render extends WP_UnitTestCase {
 
 		$updated_post_content = do_blocks( $post_content );
 		$this->assertSame(
-			$updated_post_content,
 			'before' .
 			'<p class="alignfull wp-block-dynamic has-text-color has-white-color has-background has-blueberry-1-background-color">Default content.</p>' .
-			'after'
+			'after',
+			$updated_post_content
 		);
 	}
 
