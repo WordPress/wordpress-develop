@@ -7,7 +7,7 @@
  *
  * @covers ::get_taxonomies_for_attachments
  */
-class Tests_Media_GetTaxonomiesForAttachments extends WP_UnitTestCase {
+class Media_GetTaxonomiesForAttachments_Test extends WP_UnitTestCase {
 
 	/**
 	 * @ticket 65819

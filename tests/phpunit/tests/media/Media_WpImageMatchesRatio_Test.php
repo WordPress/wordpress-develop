@@ -7,7 +7,7 @@
  *
  * @covers ::wp_image_matches_ratio
  */
-class Tests_Media_WpImageMatchesRatio extends WP_UnitTestCase {
+class Media_WpImageMatchesRatio_Test extends WP_UnitTestCase {
 
 	/**
 	 * Tests matching ratio with identical dimensions.
