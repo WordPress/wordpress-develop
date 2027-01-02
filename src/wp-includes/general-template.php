@@ -5504,9 +5504,31 @@ function wp_generator() {
  *
  * @since 2.5.0
  *
- * @param string $type The type of generator to output - (html|xhtml|atom|rss2|rdf|comment|export).
+ * @param string $type Optional. The type of generator to output - (html|xhtml|atom|rss2|rdf|comment|export).
+ *                    Default empty.
  */
-function the_generator( $type ) {
+function the_generator( $type = '' ) {
+	if ( empty( $type ) ) {
+		switch ( current_filter() ) {
+			case 'rss2_head':
+			case 'commentsrss2_head':
+				$type = 'rss2';
+				break;
+			case 'rss_head':
+			case 'opml_head':
+				$type = 'comment';
+				break;
+			case 'rdf_header':
+				$type = 'rdf';
+				break;
+			case 'atom_head':
+			case 'comments_atom_head':
+			case 'app_head':
+				$type = 'atom';
+				break;
+		}
+	}
+
 	/**
 	 * Filters the output of the XHTML generator tag, for display.
 	 *
