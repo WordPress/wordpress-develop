@@ -913,7 +913,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 			);
 		}
 
-		if ( isset( $request['sticky'] ) && is_sticky( $post->ID ) !== (bool) $request['sticky'] && ( ! current_user_can( $post_type->cap->edit_others_posts ) || ! current_user_can( $post_type->cap->publish_posts ) ) ) {
+		if ( isset( $request['sticky'] ) && is_sticky( $post->ID ) !== (bool) $request['sticky'] && ( ! current_user_can( $post_type->cap->edit_others_posts ) || ! current_user_can( 'publish_post', $post->ID ) ) ) {
 			return new WP_Error(
 				'rest_cannot_assign_sticky',
 				__( 'Sorry, you are not allowed to make posts sticky.' ),
@@ -1345,6 +1345,28 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 			isset( $request['status'] ) &&
 			( ! $current_status || $current_status !== $request['status'] )
 		) {
+			/*
+			 * An existing post must pass the `publish_post` meta capability so
+			 * that the `map_meta_cap` filter can deny publishing it. New posts
+			 * have no ID yet and keep the primitive check in
+			 * handle_status_param().
+			 */
+			if (
+				! empty( $request['id'] ) &&
+				in_array( $request['status'], array( 'publish', 'future', 'private' ), true ) &&
+				! current_user_can( 'publish_post', (int) $request['id'] )
+			) {
+				$message = 'private' === $request['status']
+					? __( 'Sorry, you are not allowed to create private posts in this post type.' )
+					: __( 'Sorry, you are not allowed to publish posts in this post type.' );
+
+				return new WP_Error(
+					'rest_cannot_publish',
+					$message,
+					array( 'status' => rest_authorization_required_code() )
+				);
+			}
+
 			$status = $this->handle_status_param( $request['status'], $post_type );
 
 			if ( is_wp_error( $status ) ) {
@@ -2348,7 +2370,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 
 		$post_type = get_post_type_object( $post->post_type );
 
-		if ( 'attachment' !== $this->post_type && current_user_can( $post_type->cap->publish_posts ) ) {
+		if ( 'attachment' !== $this->post_type && current_user_can( 'publish_post', $post->ID ) ) {
 			$rels[] = 'https://api.w.org/action-publish';
 		}
 
@@ -2357,7 +2379,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 		}
 
 		if ( 'post' === $post_type->name ) {
-			if ( current_user_can( $post_type->cap->edit_others_posts ) && current_user_can( $post_type->cap->publish_posts ) ) {
+			if ( current_user_can( $post_type->cap->edit_others_posts ) && current_user_can( 'publish_post', $post->ID ) ) {
 				$rels[] = 'https://api.w.org/action-sticky';
 			}
 		}

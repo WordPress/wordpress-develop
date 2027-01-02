@@ -940,6 +940,41 @@ class Test_WP_Customize_Nav_Menus extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that sanitize_nav_menus_created_posts() honors the publish_post meta capability.
+	 *
+	 * @ticket 40197
+	 * @covers WP_Customize_Nav_Menus::sanitize_nav_menus_created_posts
+	 */
+	public function test_sanitize_nav_menus_created_posts_respects_map_meta_cap_filter() {
+		$menus                 = new WP_Customize_Nav_Menus( $this->wp_customize );
+		$administrator_user_id = self::$administrator_id;
+
+		$draft_post_id = self::factory()->post->create(
+			array(
+				'post_status' => 'auto-draft',
+				'post_title'  => 'Draft',
+				'post_type'   => 'post',
+				'post_author' => $administrator_user_id,
+			)
+		);
+
+		$deny = static function ( $caps, $cap, $user_id, $args ) use ( $draft_post_id ) {
+			if ( 'publish_post' === $cap && isset( $args[0] ) && (int) $args[0] === $draft_post_id ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+
+		wp_set_current_user( $administrator_user_id );
+		add_filter( 'map_meta_cap', $deny, 10, 4 );
+		$sanitized = $menus->sanitize_nav_menus_created_posts( array( $draft_post_id ) );
+		remove_filter( 'map_meta_cap', $deny, 10, 4 );
+
+		$this->assertSame( array(), $sanitized );
+	}
+
+	/**
 	 * Test save_nav_menus_created_posts.
 	 *
 	 * @covers WP_Customize_Nav_Menus::save_nav_menus_created_posts
