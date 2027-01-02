@@ -1024,7 +1024,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$other = 0;
 		add_action(
 			'rest_delete_user',
-			static function () use ( &$other ) {
+			static function () use ( &$other ): void {
 				++$other;
 			}
 		);
@@ -1032,7 +1032,7 @@ class Tests_Abilities_API_WpRegisterCoreUserDeleteAbility extends WP_Abilities_U
 		$current_users = array();
 		add_action(
 			is_multisite() ? 'remove_user_from_blog' : 'delete_user',
-			static function () use ( &$current_users ) {
+			static function () use ( &$current_users ): void {
 				$current_users[] = get_current_user_id();
 			}
 		);

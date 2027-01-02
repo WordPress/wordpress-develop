@@ -6302,7 +6302,7 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 		wp_set_current_user( self::$superadmin_id );
 
 		$fired = array();
-		$spy   = static function ( $attachment, $request, $creating ) use ( &$fired ) {
+		$spy   = static function ( $attachment, $request, $creating ) use ( &$fired ): void {
 			$fired = array(
 				'id'       => $attachment->ID,
 				'creating' => $creating,

@@ -100,7 +100,7 @@ class WP_REST_Entity_Actions_Controller_Test extends WP_Test_REST_TestCase {
 	 */
 	private function register_actions( $kind, $name, $actions, $module = null ) {
 		$registered = array();
-		$callback   = static function () use ( &$registered, $kind, $name, $actions, $module ) {
+		$callback   = static function () use ( &$registered, $kind, $name, $actions, $module ): void {
 			$registered = wp_register_entity_actions( 'test-plugin', $kind, $name, $actions, $module );
 		};
 		add_action( 'wp_entity_actions_api_init', $callback );

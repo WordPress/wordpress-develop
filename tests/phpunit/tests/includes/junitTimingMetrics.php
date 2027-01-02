@@ -67,7 +67,7 @@ class Tests_Includes_JUnit_Timing_Metrics extends WP_UnitTestCase {
 
 		WP_PHPUnit_Timing_Metrics::from_file(
 			$file,
-			static function ( $testcase ) use ( &$testcases ) {
+			static function ( $testcase ) use ( &$testcases ): void {
 				$testcases[] = $testcase;
 			}
 		);
@@ -101,7 +101,7 @@ class Tests_Includes_JUnit_Timing_Metrics extends WP_UnitTestCase {
 
 		$metrics = WP_PHPUnit_Timing_Metrics::from_file(
 			$file,
-			static function ( $testcase ) use ( &$testcases ) {
+			static function ( $testcase ) use ( &$testcases ): void {
 				$testcases[] = $testcase;
 			}
 		);

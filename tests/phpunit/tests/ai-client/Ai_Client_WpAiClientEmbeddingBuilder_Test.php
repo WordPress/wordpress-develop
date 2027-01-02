@@ -657,14 +657,14 @@ class Ai_Client_WpAiClientEmbeddingBuilder_Test extends WP_UnitTestCase {
 
 		add_action(
 			'wp_ai_client_before_generate_embedding',
-			static function ( $event ) use ( &$hook_order, &$events ) {
+			static function ( $event ) use ( &$hook_order, &$events ): void {
 				$hook_order[]     = 'before';
 				$events['before'] = $event;
 			}
 		);
 		add_action(
 			'wp_ai_client_after_generate_embedding',
-			static function ( $event ) use ( &$hook_order, &$events ) {
+			static function ( $event ) use ( &$hook_order, &$events ): void {
 				$hook_order[]    = 'after';
 				$events['after'] = $event;
 			}

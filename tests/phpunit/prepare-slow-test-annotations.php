@@ -136,7 +136,7 @@ try {
 	$slow_tests        = array();
 	$timing_metrics    = WP_PHPUnit_Timing_Metrics::from_file(
 		$file,
-		static function ( $testcase ) use ( &$slow_tests, $threshold ) {
+		static function ( $testcase ) use ( &$slow_tests, $threshold ): void {
 			if ( $testcase['time'] <= $threshold ) {
 				return;
 			}

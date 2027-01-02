@@ -1426,7 +1426,7 @@ class Tests_Post_wpInsertPost extends WP_UnitTestCase {
 		wp_trash_post( $post_id );
 
 		$statuses = array();
-		$callback = static function ( $hook_post_id ) use ( &$statuses ) {
+		$callback = static function ( $hook_post_id ) use ( &$statuses ): void {
 			$statuses[ current_action() ] = get_post_status( $hook_post_id );
 		};
 		add_action( 'untrash_post_comments', $callback );
@@ -1673,7 +1673,7 @@ class Tests_Post_wpInsertPost extends WP_UnitTestCase {
 		$results = array();
 
 		// Prime a query before its matching metadata is added, then repeat it afterwards.
-		$observer = static function ( $meta_id, $post_id, $meta_key ) use ( $args, &$results ) {
+		$observer = static function ( $meta_id, $post_id, $meta_key ) use ( $args, &$results ): void {
 			if ( 'first_meta_key' === $meta_key ) {
 				$results['before'] = get_posts( $args );
 			}

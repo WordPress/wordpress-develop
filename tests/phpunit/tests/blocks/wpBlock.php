@@ -404,7 +404,7 @@ HTML
 				'expected_script_modules' => array( 'static-view-script-module', 'static-child-view-script-module', 'dynamic-view-script-module' ),
 			),
 			'all_printed_with_extra_asset_via_filter' => array(
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter(
 						'render_block_core/dynamic',
 						static function ( $content ) {
@@ -438,7 +438,7 @@ HTML
 				'expected_script_modules' => array( 'static-view-script-module', 'static-child-view-script-module', 'dynamic-view-script-module' ),
 			),
 			'dynamic_hidden_assets_omitted'           => array(
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter( 'render_block_core/dynamic', '__return_empty_string' );
 				},
 				'block_markup'            => $block_markup,
@@ -461,7 +461,7 @@ HTML
 				'expected_script_modules' => array( 'static-view-script-module', 'static-child-view-script-module' ),
 			),
 			'dynamic_hidden_assets_included'          => array(
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter( 'render_block_core/dynamic', '__return_empty_string' );
 					add_filter(
 						'enqueue_empty_block_content_assets',
@@ -495,7 +495,7 @@ HTML
 				'expected_script_modules' => array( 'static-view-script-module', 'static-child-view-script-module', 'dynamic-view-script-module' ),
 			),
 			'static_hidden_assets_omitted'            => array(
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter( 'render_block_core/static', '__return_empty_string' );
 					add_filter(
 						'render_block_core/dynamic',
@@ -512,7 +512,7 @@ HTML
 				'expected_script_modules' => array(),
 			),
 			'static_child_hidden_assets_omitted'      => array(
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter( 'render_block_core/static-child', '__return_empty_string' );
 				},
 				'block_markup'            => $block_markup,
@@ -531,7 +531,7 @@ HTML
 				'expected_script_modules' => array( 'static-view-script-module', 'dynamic-view-script-module' ),
 			),
 			'last_static_child_hidden_assets_omitted' => array(
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter(
 						'render_block_core/static-child',
 						static function ( $content ) {
@@ -562,7 +562,7 @@ HTML
 				'expected_script_modules' => array( 'static-view-script-module', 'static-child-view-script-module', 'dynamic-view-script-module' ),
 			),
 			'all_hidden_assets_omitted'               => array(
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter( 'render_block', '__return_empty_string' );
 				},
 				'block_markup'            => $block_markup,
@@ -572,7 +572,7 @@ HTML
 				'expected_script_modules' => array(),
 			),
 			'all_hidden_assets_included'              => array(
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					add_filter( 'render_block', '__return_empty_string' );
 					add_filter( 'enqueue_empty_block_content_assets', '__return_true' );
 				},
@@ -583,7 +583,7 @@ HTML
 				'expected_script_modules' => array( 'static-view-script-module', 'static-child-view-script-module', 'dynamic-view-script-module' ),
 			),
 			'admin_bar_assets_enqueued_in_block'      => array(
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					wp_enqueue_script( 'admin-bar' );
 					wp_enqueue_style( 'admin-bar' );
 
@@ -608,7 +608,7 @@ HTML
 				'expected_script_modules' => array( 'static-view-script-module' ),
 			),
 			'enqueues_in_wp_head_block'               => array(
-				'set_up'                  => static function () {
+				'set_up'                  => static function (): void {
 					remove_all_actions( 'wp_head' );
 					remove_all_actions( 'wp_enqueue_scripts' );
 
@@ -619,13 +619,13 @@ HTML
 
 					add_action(
 						'wp_enqueue_scripts',
-						static function () {
+						static function (): void {
 							wp_enqueue_script( 'for-footer', '/footer.js', array(), null, array( 'in_footer' => true ) );
 						}
 					);
 					add_action(
 						'wp_head',
-						static function () {
+						static function (): void {
 							wp_enqueue_style( 'for-footer', '/footer.css', array(), null );
 						},
 						10000

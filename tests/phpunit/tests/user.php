@@ -2854,7 +2854,7 @@ class Tests_User extends WP_UnitTestCase {
 		// Track database updates via update_user_meta() with 'use_ssl' meta key.
 		add_action(
 			'update_user_meta',
-			function ( $meta_id, $object_id, $meta_key ) use ( &$db_update_count ) {
+			function ( $meta_id, $object_id, $meta_key ) use ( &$db_update_count ): void {
 				if ( 'use_ssl' !== $meta_key ) {
 					return;
 				}

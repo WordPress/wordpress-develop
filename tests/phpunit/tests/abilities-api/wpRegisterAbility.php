@@ -547,7 +547,7 @@ class Tests_Abilities_API_WpRegisterAbility extends WP_UnitTestCase {
 
 		add_action(
 			'wp_abilities_api_init',
-			static function ( $instance ) use ( $name, $args ) {
+			static function ( $instance ) use ( $name, $args ): void {
 				wp_register_ability( $name, $args );
 			}
 		);

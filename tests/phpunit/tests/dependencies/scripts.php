@@ -645,7 +645,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 
 		return array(
 			'async-dependent-with-one-blocking-dependency' => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$handle1 = 'blocking-not-async-without-dependency';
 					$handle2 = 'async-with-blocking-dependency';
 					self::enqueue_test_script( $handle1, 'blocking', array() );
@@ -677,7 +677,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'async-with-async-dependencies'                => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$handle1 = 'async-no-dependency';
 					$handle2 = 'async-one-async-dependency';
 					$handle3 = 'async-two-async-dependencies';
@@ -720,7 +720,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'async-with-blocking-dependency'               => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$handle1 = 'async-with-blocking-dependent';
 					$handle2 = 'blocking-dependent-of-async';
 					self::enqueue_test_script( $handle1, 'async', array() );
@@ -752,7 +752,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'defer-with-async-dependency'                  => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$handle1 = 'async-with-defer-dependent';
 					$handle2 = 'defer-dependent-of-async';
 					self::enqueue_test_script( $handle1, 'async', array() );
@@ -784,7 +784,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'blocking-bundle-of-none-with-inline-scripts-and-defer-dependent' => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$handle1 = 'blocking-bundle-of-none';
 					$handle2 = 'defer-dependent-of-blocking-bundle-of-none';
 
@@ -818,7 +818,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'blocking-bundle-of-two-with-defer-dependent'  => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$handle1 = 'blocking-bundle-of-two';
 					$handle2 = 'blocking-bundle-member-one';
 					$handle3 = 'blocking-bundle-member-two';
@@ -865,7 +865,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'defer-bundle-of-none-with-inline-scripts-and-defer-dependents' => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$handle1 = 'defer-bundle-of-none';
 					$handle2 = 'defer-dependent-of-defer-bundle-of-none';
 
@@ -901,7 +901,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'defer-dependent-with-blocking-and-defer-dependencies' => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$handle1 = 'blocking-dependency-with-defer-following-dependency';
 					$handle2 = 'defer-dependency-with-blocking-preceding-dependency';
 					$handle3 = 'defer-dependent-of-blocking-and-defer-dependencies';
@@ -945,7 +945,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'defer-dependent-with-defer-and-blocking-dependencies' => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$handle1 = 'defer-dependency-with-blocking-following-dependency';
 					$handle2 = 'blocking-dependency-with-defer-preceding-dependency';
 					$handle3 = 'defer-dependent-of-defer-and-blocking-dependencies';
@@ -989,7 +989,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'async-with-defer-dependency'                  => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$handle1 = 'defer-with-async-dependent';
 					$handle2 = 'async-dependent-of-defer';
 					self::enqueue_test_script( $handle1, 'defer', array() );
@@ -1021,7 +1021,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'defer-with-before-inline-script'              => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					// Note this should NOT result in no delayed-inline-script-loader script being added.
 					$handle = 'defer-with-before-inline';
 					self::enqueue_test_script( $handle, 'defer', array() );
@@ -1036,7 +1036,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'defer-with-after-inline-script'               => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					// Note this SHOULD result in delayed-inline-script-loader script being added.
 					$handle = 'defer-with-after-inline';
 					self::enqueue_test_script( $handle, 'defer', array() );
@@ -1051,7 +1051,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'jquery-deferred'                              => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$wp_scripts = wp_scripts();
 					wp_default_scripts( $wp_scripts );
 					foreach ( $wp_scripts->registered['jquery']->deps as $jquery_dep ) {
@@ -1067,7 +1067,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 				HTML,
 			),
 			'nested-aliases'                               => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$outer_alias_handle = 'outer-bundle-of-two';
 					$inner_alias_handle = 'inner-bundle-of-two';
 
@@ -1101,7 +1101,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 			),
 
 			'async-alias-members-with-defer-dependency'    => array(
-				'set_up'          => function () {
+				'set_up'          => function (): void {
 					$alias_handle = 'async-alias';
 					$async_handle1 = 'async1';
 					$async_handle2 = 'async2';
@@ -1966,7 +1966,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 		return array(
 			// Passing in_footer and strategy via args array.
 			'async_footer_in_args_array'    => array(
-				'set_up'   => static function ( $handle ) {
+				'set_up'   => static function ( $handle ): void {
 					$args = array(
 						'in_footer' => true,
 						'strategy'  => 'async',
@@ -1979,7 +1979,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 
 			// Passing in_footer=true but no strategy.
 			'blocking_footer_in_args_array' => array(
-				'set_up'   => static function ( $handle ) {
+				'set_up'   => static function ( $handle ): void {
 					wp_register_script( $handle, '/defaults.js', array(), null, array( 'in_footer' => true ) );
 				},
 				'group'    => 1,
@@ -1988,7 +1988,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 
 			// Passing async strategy in script args array.
 			'async_in_args_array'           => array(
-				'set_up'   => static function ( $handle ) {
+				'set_up'   => static function ( $handle ): void {
 					wp_register_script( $handle, '/defaults.js', array(), null, array( 'strategy' => 'async' ) );
 				},
 				'group'    => false,
@@ -1997,7 +1997,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 
 			// Passing empty array as 5th arg.
 			'empty_args_array'              => array(
-				'set_up'   => static function ( $handle ) {
+				'set_up'   => static function ( $handle ): void {
 					wp_register_script( $handle, '/defaults.js', array(), null, array() );
 				},
 				'group'    => false,
@@ -2006,7 +2006,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 
 			// Passing no value as 5th arg.
 			'undefined_args_param'          => array(
-				'set_up'   => static function ( $handle ) {
+				'set_up'   => static function ( $handle ): void {
 					wp_register_script( $handle, '/defaults.js', array(), null );
 				},
 				'group'    => false,
@@ -2015,7 +2015,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 
 			// Test backward compatibility, passing $in_footer=true as 5th arg.
 			'passing_bool_as_args_param'    => array(
-				'set_up'   => static function ( $handle ) {
+				'set_up'   => static function ( $handle ): void {
 					wp_enqueue_script( $handle, '/footer-async.js', array(), null, true );
 				},
 				'group'    => 1,
@@ -2024,7 +2024,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 
 			// Test backward compatibility, passing $in_footer=true as 5th arg and setting strategy via wp_script_add_data().
 			'bool_as_args_and_add_data'     => array(
-				'set_up'   => static function ( $handle ) {
+				'set_up'   => static function ( $handle ): void {
 					wp_register_script( $handle, '/footer-async.js', array(), null, true );
 					wp_script_add_data( $handle, 'strategy', 'defer' );
 				},
@@ -3555,7 +3555,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 	public static function data_provider_script_move_to_footer() {
 		return array(
 			'footer-blocking-dependent-of-defer-head-script' => array(
-				'set_up'             => static function () {
+				'set_up'             => static function (): void {
 					wp_enqueue_script( 'script-a', 'https://example.com/script-a.js', array(), null, array( 'strategy' => 'defer' ) );
 					wp_enqueue_script( 'script-b', 'https://example.com/script-b.js', array( 'script-a' ), null, array( 'in_footer' => true ) );
 				},
@@ -3575,7 +3575,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 			),
 
 			'footer-blocking-dependent-of-async-head-script' => array(
-				'set_up'             => static function () {
+				'set_up'             => static function (): void {
 					wp_enqueue_script( 'script-a', 'https://example.com/script-a.js', array(), null, array( 'strategy' => 'async' ) );
 					wp_enqueue_script( 'script-b', 'https://example.com/script-b.js', array( 'script-a' ), null, array( 'in_footer' => true ) );
 				},
@@ -3595,7 +3595,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 			),
 
 			'head-blocking-dependent-of-delayed-head-script' => array(
-				'set_up'             => static function () {
+				'set_up'             => static function (): void {
 					wp_enqueue_script( 'script-a', 'https://example.com/script-a.js', array(), null, array( 'strategy' => 'defer' ) );
 					wp_enqueue_script( 'script-b', 'https://example.com/script-b.js', array( 'script-a' ), null, array( 'in_footer' => false ) );
 				},
@@ -3612,7 +3612,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 			),
 
 			'delayed-footer-dependent-of-delayed-head-script' => array(
-				'set_up'             => static function () {
+				'set_up'             => static function (): void {
 					wp_enqueue_script( 'script-a', 'https://example.com/script-a.js', array(), null, array( 'strategy' => 'defer' ) );
 					wp_enqueue_script(
 						'script-b',
@@ -3640,7 +3640,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 			),
 
 			'delayed-dependent-in-header-and-delayed-dependents-in-footer' => array(
-				'set_up'             => static function () {
+				'set_up'             => static function (): void {
 					wp_enqueue_script( 'script-a', 'https://example.com/script-a.js', array(), null, array( 'strategy' => 'defer' ) );
 					wp_enqueue_script(
 						'script-b',
@@ -3693,7 +3693,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 			),
 
 			'all-dependents-in-footer-with-one-blocking' => array(
-				'set_up'             => static function () {
+				'set_up'             => static function (): void {
 					wp_enqueue_script( 'script-a', 'https://example.com/script-a.js', array(), null, array( 'strategy' => 'defer' ) );
 					wp_enqueue_script(
 						'script-b',
@@ -3740,7 +3740,7 @@ class Tests_Dependencies_Scripts extends WP_UnitTestCase {
 			),
 
 			'blocking-dependents-in-head-and-footer'     => array(
-				'set_up'             => static function () {
+				'set_up'             => static function (): void {
 					wp_enqueue_script( 'script-a', 'https://example.com/script-a.js', array(), null, array( 'strategy' => 'defer' ) );
 					wp_enqueue_script(
 						'script-b',

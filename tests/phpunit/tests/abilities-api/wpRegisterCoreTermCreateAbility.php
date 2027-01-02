@@ -956,7 +956,7 @@ class Tests_Abilities_API_WpRegisterCoreTermCreateAbility extends WP_Abilities_T
 	public function test_term_that_cannot_be_read_back_is_not_found(): void {
 		add_action(
 			'saved_term',
-			static function ( int $term_id, int $tt_id ) {
+			static function ( int $term_id, int $tt_id ): void {
 				global $wpdb;
 
 				$wpdb->update( $wpdb->term_taxonomy, array( 'taxonomy' => 'post_tag' ), array( 'term_taxonomy_id' => $tt_id ) );

@@ -1587,7 +1587,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 		$skin     = $this->create_skin( $events );
 		$upgrader = $this->create_upgrader( Plugin_Upgrader::class, $skin, $unpack_calls, $events );
 		$upgrader->method( 'maintenance_mode' )->willReturnCallback(
-			static function ( $enable = false ) use ( &$events ) {
+			static function ( $enable = false ) use ( &$events ): void {
 				$events[] = $enable ? 'maintenance:on' : 'maintenance:off';
 			}
 		);
@@ -1653,7 +1653,7 @@ class Admin_BulkUpgrader_Test extends WP_UnitTestCase {
 		$skin     = $this->create_skin( $events );
 		$upgrader = $this->create_upgrader( Theme_Upgrader::class, $skin, $unpack_calls, $events );
 		$upgrader->method( 'maintenance_mode' )->willReturnCallback(
-			static function ( $enable = false ) use ( &$events ) {
+			static function ( $enable = false ) use ( &$events ): void {
 				$events[] = $enable ? 'maintenance:on' : 'maintenance:off';
 			}
 		);

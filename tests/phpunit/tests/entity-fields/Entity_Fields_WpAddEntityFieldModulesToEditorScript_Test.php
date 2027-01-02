@@ -23,7 +23,7 @@ class Entity_Fields_WpAddEntityFieldModulesToEditorScript_Test extends WP_Entity
 	 */
 	private function unregister_all_field_modules() {
 		$this->on_entity_fields_api_init(
-			static function () {
+			static function (): void {
 				foreach ( wp_get_all_registered_entity_field_modules() as $kind => $entities ) {
 					foreach ( array_keys( $entities ) as $name ) {
 						wp_unregister_entity_fields( $kind, $name );

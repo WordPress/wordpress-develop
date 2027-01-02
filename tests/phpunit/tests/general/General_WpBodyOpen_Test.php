@@ -23,7 +23,7 @@ class General_WpBodyOpen_Test extends WP_UnitTestCase {
 
 		add_action(
 			'wp_body_open',
-			static function () {
+			static function (): void {
 				echo '<div id="custom-body-header">Hello</div>';
 			}
 		);

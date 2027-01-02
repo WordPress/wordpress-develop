@@ -119,7 +119,7 @@ class Tests_Post_WpDeletePost extends WP_UnitTestCase {
 			$initial_action_counts[ $action ] = did_action( $action );
 			add_action(
 				$action,
-				static function () use ( $action, &$captured_action_args ) {
+				static function () use ( $action, &$captured_action_args ): void {
 					$captured_action_args[ $action ] = func_get_args();
 				},
 				10,

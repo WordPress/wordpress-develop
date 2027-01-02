@@ -169,7 +169,7 @@ class Ajax_WpAjaxAutocompleteUser_Test extends WP_Ajax_UnitTestCase {
 		$search = null;
 		add_action(
 			'pre_get_users',
-			static function ( WP_User_Query $query ) use ( &$search ) {
+			static function ( WP_User_Query $query ) use ( &$search ): void {
 				$search = $query->get( 'search' );
 			}
 		);

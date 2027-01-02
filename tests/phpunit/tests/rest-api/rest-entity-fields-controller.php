@@ -112,7 +112,7 @@ class WP_REST_Entity_Fields_Controller_Test extends WP_Test_REST_TestCase {
 	 */
 	private function register_fields( $kind, $name, $fields, $module = null ) {
 		$registered = array();
-		$callback   = static function () use ( &$registered, $kind, $name, $fields, $module ) {
+		$callback   = static function () use ( &$registered, $kind, $name, $fields, $module ): void {
 			$registered = wp_register_entity_fields( 'test-plugin', $kind, $name, $fields, $module );
 		};
 		add_action( 'wp_entity_fields_api_init', $callback );
@@ -137,7 +137,7 @@ class WP_REST_Entity_Fields_Controller_Test extends WP_Test_REST_TestCase {
 	 */
 	private function update_fields( $kind, $name, $fields, $module = null ) {
 		$updated  = array();
-		$callback = static function () use ( &$updated, $kind, $name, $fields, $module ) {
+		$callback = static function () use ( &$updated, $kind, $name, $fields, $module ): void {
 			$updated = wp_update_entity_fields( 'test-plugin', $kind, $name, $fields, $module );
 		};
 		add_action( 'wp_entity_fields_api_init', $callback );

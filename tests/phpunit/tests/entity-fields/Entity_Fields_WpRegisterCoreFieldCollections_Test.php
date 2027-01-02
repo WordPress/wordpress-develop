@@ -688,7 +688,7 @@ class Entity_Fields_WpRegisterCoreFieldCollections_Test extends WP_Entity_Fields
 	 */
 	public function test_a_plugin_can_alter_the_default_fields() {
 		$this->on_entity_fields_api_init(
-			static function () {
+			static function (): void {
 				wp_update_entity_fields(
 					'test-plugin',
 					'postType',
@@ -733,7 +733,7 @@ class Entity_Fields_WpRegisterCoreFieldCollections_Test extends WP_Entity_Fields
 			)
 		);
 		$this->on_entity_fields_api_init(
-			static function () {
+			static function (): void {
 				wp_unregister_entity_fields( 'postType', 'test_book', array( 'comment_status' ) );
 			}
 		);
@@ -749,7 +749,7 @@ class Entity_Fields_WpRegisterCoreFieldCollections_Test extends WP_Entity_Fields
 	 */
 	public function test_a_plugin_can_replace_the_author_field_of_templates() {
 		$this->on_entity_fields_api_init(
-			static function () {
+			static function (): void {
 				wp_unregister_entity_fields( 'postType', 'wp_template', array( 'author' ) );
 				wp_register_entity_fields(
 					'my-plugin',

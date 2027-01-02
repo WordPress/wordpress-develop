@@ -211,7 +211,7 @@ class Script_Modules_WpScriptModules_Test extends WP_UnitTestCase {
 		global $wp_version;
 		$wp_version = '99.9.9';
 
-		$register = static function ( ...$args ) use ( $use_global_function ) {
+		$register = static function ( ...$args ) use ( $use_global_function ): void {
 			if ( $use_global_function ) {
 				wp_register_script_module( ...$args );
 			} else {
@@ -227,7 +227,7 @@ class Script_Modules_WpScriptModules_Test extends WP_UnitTestCase {
 			$get_dependencies->setAccessible( true );
 		}
 
-		$register_and_enqueue = static function ( ...$args ) use ( $use_global_function, $only_enqueue ) {
+		$register_and_enqueue = static function ( ...$args ) use ( $use_global_function, $only_enqueue ): void {
 			if ( $use_global_function ) {
 				if ( $only_enqueue ) {
 					wp_enqueue_script_module( ...$args );
@@ -2264,7 +2264,7 @@ HTML;
 		global $wp_version;
 		$wp_version = '99.9.9';
 
-		$register = static function ( ...$args ) use ( $use_global_function ) {
+		$register = static function ( ...$args ) use ( $use_global_function ): void {
 			if ( $use_global_function ) {
 				wp_register_script_module( ...$args );
 			} else {
@@ -2272,7 +2272,7 @@ HTML;
 			}
 		};
 
-		$register_and_enqueue = static function ( ...$args ) use ( $use_global_function, $only_enqueue ) {
+		$register_and_enqueue = static function ( ...$args ) use ( $use_global_function, $only_enqueue ): void {
 			if ( $use_global_function ) {
 				if ( $only_enqueue ) {
 					wp_enqueue_script_module( ...$args );
@@ -2290,7 +2290,7 @@ HTML;
 			}
 		};
 
-		$deregister = static function ( array $ids ) use ( $use_global_function ) {
+		$deregister = static function ( array $ids ) use ( $use_global_function ): void {
 			foreach ( $ids as $id ) {
 				if ( $use_global_function ) {
 					wp_deregister_script_module( $id );
@@ -3123,7 +3123,7 @@ HTML;
 		$notices = 0;
 		add_action(
 			'doing_it_wrong_run',
-			static function ( $function_name ) use ( &$notices ) {
+			static function ( $function_name ) use ( &$notices ): void {
 				if ( 'WP_Scripts::add_data' === $function_name ) {
 					++$notices;
 				}

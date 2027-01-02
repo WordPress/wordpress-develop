@@ -133,7 +133,7 @@ abstract class WP_Entity_Fields_UnitTestCase extends WP_UnitTestCase {
 	protected function register_fields( $kind, $name, $fields, $module = null ) {
 		$registered = array();
 		$this->on_entity_fields_api_init(
-			static function () use ( &$registered, $kind, $name, $fields, $module ) {
+			static function () use ( &$registered, $kind, $name, $fields, $module ): void {
 				$registered = wp_register_entity_fields( 'test-plugin', $kind, $name, $fields, $module );
 			}
 		);
@@ -172,7 +172,7 @@ abstract class WP_Entity_Fields_UnitTestCase extends WP_UnitTestCase {
 		$reported = array();
 		add_action(
 			'doing_it_wrong_run',
-			static function ( $function_name, $message ) use ( &$reported, $method ) {
+			static function ( $function_name, $message ) use ( &$reported, $method ): void {
 				if ( $method === $function_name ) {
 					$reported[] = $message;
 				}

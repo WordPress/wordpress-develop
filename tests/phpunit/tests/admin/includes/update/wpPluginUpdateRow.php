@@ -297,7 +297,7 @@ class Tests_Admin_Includes_Update_WpPluginUpdateRow extends WP_UnitTestCase {
 
 		add_action(
 			'in_plugin_update_message-' . self::FILE,
-			static function ( $plugin_data, $response ) {
+			static function ( $plugin_data, $response ): void {
 				echo '[' . $plugin_data['Name'] . ' ' . $response->new_version . ']';
 			},
 			10,

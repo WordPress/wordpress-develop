@@ -22,7 +22,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 	 */
 	private static function collect_diagnostics( $theme_json ) {
 		return WP_Theme_JSON_Sanitizer::collect(
-			static function () use ( $theme_json ) {
+			static function () use ( $theme_json ): void {
 				new WP_Theme_JSON( $theme_json );
 			}
 		);
@@ -269,7 +269,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 
 		$not_collecting = WP_Theme_JSON_Sanitizer::sanitize( $theme_json, $valid_block_names, $valid_element_names, $valid_variations );
 		WP_Theme_JSON_Sanitizer::collect(
-			static function () use ( &$while_collecting, $theme_json, $valid_block_names, $valid_element_names, $valid_variations ) {
+			static function () use ( &$while_collecting, $theme_json, $valid_block_names, $valid_element_names, $valid_variations ): void {
 				$while_collecting = WP_Theme_JSON_Sanitizer::sanitize( $theme_json, $valid_block_names, $valid_element_names, $valid_variations );
 			}
 		);
@@ -302,7 +302,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 		$not_collecting   = WP_Theme_JSON_Sanitizer::sanitize( $theme_json, array( 'core/button' ), array(), $valid_variations );
 		$while_collecting = null;
 		$diagnostics      = WP_Theme_JSON_Sanitizer::collect(
-			static function () use ( &$while_collecting, $theme_json, $valid_variations ) {
+			static function () use ( &$while_collecting, $theme_json, $valid_variations ): void {
 				$while_collecting = WP_Theme_JSON_Sanitizer::sanitize( $theme_json, array( 'core/button' ), array(), $valid_variations );
 			}
 		);
@@ -325,7 +325,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 	 */
 	public function test_nothing_is_collected_outside_collect() {
 		$outside = WP_Theme_JSON_Sanitizer::sanitize( array( 'invention' => true ), array(), array(), array() );
-		$inside  = WP_Theme_JSON_Sanitizer::collect( static function () {} );
+		$inside  = WP_Theme_JSON_Sanitizer::collect( static function (): void {} );
 
 		$this->assertSame( array(), $outside );
 		$this->assertSame( array(), $inside, 'A drop before collect() must not leak into a later collection.' );
@@ -338,7 +338,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 		$this->setExpectedIncorrectUsage( 'WP_Theme_JSON_Sanitizer::get_diagnostic_message' );
 
 		$diagnostics = WP_Theme_JSON_Sanitizer::collect(
-			static function () {
+			static function (): void {
 				WP_Theme_JSON_Sanitizer::add_diagnostic( 'theme_json_not_a_code', array( 'styles' ) );
 			}
 		);
@@ -352,7 +352,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 	public function test_collect_restores_state_after_an_exception() {
 		try {
 			WP_Theme_JSON_Sanitizer::collect(
-				static function () {
+				static function (): void {
 					WP_Theme_JSON_Sanitizer::add_diagnostic( 'theme_json_unknown_key', array( 'boom' ) );
 					throw new RuntimeException( 'boom' );
 				}
@@ -361,7 +361,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 			// Expected.
 		}
 
-		$this->assertSame( array(), WP_Theme_JSON_Sanitizer::collect( static function () {} ) );
+		$this->assertSame( array(), WP_Theme_JSON_Sanitizer::collect( static function (): void {} ) );
 	}
 
 	/**
@@ -420,7 +420,7 @@ class Tests_Theme_wpThemeJsonSanitizer extends WP_UnitTestCase {
 		$not_collecting   = new WP_Theme_JSON( $theme_json );
 		$while_collecting = null;
 		WP_Theme_JSON_Sanitizer::collect(
-			static function () use ( &$while_collecting, $theme_json ) {
+			static function () use ( &$while_collecting, $theme_json ): void {
 				$while_collecting = ( new WP_Theme_JSON( $theme_json ) )->get_raw_data();
 			}
 		);

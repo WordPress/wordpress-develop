@@ -151,7 +151,7 @@ class Admin_Includes_Ajax_Actions_WpAjaxNoprivHeartbeat_Test extends WP_Ajax_Uni
 		$action_called = false;
 		add_action(
 			'heartbeat_nopriv_tick',
-			function ( $response, $screen_id ) use ( &$action_called ) {
+			function ( $response, $screen_id ) use ( &$action_called ): void {
 				$action_called = true;
 			},
 			10,

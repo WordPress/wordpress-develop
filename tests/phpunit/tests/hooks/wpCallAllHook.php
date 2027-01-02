@@ -135,21 +135,21 @@ class Tests_Hooks_WpCallAllHook extends WP_UnitTestCase {
 
 		add_action(
 			'all',
-			static function () use ( &$order ) {
+			static function () use ( &$order ): void {
 				$order[] = 20;
 			},
 			20
 		);
 		add_action(
 			'all',
-			static function () use ( &$order ) {
+			static function () use ( &$order ): void {
 				$order[] = 5;
 			},
 			5
 		);
 		add_action(
 			'all',
-			static function () use ( &$order ) {
+			static function () use ( &$order ): void {
 				$order[] = '5 again';
 			},
 			5

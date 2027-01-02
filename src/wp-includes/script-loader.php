@@ -3640,7 +3640,7 @@ function wp_enqueue_block_support_styles( $style, $priority = 10 ) {
 	}
 	add_action(
 		$action_hook_name,
-		static function () use ( $style ) {
+		static function () use ( $style ): void {
 			$processor = new WP_HTML_Tag_Processor( '<style></style>' );
 			$processor->next_tag();
 			$processor->set_modifiable_text( $style );
@@ -4140,7 +4140,7 @@ function wp_hoist_late_printed_styles(): void {
 	$printed_global_styles      = '';
 	$printed_late_styles        = '';
 
-	$capture_late_styles = static function () use ( &$printed_core_block_styles, &$printed_other_block_styles, &$printed_global_styles, &$printed_late_styles ) {
+	$capture_late_styles = static function () use ( &$printed_core_block_styles, &$printed_other_block_styles, &$printed_global_styles, &$printed_late_styles ): void {
 		// Gather the styles related to on-demand block enqueues.
 		$all_core_block_style_handles  = array();
 		$all_other_block_style_handles = array();
@@ -4209,7 +4209,7 @@ function wp_hoist_late_printed_styles(): void {
 		remove_action( 'wp_print_footer_scripts', '_wp_footer_scripts', $wp_print_footer_scripts_priority );
 		add_action(
 			'wp_print_footer_scripts',
-			static function () use ( $capture_late_styles ) {
+			static function () use ( $capture_late_styles ): void {
 				$capture_late_styles();
 				print_footer_scripts();
 			},

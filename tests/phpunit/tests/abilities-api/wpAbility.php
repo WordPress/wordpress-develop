@@ -870,7 +870,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		add_action(
 			'wp_before_execute_ability',
-			static function ( $ability_name, $input, $ability ) use ( &$action_ability_name, &$action_input, &$action_ability ) {
+			static function ( $ability_name, $input, $ability ) use ( &$action_ability_name, &$action_input, &$action_ability ): void {
 				$action_ability_name = $ability_name;
 				$action_input        = $input;
 				$action_ability      = $ability;
@@ -909,7 +909,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		add_action(
 			'wp_before_execute_ability',
-			static function ( $ability_name, $input, $ability ) use ( &$action_ability_name, &$action_input, &$action_ability ) {
+			static function ( $ability_name, $input, $ability ) use ( &$action_ability_name, &$action_input, &$action_ability ): void {
 				$action_ability_name = $ability_name;
 				$action_input        = $input;
 				$action_ability      = $ability;
@@ -953,7 +953,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		add_action(
 			'wp_after_execute_ability',
-			static function ( $ability_name, $input, $result, $ability ) use ( &$action_ability_name, &$action_input, &$action_result, &$action_ability ) {
+			static function ( $ability_name, $input, $result, $ability ) use ( &$action_ability_name, &$action_input, &$action_result, &$action_ability ): void {
 				$action_ability_name = $ability_name;
 				$action_input        = $input;
 				$action_result       = $result;
@@ -996,7 +996,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		add_action(
 			'wp_after_execute_ability',
-			static function ( $ability_name, $input, $result, $ability ) use ( &$action_ability_name, &$action_input, &$action_result, &$action_ability ) {
+			static function ( $ability_name, $input, $result, $ability ) use ( &$action_ability_name, &$action_input, &$action_result, &$action_ability ): void {
 				$action_ability_name = $ability_name;
 				$action_input        = $input;
 				$action_result       = $result;
@@ -1036,14 +1036,14 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		add_action(
 			'wp_before_execute_ability',
-			static function () use ( &$before_action_fired ) {
+			static function () use ( &$before_action_fired ): void {
 				$before_action_fired = true;
 			}
 		);
 
 		add_action(
 			'wp_after_execute_ability',
-			static function () use ( &$after_action_fired ) {
+			static function () use ( &$after_action_fired ): void {
 				$after_action_fired = true;
 			}
 		);
@@ -1076,14 +1076,14 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		add_action(
 			'wp_before_execute_ability',
-			static function () use ( &$before_action_fired ) {
+			static function () use ( &$before_action_fired ): void {
 				$before_action_fired = true;
 			}
 		);
 
 		add_action(
 			'wp_after_execute_ability',
-			static function () use ( &$after_action_fired ) {
+			static function () use ( &$after_action_fired ): void {
 				$after_action_fired = true;
 			}
 		);
@@ -1120,14 +1120,14 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		add_action(
 			'wp_before_execute_ability',
-			static function () use ( &$before_action_fired ) {
+			static function () use ( &$before_action_fired ): void {
 				$before_action_fired = true;
 			}
 		);
 
 		add_action(
 			'wp_after_execute_ability',
-			static function () use ( &$after_action_fired ) {
+			static function () use ( &$after_action_fired ): void {
 				$after_action_fired = true;
 			}
 		);
@@ -1642,7 +1642,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 			return $result;
 		};
 
-		$action = static function () use ( &$order ) {
+		$action = static function () use ( &$order ): void {
 			$order[] = 'action';
 		};
 
@@ -2520,7 +2520,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 
 		add_action(
 			'wp_ability_invoked',
-			static function ( $name, $value ) use ( &$seen ) {
+			static function ( $name, $value ) use ( &$seen ): void {
 				$seen['invoked'] = $value;
 			},
 			10,
@@ -2537,7 +2537,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		);
 		add_action(
 			'wp_before_execute_ability',
-			static function ( $name, $value ) use ( &$seen ) {
+			static function ( $name, $value ) use ( &$seen ): void {
 				$seen['before'] = $value;
 			},
 			10,
@@ -2633,7 +2633,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 	public function test_input_sanitization_errors( array $schema, $input, string $message ): void {
 		$args                 = self::$test_ability_properties;
 		$args['input_schema'] = $schema;
-		$unexpected_callback  = function () {
+		$unexpected_callback  = function (): void {
 			$this->fail( 'Sanitization errors must stop permission checks and execution.' );
 		};
 
@@ -3174,7 +3174,7 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		$developer_message = '';
 		add_action(
 			'doing_it_wrong_run',
-			static function ( $function_name, $message ) use ( &$developer_message ) {
+			static function ( $function_name, $message ) use ( &$developer_message ): void {
 				if ( 'WP_Ability::execute' === $function_name ) {
 					$developer_message = $message;
 				}

@@ -483,7 +483,7 @@ class Tests_WP_Interactivity_API_WP_Html extends WP_UnitTestCase {
 		$this->set_state(
 			array(
 				'html'   => $this->token(),
-				'throws' => static function () {
+				'throws' => static function (): void {
 					throw new Exception( 'Failed.' );
 				},
 			)

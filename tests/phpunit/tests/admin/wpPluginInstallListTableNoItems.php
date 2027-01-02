@@ -106,7 +106,7 @@ class Tests_Admin_wpPluginInstallListTableNoItems extends WP_UnitTestCase {
 		add_action( 'install_plugins_table_header', array( $action, 'action' ) );
 		add_action(
 			'install_plugins_table_header',
-			static function () {
+			static function (): void {
 				echo '<span>Header</span>';
 			}
 		);

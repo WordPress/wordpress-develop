@@ -298,7 +298,7 @@ class Abilities_Api_AbilityCategoryFunctions_Test extends WP_UnitTestCase {
 
 		add_action(
 			'wp_abilities_api_categories_init',
-			static function ( $instance ) use ( $name, $args ) {
+			static function ( $instance ) use ( $name, $args ): void {
 				wp_register_ability_category( $name, $args );
 			}
 		);

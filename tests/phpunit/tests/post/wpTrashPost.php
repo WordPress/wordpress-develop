@@ -90,7 +90,7 @@ class Tests_Post_WpTrashPost extends WP_UnitTestCase {
 	public function test_wp_trash_post_hook() {
 		add_action(
 			'wp_trash_post',
-			function ( $post_id, $previous_status ) {
+			function ( $post_id, $previous_status ): void {
 				$this->assertSame( $this->post->ID, $post_id, 'wp_trash_post first parameter should be the trashed post ID.' );
 				$this->assertSame( $this->post->post_status, $previous_status, 'wp_trash_post second parameter should be the previous trashed post status.' );
 			},
@@ -114,7 +114,7 @@ class Tests_Post_WpTrashPost extends WP_UnitTestCase {
 	public function test_trashed_post_hook() {
 		add_action(
 			'trashed_post',
-			function ( $post_id, $previous_status ) {
+			function ( $post_id, $previous_status ): void {
 				$this->assertSame( $this->post->ID, $post_id, 'trashed_post first parameter should be the trashed post ID.' );
 				$this->assertSame( $this->post->post_status, $previous_status, 'trashed_post second parameter should be the previous trashed post status.' );
 			},

@@ -309,7 +309,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 		);
 		add_action(
 			'http_api_debug',
-			static function ( $response, $context, $transport, $parsed_args, $url ) use ( &$debugged ) {
+			static function ( $response, $context, $transport, $parsed_args, $url ) use ( &$debugged ): void {
 				$debugged[] = $url;
 			},
 			10,
@@ -341,7 +341,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 
 		add_action(
 			'requests-requests.before_request',
-			static function ( &$url ) use ( &$urls ) {
+			static function ( &$url ) use ( &$urls ): void {
 				$urls[] = $url;
 				// Rewrite the URL so that the Requests library rejects it before anything is sent.
 				$url = str_replace( 'https://', 'ftp://', $url );
@@ -374,14 +374,14 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 
 		add_action(
 			'http_api_curl',
-			static function () use ( &$count ) {
+			static function () use ( &$count ): void {
 				++$count;
 			}
 		);
 		// Make the batch fail before the transfers start, so that nothing leaves the process.
 		add_action(
 			'requests-curl.before_multi_exec',
-			static function () {
+			static function (): void {
 				throw new WpOrg\Requests\Exception( 'Batch failed.', 'test' );
 			}
 		);
@@ -440,7 +440,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 
 		add_action(
 			'http_api_curl',
-			static function () use ( &$count ) {
+			static function () use ( &$count ): void {
 				++$count;
 			}
 		);
@@ -465,7 +465,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 
 		add_action(
 			'requests-curl.before_multi_exec',
-			static function () use ( &$batches ) {
+			static function () use ( &$batches ): void {
 				++$batches;
 			}
 		);
@@ -490,7 +490,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 
 		add_action(
 			'requests-curl.before_multi_exec',
-			static function () use ( &$batches ) {
+			static function () use ( &$batches ): void {
 				++$batches;
 			}
 		);
@@ -523,7 +523,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 
 		add_action(
 			'requests-requests.before_request',
-			static function ( $url, $request_headers ) use ( &$headers ) {
+			static function ( $url, $request_headers ) use ( &$headers ): void {
 				$headers[ $url ] = $request_headers;
 			},
 			10,
@@ -559,7 +559,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 		// The proxy settings are applied to cURL handles through this hook.
 		add_action(
 			'requests-curl.before_send',
-			static function () use ( &$count ) {
+			static function () use ( &$count ): void {
 				++$count;
 			}
 		);
@@ -703,7 +703,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 
 		add_action(
 			'requests-requests.before_request',
-			static function ( $url, $headers, $data, $type, $options ) use ( &$arguments ) {
+			static function ( $url, $headers, $data, $type, $options ) use ( &$arguments ): void {
 				$arguments[] = array( $url, $type, array_keys( $options ) );
 
 				// Stop the request before it is sent.
@@ -851,7 +851,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 
 		add_action(
 			'requests-curl.after_send',
-			static function () use ( &$count ) {
+			static function () use ( &$count ): void {
 				++$count;
 			}
 		);
@@ -925,7 +925,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 
 		add_action(
 			'requests-requests.before_request',
-			static function ( &$url ) {
+			static function ( &$url ): void {
 				$url = new class() {
 					public function __toString() {
 						return 'https://example.org/';
@@ -1148,7 +1148,7 @@ class Http_WpRemoteRequestMultiple_Test extends WP_UnitTestCase {
 	private function fail_batches_before_sending() {
 		add_action(
 			'requests-curl.before_multi_exec',
-			static function () {
+			static function (): void {
 				throw new WpOrg\Requests\Exception( 'Batch failed.', 'test' );
 			}
 		);

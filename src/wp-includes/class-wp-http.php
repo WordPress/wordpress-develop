@@ -629,14 +629,14 @@ class WP_Http {
 
 		$hooks->register(
 			'curl.before_send',
-			static function () use ( &$before_send_fired ) {
+			static function () use ( &$before_send_fired ): void {
 				$before_send_fired = true;
 			}
 		);
 
 		$hooks->register(
 			'curl.before_multi_add',
-			static function ( &$handle ) use ( &$before_send_fired, &$sent_with_curl, $hooks, $options ) {
+			static function ( &$handle ) use ( &$before_send_fired, &$sent_with_curl, $hooks, $options ): void {
 				$sent_with_curl = true;
 
 				if ( ! $before_send_fired ) {
@@ -662,7 +662,7 @@ class WP_Http {
 		// The cURL transport fires 'curl.after_send' for a single request whether or not the transfer failed.
 		$hooks->register(
 			'transport.internal.parse_error',
-			static function () use ( &$sent_with_curl, $hooks ) {
+			static function () use ( &$sent_with_curl, $hooks ): void {
 				if ( $sent_with_curl ) {
 					$hooks->dispatch( 'curl.after_send', array() );
 				}
@@ -675,7 +675,7 @@ class WP_Http {
 		 */
 		$hooks->register(
 			'transport.internal.parse_response',
-			static function ( &$response, $request ) use ( &$sent_with_curl, $hooks ) {
+			static function ( &$response, $request ) use ( &$sent_with_curl, $hooks ): void {
 				if ( $sent_with_curl ) {
 					$hooks->dispatch( 'curl.after_send', array() );
 				}
@@ -725,7 +725,7 @@ class WP_Http {
 			 */
 			$hooks->register(
 				'curl.before_send',
-				static function ( &$handle ) {
+				static function ( &$handle ): void {
 					curl_setopt( $handle, CURLOPT_ENCODING, 'none' );
 				}
 			);

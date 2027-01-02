@@ -298,7 +298,7 @@ class Tests_Interactivity_API_WpInteractivityAPI extends WP_UnitTestCase {
 	 */
 	public function test_state_not_printed_when_empty() {
 		$filter = $this->get_script_data_filter_result(
-			function () {
+			function (): void {
 				$this->interactivity->config( 'myPlugin', array( 'a' => 1 ) );
 			}
 		);
@@ -314,7 +314,7 @@ class Tests_Interactivity_API_WpInteractivityAPI extends WP_UnitTestCase {
 	 */
 	public function test_state_not_printed_when_empty_array() {
 		$filter = $this->get_script_data_filter_result(
-			function () {
+			function (): void {
 				$this->interactivity->state( 'pluginWithEmptyState_prune', array() );
 				$this->interactivity->state( 'pluginWithState_include', array( 'value' => 'excellent' ) );
 			}
@@ -331,7 +331,7 @@ class Tests_Interactivity_API_WpInteractivityAPI extends WP_UnitTestCase {
 	 */
 	public function test_state_not_printed_when_only_empty_arrays() {
 		$filter = $this->get_script_data_filter_result(
-			function () {
+			function (): void {
 				$this->interactivity->state( 'pluginWithEmptyState_prune', array() );
 			}
 		);
@@ -347,7 +347,7 @@ class Tests_Interactivity_API_WpInteractivityAPI extends WP_UnitTestCase {
 	 */
 	public function test_state_printed_correctly_with_nested_empty_array() {
 		$filter = $this->get_script_data_filter_result(
-			function () {
+			function (): void {
 				$this->interactivity->state( 'myPlugin', array( 'emptyArray' => array() ) );
 			}
 		);
@@ -370,7 +370,7 @@ class Tests_Interactivity_API_WpInteractivityAPI extends WP_UnitTestCase {
 		};
 
 		$filter = $this->get_script_data_filter_result(
-			function () use ( $returns_whatever, $returns_array ) {
+			function () use ( $returns_whatever, $returns_array ): void {
 				$this->interactivity->state(
 					'pluginWithInvokedDerivedState',
 					array(
@@ -489,7 +489,7 @@ class Tests_Interactivity_API_WpInteractivityAPI extends WP_UnitTestCase {
 	 */
 	public function test_config_not_printed_when_empty_array() {
 		$filter = $this->get_script_data_filter_result(
-			function () {
+			function (): void {
 				$this->interactivity->config( 'pluginWithEmptyConfig_prune', array() );
 				$this->interactivity->config( 'pluginWithConfig_include', array( 'value' => 'excellent' ) );
 			}
@@ -506,7 +506,7 @@ class Tests_Interactivity_API_WpInteractivityAPI extends WP_UnitTestCase {
 	 */
 	public function test_config_not_printed_when_only_empty_arrays() {
 		$filter = $this->get_script_data_filter_result(
-			function () {
+			function (): void {
 				$this->interactivity->config( 'pluginWithEmptyConfig_prune', array() );
 			}
 		);
@@ -522,7 +522,7 @@ class Tests_Interactivity_API_WpInteractivityAPI extends WP_UnitTestCase {
 	 */
 	public function test_config_printed_correctly_with_nested_empty_array() {
 		$filter = $this->get_script_data_filter_result(
-			function () {
+			function (): void {
 				$this->interactivity->config( 'myPlugin', array( 'emptyArray' => array() ) );
 			}
 		);
@@ -2101,7 +2101,7 @@ class Tests_Interactivity_API_WpInteractivityAPI extends WP_UnitTestCase {
 		$this->interactivity->state(
 			'myPlugin',
 			array(
-				'derivedThatThrows' => function () {
+				'derivedThatThrows' => function (): void {
 					throw new Error( 'Something bad happened.' );
 				},
 			)

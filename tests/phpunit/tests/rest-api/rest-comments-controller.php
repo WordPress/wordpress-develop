@@ -5419,7 +5419,7 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 		 * Stand in for the competing request's cleanup: it keeps the earliest
 		 * row and deletes this request's later one, which lands first.
 		 */
-		$race = function ( $comment_id, $comment ) use ( &$survivor_id, &$deleted ) {
+		$race = function ( $comment_id, $comment ) use ( &$survivor_id, &$deleted ): void {
 			if ( ! $deleted && 'reaction' === $comment->comment_type && (int) $comment_id !== $survivor_id ) {
 				$deleted = true;
 				wp_delete_comment( $comment_id, true );

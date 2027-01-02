@@ -527,7 +527,7 @@ class Speculative_Loading_WpGetSpeculationRules_Test extends WP_UnitTestCase {
 		$filtered_obj = null;
 		add_action(
 			'wp_load_speculation_rules',
-			static function ( $speculation_rules ) use ( &$filtered_obj ) {
+			static function ( $speculation_rules ) use ( &$filtered_obj ): void {
 				$filtered_obj = $speculation_rules;
 
 				/*

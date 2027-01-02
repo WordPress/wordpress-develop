@@ -7512,7 +7512,7 @@ EOF;
 				'set_up'   => static function (): void {
 					add_action(
 						'wp_enqueue_scripts',
-						static function () {
+						static function (): void {
 							wp_dequeue_style( 'wp-img-auto-sizes-contain' );
 						}
 					);
@@ -7579,7 +7579,7 @@ EOF;
 		wp_enqueue_style( 'very-early-enqueued', home_url( '/very-early-enqueued.css' ) );
 		add_action(
 			'wp_enqueue_scripts',
-			static function () {
+			static function (): void {
 				wp_enqueue_style( 'wp-block-library' );
 			}
 		);

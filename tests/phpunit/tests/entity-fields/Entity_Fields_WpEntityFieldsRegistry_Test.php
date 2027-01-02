@@ -56,7 +56,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 		$fields = wp_get_registered_entity_fields( 'postType', 'page' );
 		add_action(
 			'wp_entity_fields_api_init',
-			function () {
+			function (): void {
 				wp_register_entity_fields( 'test-plugin', 'postType', 'page', array( $this->field( 'late' ) ) );
 				wp_update_entity_fields(
 					'test-plugin',
@@ -86,7 +86,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 	 */
 	public function test_a_callback_at_the_default_priority_alters_the_defaults() {
 		$this->on_entity_fields_api_init(
-			static function () {
+			static function (): void {
 				wp_update_entity_fields(
 					'test-plugin',
 					'postType',
@@ -211,7 +211,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 	public function test_an_unregistered_field_can_be_registered_again() {
 		$registered = array();
 		$this->on_entity_fields_api_init(
-			static function () use ( &$registered ) {
+			static function () use ( &$registered ): void {
 				wp_unregister_entity_fields( 'postType', 'page', array( 'author' ) );
 				$registered = wp_register_entity_fields( 'test-plugin', 'postType', 'page', array( array( 'id' => 'author' ) ) );
 			}
@@ -241,7 +241,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 	public function test_entities_whose_kind_and_name_join_alike_are_kept_apart() {
 		$result = array();
 		$this->on_entity_fields_api_init(
-			function () use ( &$result ) {
+			function () use ( &$result ): void {
 				$result['first']        = wp_register_entity_fields( 'test-plugin', 'a/b', 'c', array( $this->field( 'color' ) ), 'plugin/first' );
 				$result['second']       = wp_register_entity_fields( 'test-plugin', 'a', 'b/c', array( $this->field( 'color' ), $this->field( 'size' ) ), 'plugin/second' );
 				$result['unregistered'] = wp_unregister_entity_fields( 'a/b', 'c' );
@@ -290,7 +290,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 	public function test_unregistering_returns_the_unregistered_fields() {
 		$unregistered = array();
 		$this->on_entity_fields_api_init(
-			function () use ( &$unregistered ) {
+			function () use ( &$unregistered ): void {
 				wp_register_entity_fields( 'test-plugin', 'test', 'entity', array( $this->field( 'a' ), $this->field( 'b' ), $this->field( 'c' ) ), 'plugin/fields' );
 				$unregistered['by_id']   = wp_unregister_entity_fields( 'test', 'entity', array( 'c', 'missing', 'a' ) );
 				$unregistered['missing'] = wp_unregister_entity_fields( 'test', 'entity', array( 'a' ) );
@@ -333,7 +333,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 	public function test_updating_merges_into_the_registered_field() {
 		$updated = array();
 		$this->on_entity_fields_api_init(
-			static function () use ( &$updated ) {
+			static function () use ( &$updated ): void {
 				$update    = array(
 					array(
 						'id'     => 'author',
@@ -429,7 +429,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 		$reported = &$this->record_notices( 'WP_Entity_Fields_Registry::update' );
 		$updated  = array();
 		$this->on_entity_fields_api_init(
-			static function () use ( &$updated ) {
+			static function () use ( &$updated ): void {
 				$updated = wp_update_entity_fields(
 					'test-plugin',
 					'postType',
@@ -474,7 +474,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 		$registered = null;
 		$updated    = null;
 		$this->on_entity_fields_api_init(
-			function () use ( &$registered, &$updated ) {
+			function () use ( &$registered, &$updated ): void {
 				$registered = wp_register_entity_fields(
 					'test-plugin',
 					'postType',
@@ -530,7 +530,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 		$this->setExpectedIncorrectUsage( 'WP_Entity_Fields_Registry::register' );
 		$registered = null;
 		$this->on_entity_fields_api_init(
-			static function () use ( &$registered ) {
+			static function () use ( &$registered ): void {
 				$registered = wp_register_entity_fields( '', 'postType', 'page', array( array( 'id' => 'color' ) ) );
 			}
 		);
@@ -548,7 +548,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 		$this->setExpectedIncorrectUsage( 'WP_Entity_Fields_Registry::register' );
 		$registered = null;
 		$this->on_entity_fields_api_init(
-			static function () use ( &$registered ) {
+			static function () use ( &$registered ): void {
 				$registered = wp_register_entity_fields( 'test-plugin', 'postType', 'page', array( 'color' => array( 'id' => 'color' ) ) );
 			}
 		);
@@ -568,7 +568,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 		$this->setExpectedIncorrectUsage( 'WP_Entity_Fields_Registry::unregister' );
 		$results = array();
 		$this->on_entity_fields_api_init(
-			static function () use ( &$results ) {
+			static function () use ( &$results ): void {
 				$results['no name']    = wp_unregister_entity_fields( 'postType', array( 'author' ) );
 				$results['empty kind'] = wp_unregister_entity_fields( '', 'page', array( 'author' ) );
 			}
@@ -627,7 +627,7 @@ class Entity_Fields_WpEntityFieldsRegistry_Test extends WP_Entity_Fields_UnitTes
 		$this->setExpectedIncorrectUsage( 'WP_Entity_Fields_Registry::unregister' );
 		$unregistered = null;
 		$this->on_entity_fields_api_init(
-			static function () use ( &$unregistered ) {
+			static function () use ( &$unregistered ): void {
 				$unregistered = wp_unregister_entity_fields( 'postType', 'page', array( array( 'id' => 'author' ), '', 'date' ) );
 			}
 		);

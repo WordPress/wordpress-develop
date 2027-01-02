@@ -115,7 +115,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 	 */
 	private function unregister_all_action_modules() {
 		$this->on_entity_actions_api_init(
-			static function () {
+			static function (): void {
 				foreach ( wp_get_all_registered_entity_action_modules() as $kind => $entities ) {
 					foreach ( array_keys( $entities ) as $name ) {
 						wp_unregister_entity_actions( $kind, $name );
@@ -155,7 +155,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 	private function register_actions( $kind, $name, $actions, $module = null ) {
 		$registered = array();
 		$this->on_entity_actions_api_init(
-			static function () use ( &$registered, $kind, $name, $actions, $module ) {
+			static function () use ( &$registered, $kind, $name, $actions, $module ): void {
 				$registered = wp_register_entity_actions( 'test-plugin', $kind, $name, $actions, $module );
 			}
 		);
@@ -186,7 +186,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 		$reported = array();
 		add_action(
 			'doing_it_wrong_run',
-			static function ( $function_name, $message ) use ( &$reported, $method ) {
+			static function ( $function_name, $message ) use ( &$reported, $method ): void {
 				if ( $method === $function_name ) {
 					$reported[] = $message;
 				}
@@ -621,7 +621,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 		$actions = wp_get_registered_entity_actions( 'postType', 'page' );
 		add_action(
 			'wp_entity_actions_api_init',
-			function () {
+			function (): void {
 				wp_register_entity_actions( 'test-plugin', 'postType', 'page', array( $this->action( 'late' ) ) );
 			}
 		);
@@ -640,7 +640,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 	 * @ticket 66343
 	 */
 	public function test_a_callback_at_the_default_priority_alters_the_defaults() {
-		$callback = static function () {
+		$callback = static function (): void {
 			wp_unregister_entity_actions( 'postType', 'page', array( 'rename-post' ) );
 			wp_unregister_entity_actions( 'postType', 'page', array( 'move-to-trash' ) );
 			wp_register_entity_actions(
@@ -854,7 +854,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 	public function test_entities_whose_kind_and_name_join_alike_are_kept_apart() {
 		$result = array();
 		$this->on_entity_actions_api_init(
-			function () use ( &$result ) {
+			function () use ( &$result ): void {
 				$result['first']        = wp_register_entity_actions( 'test-plugin', 'a/b', 'c', array( $this->action( 'feature' ) ), 'plugin/first' );
 				$result['second']       = wp_register_entity_actions( 'test-plugin', 'a', 'b/c', array( $this->action( 'feature' ), $this->action( 'archive' ) ), 'plugin/second' );
 				$result['unregistered'] = wp_unregister_entity_actions( 'a/b', 'c' );
@@ -892,7 +892,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 		$unregistered = array();
 		$modules      = array();
 		$this->on_entity_actions_api_init(
-			function () use ( &$unregistered, &$modules ) {
+			function () use ( &$unregistered, &$modules ): void {
 				wp_register_entity_actions( 'test-plugin', 'test', 'entity', array( $this->action( 'a' ), $this->action( 'b' ) ), 'plugin/first' );
 				wp_register_entity_actions( 'test-plugin', 'test', 'entity', array( $this->action( 'c' ) ), 'plugin/second' );
 				$unregistered['by_id']   = wp_unregister_entity_actions( 'test', 'entity', array( 'c', 'missing', 'a' ) );
@@ -991,7 +991,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 		$this->setExpectedIncorrectUsage( 'WP_Entity_Actions_Registry::register' );
 		$registered = null;
 		$this->on_entity_actions_api_init(
-			static function () use ( &$registered ) {
+			static function () use ( &$registered ): void {
 				$registered = wp_register_entity_actions( '', 'postType', 'page', array( array( 'id' => 'feature' ) ) );
 			}
 		);
@@ -1011,7 +1011,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 		$reported = &$this->record_notices( 'WP_Entity_Actions_Registry::register' );
 		$results  = array();
 		$this->on_entity_actions_api_init(
-			static function () use ( &$results ) {
+			static function () use ( &$results ): void {
 				$results['keyed']  = wp_register_entity_actions( 'test-plugin', 'postType', 'page', array( 'feature' => array( 'id' => 'feature' ) ) );
 				$results['empty']  = wp_register_entity_actions( 'test-plugin', 'postType', 'page', array(), 'plugin/actions' );
 				$results['module'] = wp_register_entity_actions( 'test-plugin', 'postType', 'page', array( array( 'id' => 'feature' ) ), 7 );
@@ -1042,7 +1042,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 		$this->setExpectedIncorrectUsage( 'WP_Entity_Actions_Registry::unregister' );
 		$results = array();
 		$this->on_entity_actions_api_init(
-			static function () use ( &$results ) {
+			static function () use ( &$results ): void {
 				$results['no name']    = wp_unregister_entity_actions( 'postType', array( 'rename-post' ) );
 				$results['empty kind'] = wp_unregister_entity_actions( '', 'page', array( 'rename-post' ) );
 			}
@@ -1068,7 +1068,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 		$this->setExpectedIncorrectUsage( 'WP_Entity_Actions_Registry::unregister' );
 		$unregistered = null;
 		$this->on_entity_actions_api_init(
-			static function () use ( &$unregistered ) {
+			static function () use ( &$unregistered ): void {
 				$unregistered = wp_unregister_entity_actions( 'postType', 'page', array( array( 'id' => 'rename-post' ), '', 'move-to-trash' ) );
 			}
 		);
@@ -1090,7 +1090,7 @@ class Tests_Entity_Actions extends WP_UnitTestCase {
 		$reported     = &$this->record_notices( 'WP_Entity_Actions_Registry::unregister' );
 		$unregistered = null;
 		$this->on_entity_actions_api_init(
-			static function () use ( &$unregistered ) {
+			static function () use ( &$unregistered ): void {
 				$unregistered = wp_unregister_entity_actions( 'postType', 'page', array( '' ) );
 			}
 		);
