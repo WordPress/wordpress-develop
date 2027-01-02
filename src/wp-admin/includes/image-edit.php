@@ -1154,7 +1154,7 @@ function wp_save_image( $post_id ) {
 			);
 		}
 
-		$meta['sizes'] = array_merge( $meta['sizes'], $img->multi_resize( $_sizes ) );
+		$meta['sizes'] = array_merge( array_diff_key( $meta['sizes'], $_sizes ), $img->multi_resize( $_sizes ) );
 	}
 
 	unset( $img );
