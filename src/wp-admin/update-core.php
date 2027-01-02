@@ -455,6 +455,220 @@ function core_auto_updates_settings() {
 }
 
 /**
+ * Displays the release channel setting.
+ *
+ * @since 7.3.0
+ */
+function core_release_channel_settings(): void {
+	$details = wp_get_release_channel_details();
+	$current = wp_get_release_channel();
+
+	if ( isset( $_GET['release-channel-saved'] ) ) {
+		wp_admin_notice(
+			sprintf(
+				/* translators: %s: Release channel name. */
+				__( 'This site is now on the %s channel.' ),
+				$details[ $current ]['name']
+			),
+			array(
+				'type'        => 'success',
+				'dismissible' => true,
+			)
+		);
+	}
+
+	if ( isset( $_GET['release-channel-usage-consent-saved'] ) ) {
+		wp_admin_notice(
+			__( 'Usage data setting saved.' ),
+			array(
+				'type'        => 'success',
+				'dismissible' => true,
+			)
+		);
+	}
+
+	echo '<h2 class="release-channel-title">' . __( 'Release channel' ) . '</h2>';
+
+	if ( wp_is_release_channel_locked() ) {
+		echo '<p>';
+		printf(
+			/* translators: 1: Release channel name, 2: WP_RELEASE_CHANNEL constant name. */
+			__( 'This site is on the %1$s channel. The channel is set in the site configuration, for example with %2$s, and cannot be changed here.' ),
+			'<strong>' . esc_html( $details[ $current ]['name'] ) . '</strong>',
+			'<code>WP_RELEASE_CHANNEL</code>'
+		);
+		echo '</p>';
+		core_release_channel_usage_consent_form();
+		return;
+	}
+
+	echo '<p>' . __( 'Choose which WordPress builds and features this site gets. Less stable channels get new features earlier, and help find problems before they reach everyone.' ) . '</p>';
+	?>
+	<form method="get" action="<?php echo esc_url( self_admin_url( 'update-core.php' ) ); ?>" class="release-channel-form">
+		<input type="hidden" name="action" value="release-channel-confirm" />
+		<fieldset>
+			<legend class="screen-reader-text"><?php _e( 'Release channel' ); ?></legend>
+			<?php foreach ( $details as $slug => $channel ) : ?>
+				<p>
+					<label>
+						<input type="radio" name="release_channel" value="<?php echo esc_attr( $slug ); ?>" aria-describedby="release-channel-<?php echo esc_attr( $slug ); ?>-description" <?php checked( $current, $slug ); ?> />
+						<strong><?php echo esc_html( $channel['name'] ); ?></strong>
+					</label>
+					<br />
+					<span class="description" id="release-channel-<?php echo esc_attr( $slug ); ?>-description"><?php echo esc_html( $channel['description'] ); ?></span>
+				</p>
+			<?php endforeach; ?>
+		</fieldset>
+		<?php submit_button( __( 'Change channel' ), 'secondary', 'submit', false ); ?>
+	</form>
+	<?php
+	core_release_channel_usage_consent_form();
+}
+
+/**
+ * Displays the usage data consent checkbox for a release channel form.
+ *
+ * @since 7.3.0
+ */
+function core_release_channel_usage_consent_field(): void {
+	?>
+	<p>
+		<label>
+			<input type="checkbox" name="release_channel_usage_consent" value="1" aria-describedby="release-channel-usage-consent-description" <?php checked( wp_has_release_channel_usage_consent() ); ?> />
+			<?php _e( 'Share basic usage data and crash reports to help improve this channel' ); ?>
+		</label>
+	</p>
+	<p class="description" id="release-channel-usage-consent-description">
+		<?php _e( 'Nothing is collected or sent yet. What would be shared, and how long it would be kept, will be published before anything is collected. You can change this at any time on the Updates screen.' ); ?>
+	</p>
+	<?php
+}
+
+/**
+ * Displays the form to give or withdraw usage data consent on the Updates screen.
+ *
+ * Only shown on non-stable channels.
+ *
+ * @since 7.3.0
+ */
+function core_release_channel_usage_consent_form(): void {
+	if ( 'stable' === wp_get_release_channel() || wp_is_release_channel_usage_consent_disabled() ) {
+		return;
+	}
+	?>
+	<form method="post" action="<?php echo esc_url( self_admin_url( 'update-core.php?action=release-channel-usage-consent' ) ); ?>" class="release-channel-usage-consent-form">
+		<?php wp_nonce_field( 'release-channel-usage-consent' ); ?>
+		<h3><?php _e( 'Usage data' ); ?></h3>
+		<?php core_release_channel_usage_consent_field(); ?>
+		<?php submit_button( __( 'Save' ), 'secondary', 'submit', false ); ?>
+	</form>
+	<?php
+}
+
+/**
+ * Displays the confirmation screen for switching release channels.
+ *
+ * @since 7.3.0
+ *
+ * @param string $channel Release channel slug to switch to.
+ */
+function core_release_channel_confirm( string $channel ): void {
+	$details  = wp_get_release_channel_details();
+	$name     = $details[ $channel ]['name'];
+	$plan     = wp_get_release_channel_switch_plan( $channel );
+	$can_add  = current_user_can( 'install_plugins' ) && current_user_can( 'activate_plugins' )
+		&& wp_is_file_mod_allowed( 'release_channel_plugins' );
+	$back_url = self_admin_url( 'update-core.php' );
+	?>
+	<div class="wrap">
+		<h1>
+			<?php
+			/* translators: %s: Release channel name. */
+			printf( __( 'Switch to the %s channel?' ), esc_html( $name ) );
+			?>
+		</h1>
+		<p><?php echo esc_html( $details[ $channel ]['description'] ); ?></p>
+
+		<form method="post" action="<?php echo esc_url( self_admin_url( 'update-core.php?action=release-channel' ) ); ?>">
+			<?php wp_nonce_field( 'release-channel' ); ?>
+			<input type="hidden" name="release_channel" value="<?php echo esc_attr( $channel ); ?>" />
+
+			<h2><?php _e( 'What will change' ); ?></h2>
+			<ul class="ul-disc">
+				<?php if ( 'more-stable' === $plan['direction'] ) : ?>
+					<li><?php _e( 'WordPress stays on the version it has now until this channel offers a newer one. Nothing is downgraded.' ); ?></li>
+					<li><?php _e( 'Plugins installed for the previous channel stay installed and active. Deactivate any you no longer want on the Plugins screen.' ); ?></li>
+				<?php else : ?>
+					<li><?php _e( 'The Updates screen will offer WordPress builds from this channel. Install them from there, or let automatic updates do it.' ); ?></li>
+				<?php endif; ?>
+				<?php if ( 'stable' !== $channel ) : ?>
+					<li><?php _e( 'Back up the site first. Builds on this channel are not final and are not meant for sites you cannot afford to break.' ); ?></li>
+				<?php endif; ?>
+			</ul>
+
+			<?php if ( $plan['install'] ) : ?>
+				<h2><?php _e( 'Plugins' ); ?></h2>
+				<?php if ( $can_add ) : ?>
+					<p><?php _e( 'These plugins will be installed, activated and kept up to date. Uncheck any you do not want.' ); ?></p>
+					<fieldset>
+						<legend class="screen-reader-text"><?php _e( 'Plugins to install' ); ?></legend>
+						<?php foreach ( $plan['install'] as $slug ) : ?>
+							<p>
+								<label>
+									<input type="checkbox" name="release_channel_plugins[]" value="<?php echo esc_attr( $slug ); ?>" checked="checked" />
+									<?php echo esc_html( $slug ); ?>
+								</label>
+							</p>
+						<?php endforeach; ?>
+					</fieldset>
+				<?php else : ?>
+					<p>
+						<?php
+						printf(
+							/* translators: %s: Comma-separated list of plugin slugs. */
+							__( 'This channel uses these plugins, which cannot be installed automatically here: %s.' ),
+							esc_html( implode( ', ', $plan['install'] ) )
+						);
+						?>
+					</p>
+				<?php endif; ?>
+			<?php endif; ?>
+
+			<?php if ( 'stable' !== $channel && ! wp_is_release_channel_usage_consent_disabled() ) : ?>
+				<h2><?php _e( 'Help improve this channel' ); ?></h2>
+				<?php core_release_channel_usage_consent_field(); ?>
+			<?php endif; ?>
+
+			<?php if ( $plan['installed'] ) : ?>
+				<p>
+					<?php
+					printf(
+						/* translators: %s: Comma-separated list of plugin slugs. */
+						__( 'Already installed and left as they are: %s.' ),
+						esc_html( implode( ', ', $plan['installed'] ) )
+					);
+					?>
+				</p>
+			<?php endif; ?>
+
+			<p class="submit">
+				<?php
+				submit_button(
+					/* translators: %s: Release channel name. */
+					sprintf( __( 'Switch to %s' ), $name ),
+					'primary',
+					'submit',
+					false
+				);
+				?>
+				<a class="button" href="<?php echo esc_url( $back_url ); ?>"><?php _e( 'Cancel' ); ?></a>
+			</p>
+		</form>
+	</div>
+	<?php
+}
+
+/**
  * Display the upgrade plugins form.
  *
  * @since 2.9.0
@@ -1202,6 +1416,7 @@ if ( 'upgrade-core' === $action ) {
 
 	if ( current_user_can( 'update_core' ) ) {
 		core_auto_updates_settings();
+		core_release_channel_settings();
 		core_upgrade_preamble();
 	}
 	if ( current_user_can( 'update_plugins' ) ) {
@@ -1444,6 +1659,92 @@ if ( 'upgrade-core' === $action ) {
 
 	wp_redirect( $redirect_url );
 	exit;
+} elseif ( 'release-channel-confirm' === $action ) {
+
+	if ( ! current_user_can( 'update_core' ) ) {
+		wp_die( __( 'Sorry, you are not allowed to update this site.' ) );
+	}
+
+	$channel = isset( $_GET['release_channel'] ) ? sanitize_key( wp_unslash( $_GET['release_channel'] ) ) : '';
+
+	if ( ! wp_is_valid_release_channel( $channel ) || wp_is_release_channel_locked() || wp_get_release_channel() === $channel ) {
+		wp_redirect( self_admin_url( 'update-core.php' ) );
+		exit;
+	}
+
+	require_once ABSPATH . 'wp-admin/admin-header.php';
+	core_release_channel_confirm( $channel );
+	require_once ABSPATH . 'wp-admin/admin-footer.php';
+
+} elseif ( 'release-channel-usage-consent' === $action ) {
+
+	if ( ! current_user_can( 'update_core' ) ) {
+		wp_die( __( 'Sorry, you are not allowed to update this site.' ) );
+	}
+
+	check_admin_referer( 'release-channel-usage-consent' );
+
+	wp_save_release_channel_usage_consent_from_request( $_POST );
+
+	wp_redirect( add_query_arg( 'release-channel-usage-consent-saved', '1', self_admin_url( 'update-core.php' ) ) );
+	exit;
+
+} elseif ( 'release-channel' === $action ) {
+
+	if ( ! current_user_can( 'update_core' ) ) {
+		wp_die( __( 'Sorry, you are not allowed to update this site.' ) );
+	}
+
+	check_admin_referer( 'release-channel' );
+
+	$channel = isset( $_POST['release_channel'] ) ? sanitize_key( wp_unslash( $_POST['release_channel'] ) ) : '';
+	$plan    = wp_get_release_channel_switch_plan( $channel );
+
+	// Skip offered plugins the user unchecked.
+	$chosen = isset( $_POST['release_channel_plugins'] ) && is_array( $_POST['release_channel_plugins'] )
+		? array_map( 'sanitize_key', wp_unslash( $_POST['release_channel_plugins'] ) )
+		: array();
+	$skip   = array_values( array_diff( $plan['install'], $chosen ) );
+
+	$results = wp_switch_release_channel( $channel, $skip );
+
+	if ( is_wp_error( $results ) ) {
+		wp_die( $results, '', array( 'back_link' => true ) );
+	}
+
+	// Moving to Stable already withdrew consent.
+	if ( 'stable' !== $channel ) {
+		wp_save_release_channel_usage_consent_from_request( $_POST );
+	}
+
+	$failed = array_filter( $results, 'is_wp_error' );
+
+	if ( ! $failed ) {
+		wp_redirect( add_query_arg( 'release-channel-saved', '1', self_admin_url( 'update-core.php' ) ) );
+		exit;
+	}
+
+	require_once ABSPATH . 'wp-admin/admin-header.php';
+	$details = wp_get_release_channel_details();
+	?>
+	<div class="wrap">
+		<h1>
+			<?php
+			/* translators: %s: Release channel name. */
+			printf( __( 'This site is now on the %s channel' ), esc_html( $details[ $channel ]['name'] ) );
+			?>
+		</h1>
+		<p><?php _e( 'Some plugins could not be set up:' ); ?></p>
+		<ul class="ul-disc">
+			<?php foreach ( $failed as $slug => $error ) : ?>
+				<li><strong><?php echo esc_html( $slug ); ?></strong>: <?php echo esc_html( $error->get_error_message() ); ?></li>
+			<?php endforeach; ?>
+		</ul>
+		<p><a href="<?php echo esc_url( self_admin_url( 'update-core.php' ) ); ?>"><?php _e( 'Go to WordPress Updates' ); ?></a></p>
+	</div>
+	<?php
+	require_once ABSPATH . 'wp-admin/admin-footer.php';
+
 } else {
 	/**
 	 * Fires for each custom update action on the WordPress Updates screen.
