@@ -127,6 +127,86 @@ class Tests_Admin_IncludesPost extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that _wp_translate_postdata() accepts a valid date with unpadded values.
+	 *
+	 * @ticket 67088
+	 */
+	public function test__wp_translate_postdata_accepts_valid_date() {
+		wp_set_current_user( self::$admin_id );
+
+		$post_id = self::factory()->post->create( array( 'post_date' => '2026-12-10 10:30:00' ) );
+
+		$post_data = array(
+			'post_ID'   => $post_id,
+			'post_type' => 'post',
+			'edit_date' => '1',
+			'aa'        => '2026',
+			'mm'        => '12',
+			'jj'        => '10',
+			'hh'        => '9',
+			'mn'        => '5',
+			'ss'        => '00',
+		);
+
+		$result = _wp_translate_postdata( true, $post_data );
+
+		$this->assertSame( '2026-12-10 09:05:00', $result['post_date'] );
+	}
+
+	/**
+	 * Tests that _wp_translate_postdata() rejects an invalid date or time.
+	 *
+	 * @ticket 67088
+	 *
+	 * @dataProvider data__wp_translate_postdata_rejects_invalid_date
+	 *
+	 * @param string $jj Day.
+	 * @param string $hh Hour.
+	 * @param string $mn Minute.
+	 */
+	public function test__wp_translate_postdata_rejects_invalid_date( $jj, $hh, $mn ) {
+		wp_set_current_user( self::$admin_id );
+
+		$post_data = array(
+			'post_type' => 'post',
+			'edit_date' => '1',
+			'aa'        => '2026',
+			'mm'        => '12',
+			'jj'        => $jj,
+			'hh'        => $hh,
+			'mn'        => $mn,
+			'ss'        => '00',
+		);
+
+		$result = _wp_translate_postdata( false, $post_data );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_date', $result->get_error_code() );
+	}
+
+	/**
+	 * Data provider for test__wp_translate_postdata_rejects_invalid_date().
+	 *
+	 * @return array[]
+	 */
+	public static function data__wp_translate_postdata_rejects_invalid_date() {
+		return array(
+			'day 32'              => array( '32', '10', '00' ),
+			'non-numeric day'     => array( 'ab', '10', '00' ),
+			'hour 24'             => array( '10', '24', '00' ),
+			'hour 99'             => array( '10', '99', '00' ),
+			'negative hour'       => array( '10', '-1', '00' ),
+			'decimal hour'        => array( '10', '1.5', '00' ),
+			'non-numeric hour'    => array( '10', 'ab', '00' ),
+			'partly numeric hour' => array( '10', '1a', '00' ),
+			'empty hour'          => array( '10', '', '00' ),
+			'minute 60'           => array( '10', '10', '60' ),
+			'non-numeric minute'  => array( '10', '10', 'ab' ),
+			'empty minute'        => array( '10', '10', '' ),
+		);
+	}
+
+	/**
 	 * edit_post() should convert an existing auto-draft to a draft.
 	 *
 	 * @ticket 25272
