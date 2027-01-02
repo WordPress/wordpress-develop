@@ -3701,6 +3701,44 @@ function content_url( $path = '' ) {
 }
 
 /**
+ * Retrieves the URL to the uploads directory.
+ *
+ * By default, the URL includes the current year and month when uploads
+ * are organized into year- and month-based folders.
+ *
+ * @since 7.3.0
+ *
+ * @param string $path        Optional. Path relative to the uploads URL. Default empty.
+ * @param bool   $with_subdir Optional. Whether to include the current year and month
+ *                            when enabled. Default true.
+ * @return string Uploads URL with the optional path appended. Empty string on error.
+ */
+function upload_url( $path = '', $with_subdir = true ) {
+	$uploads = wp_get_upload_dir();
+
+	if ( ! empty( $uploads['error'] ) ) {
+		return '';
+	}
+
+	$url = $with_subdir ? $uploads['url'] : $uploads['baseurl'];
+
+	if ( is_string( $path ) && '' !== $path ) {
+		$url = trailingslashit( $url ) . ltrim( $path, '/' );
+	}
+
+	/**
+	 * Filters the URL to the uploads directory.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $url         The complete uploads URL, including the optional path.
+	 * @param string $path        Path relative to the uploads URL.
+	 * @param bool   $with_subdir Whether to include the current year and month when enabled.
+	 */
+	return apply_filters( 'upload_url', $url, $path, $with_subdir );
+}
+
+/**
  * Retrieves a URL within the plugins or mu-plugins directory.
  *
  * Defaults to the plugins directory URL if no arguments are supplied.
