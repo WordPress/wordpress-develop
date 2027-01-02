@@ -1,11 +1,25 @@
 /**
- * Attempt to re-color SVG icons used in the admin menu or the toolbar
+ * Attempts to re-color SVG icons used in the admin menu or the toolbar.
+ *
+ * SVG menu icons are provided as base64-encoded data URIs in the
+ * `background-image` CSS property. This script decodes them, replaces
+ * their fill colors with the colors of the current admin color scheme,
+ * and encodes them back.
+ *
+ * @since 3.8.0
  *
  * @output wp-admin/js/svg-painter.js
  */
 
 window.wp = window.wp || {};
 
+/**
+ * Paints the SVG icons of the admin menu and the toolbar.
+ *
+ * @since 3.8.0
+ *
+ * @namespace wp.svgPainter
+ */
 wp.svgPainter = ( function( $, window, document, undefined ) {
 	'use strict';
 	var selector, painter,
@@ -17,6 +31,14 @@ wp.svgPainter = ( function( $, window, document, undefined ) {
 	});
 
 	return {
+		/**
+		 * Initializes the SVG painter.
+		 *
+		 * Finds the menu and toolbar icons, loads the current color scheme
+		 * and paints the icons.
+		 *
+		 * @since 3.8.0
+		 */
 		init: function() {
 			painter = this;
 			selector = $( '#adminmenu .wp-menu-image, #wpadminbar .ab-item' );
@@ -26,6 +48,21 @@ wp.svgPainter = ( function( $, window, document, undefined ) {
 			painter.paint();
 		},
 
+		/**
+		 * Sets the colors used to paint the icons.
+		 *
+		 * If no colors are passed, the colors of the current admin color
+		 * scheme from `window._wpColorScheme` are used. The colors are only
+		 * applied when the `base`, `current` and `focus` icon colors are set.
+		 *
+		 * @since 3.8.0
+		 *
+		 * @param {Object} [colors]             Optional. The color scheme to use.
+		 * @param {Object} colors.icons         The icon colors.
+		 * @param {string} colors.icons.base    Color for icons in their default state.
+		 * @param {string} colors.icons.current Color for the icon of the current menu item.
+		 * @param {string} colors.icons.focus   Color for icons on hover.
+		 */
 		setColors: function( colors ) {
 			if ( typeof colors === 'undefined' && typeof window._wpColorScheme !== 'undefined' ) {
 				colors = window._wpColorScheme;
@@ -36,6 +73,12 @@ wp.svgPainter = ( function( $, window, document, undefined ) {
 			}
 		},
 
+		/**
+		 * Finds the menu and toolbar elements that use a base64-encoded SVG
+		 * as background image, and stores them to be painted.
+		 *
+		 * @since 3.8.0
+		 */
 		findElements: function() {
 			selector.each( function() {
 				var $this = $(this), bgImage = $this.css( 'background-image' );
@@ -46,6 +89,15 @@ wp.svgPainter = ( function( $, window, document, undefined ) {
 			});
 		},
 
+		/**
+		 * Paints all the stored SVG icons.
+		 *
+		 * The icon of the current menu item is painted with the `current`
+		 * color. All other icons are painted with the `base` color, and
+		 * switch to the `focus` color on hover.
+		 *
+		 * @since 3.8.0
+		 */
 		paint: function() {
 			// Loop through all elements.
 			$.each( elements, function( index, $element ) {
@@ -71,6 +123,19 @@ wp.svgPainter = ( function( $, window, document, undefined ) {
 			});
 		},
 
+		/**
+		 * Paints a single SVG icon with a color from the color scheme.
+		 *
+		 * Decodes the base64-encoded SVG in the element's background image,
+		 * replaces its fill colors and encodes it again. The result is cached
+		 * on the element for each color, so each icon is only processed once
+		 * per color.
+		 *
+		 * @since 3.8.0
+		 *
+		 * @param {jQuery} $element  The element whose background SVG to paint.
+		 * @param {string} colorType The color to use: 'base', 'current' or 'focus'.
+		 */
 		paintElement: function( $element, colorType ) {
 			var xml, encoded, color;
 
