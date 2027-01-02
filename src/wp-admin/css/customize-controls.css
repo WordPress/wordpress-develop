@@ -409,7 +409,7 @@ body.trashing #publish-settings {
 #customize-controls .customize-info.is-in-view,
 #customize-controls .customize-section-title.is-in-view {
 	position: absolute;
-	z-index: 9;
+	z-index: 11;
 	width: 100%;
 	box-shadow: 0 1px 0 rgba(0, 0, 0, 0.1);
 }
