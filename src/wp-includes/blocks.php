@@ -2314,6 +2314,7 @@ function filter_block_core_template_part_attributes( $attribute_value, $attribut
  * this function renders the blocks that are most likely to contain such text.
  *
  * @since 5.0.0
+ * @since 7.3.0 Includes the inner blocks of Accordion, Cover, Details and Tabs blocks.
  *
  * @param string $content The content to parse.
  * @return string The parsed and filtered content.
@@ -2341,10 +2342,18 @@ function excerpt_remove_blocks( $content ) {
 	);
 
 	$allowed_wrapper_blocks = array(
+		'core/accordion',
+		'core/accordion-item',
+		'core/accordion-panel',
 		'core/columns',
 		'core/column',
+		'core/cover',
+		'core/details',
 		'core/group',
 		'core/list',
+		'core/tabs',
+		'core/tab-panels',
+		'core/tab-panel',
 	);
 
 	/**

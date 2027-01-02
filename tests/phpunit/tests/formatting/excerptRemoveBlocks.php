@@ -207,4 +207,31 @@ class Tests_Formatting_ExcerptRemoveBlocks extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'Hello World', $output );
 	}
+
+	/**
+	 * @ticket 67245
+	 *
+	 * @dataProvider data_container_blocks
+	 *
+	 * @param string $content Post content with a paragraph inside a container block.
+	 */
+	public function test_excerpt_remove_blocks_keeps_text_in_container_blocks( $content ) {
+		$this->assertStringContainsString( 'Body text', excerpt_remove_blocks( $content ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_container_blocks() {
+		$paragraph = '<!-- wp:paragraph --><p>Body text</p><!-- /wp:paragraph -->';
+
+		return array(
+			'cover'     => array( "<!-- wp:cover --><div class=\"wp-block-cover\">{$paragraph}</div><!-- /wp:cover -->" ),
+			'details'   => array( "<!-- wp:details --><details><summary>Title</summary>{$paragraph}</details><!-- /wp:details -->" ),
+			'accordion' => array( "<!-- wp:accordion --><div><!-- wp:accordion-item --><div><!-- wp:accordion-heading --><h3>Title</h3><!-- /wp:accordion-heading --><!-- wp:accordion-panel --><div>{$paragraph}</div><!-- /wp:accordion-panel --></div><!-- /wp:accordion-item --></div><!-- /wp:accordion -->" ),
+			'tabs'      => array( "<!-- wp:tabs --><div><!-- wp:tab-list /--><!-- wp:tab-panels --><div><!-- wp:tab-panel --><section>{$paragraph}</section><!-- /wp:tab-panel --></div><!-- /wp:tab-panels --></div><!-- /wp:tabs -->" ),
+		);
+	}
 }
