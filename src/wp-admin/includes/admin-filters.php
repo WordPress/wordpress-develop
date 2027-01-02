@@ -139,6 +139,7 @@ add_action( 'admin_notices', 'maintenance_nag', 10 );
 add_action( 'admin_notices', 'wp_recovery_mode_nag', 1 );
 
 add_filter( 'update_footer', 'core_update_footer' );
+add_filter( 'update_footer', 'wp_release_channel_update_footer', 11 );
 
 // Update Core hooks.
 add_action( '_core_updated_successfully', '_redirect_to_about_wordpress' );
