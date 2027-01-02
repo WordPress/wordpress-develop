@@ -156,7 +156,8 @@ if ( $action ) {
 			check_admin_referer( 'bulk-plugins' );
 
 			if ( isset( $_GET['plugins'] ) ) {
-				$plugins = explode( ',', wp_unslash( $_GET['plugins'] ) );
+				$plugins = wp_unslash( $_GET['plugins'] );
+				$plugins = is_array( $plugins ) ? $plugins : explode( ',', $plugins );
 			} elseif ( isset( $_POST['checked'] ) ) {
 				$plugins = (array) wp_unslash( $_POST['checked'] );
 			} else {
