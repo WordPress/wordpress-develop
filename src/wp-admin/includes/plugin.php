@@ -2280,6 +2280,7 @@ function get_plugin_page_hookname( $plugin_page, $parent_page ) {
  * @since 1.5.0
  *
  * @global string                             $pagenow            The filename of the current screen.
+ * @global string                             $typenow            The post type of the current screen.
  * @global array                              $menu               The top-level admin menu items.
  * @global array                              $submenu            The admin submenu items, keyed by parent slug.
  * @global array<string, true>                $_wp_menu_nopriv    Array of top-level menu slugs the current user cannot access.
@@ -2290,7 +2291,7 @@ function get_plugin_page_hookname( $plugin_page, $parent_page ) {
  * @return bool True if the current user can access the admin page, false otherwise.
  */
 function user_can_access_admin_page(): bool {
-	global $pagenow, $menu, $submenu, $_wp_menu_nopriv, $_wp_submenu_nopriv,
+	global $pagenow, $typenow, $menu, $submenu, $_wp_menu_nopriv, $_wp_submenu_nopriv,
 		$plugin_page, $_registered_pages;
 
 	$parent = get_admin_page_parent();
@@ -2347,6 +2348,11 @@ function user_can_access_admin_page(): bool {
 				return current_user_can( $submenu_array[1] );
 			} elseif ( $submenu_array[2] === $pagenow ) {
 				return current_user_can( $submenu_array[1] );
+			} elseif ( ! isset( $plugin_page ) && ! empty( $typenow )
+				&& "$pagenow?post_type=$typenow" === $submenu_array[2]
+				&& current_user_can( $submenu_array[1] )
+			) {
+				return true;
 			}
 		}
 	}
