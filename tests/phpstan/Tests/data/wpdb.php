@@ -95,6 +95,7 @@ function wp_tests_wpdb_schema( wpdb $wpdb, string $unknown ): void {
 	// The columns of a table which is not a core table are unknown.
 	assertType( '(object{foo: string|null, c: decimal-int-string}&stdClass)|null', $wpdb->get_row( "SELECT foo, COUNT(*) AS c FROM {$wpdb->prefix}custom" ) );
 	assertType( 'stdClass|null', $wpdb->get_row( "SELECT * FROM {$wpdb->prefix}custom" ) );
+	assertType( 'stdClass|null', $wpdb->get_row( "SELECT c.*, p.ID FROM {$wpdb->prefix}custom c JOIN $wpdb->posts p ON p.ID = c.post_id" ) );
 
 	// A core table name extended by more text is another table.
 	assertType( '(object{ID: string|null, extra: string|null}&stdClass)|null', $wpdb->get_row( "SELECT ID, extra FROM {$wpdb->posts}_archive" ) );
@@ -149,10 +150,15 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts /*! UNION ALL SELECT post_title FROM $wpdb->posts */" ) );
 	assertType( 'stdClass|null', $wpdb->get_row( "SELECT ID, # post_name\n post_title FROM $wpdb->posts" ) );
 	assertType( 'stdClass|null', $wpdb->get_row( "SELECT ID, -- post_name\n post_title FROM $wpdb->posts" ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts # comment" ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts -- comment" ) );
 	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts WHERE post_title = '#1 -- /* title */'" ) );
 
 	// The subtotal rows of `WITH ROLLUP` have NULL for the columns grouped by, so the query is left as declared.
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT post_type, COUNT(*) AS c FROM $wpdb->posts GROUP BY post_type WITH ROLLUP", ARRAY_A ) );
+
+	// Neither is a union, even of queries without a `FROM` clause.
+	assertType( 'array<mixed>|null', $wpdb->get_row( 'SELECT 1 UNION SELECT 2', ARRAY_A ) );
 
 	// Quoted aliases.
 	assertType( 'array{id: decimal-int-string, title: string, name: string}|null', $wpdb->get_row( "SELECT ID AS 'id', post_title AS \"title\", post_name AS `name` FROM $wpdb->posts", ARRAY_A ) );
@@ -198,7 +204,14 @@ function wp_tests_wpdb_expressions( wpdb $wpdb ): void {
 function wp_tests_wpdb_joins( wpdb $wpdb, bool $flag ): void {
 	assertType( '(object{ID: decimal-int-string, post_id: decimal-int-string|null, meta_id: decimal-int-string|null}&stdClass)|null', $wpdb->get_row( "SELECT p.ID, pm.post_id, pm.meta_id FROM $wpdb->posts p LEFT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
 	assertType( '(object{term_id: decimal-int-string|null, meta_id: decimal-int-string|null, meta_key: string|null, meta_value: string|null}&stdClass)|null', $wpdb->get_row( "SELECT t.term_id, tm.* FROM $wpdb->terms t LEFT OUTER JOIN $wpdb->termmeta tm ON t.term_id = tm.term_id" ) );
-	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT meta_id FROM $wpdb->posts p LEFT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
+	assertType( 'list<decimal-int-string|null>', $wpdb->get_col( "SELECT meta_id FROM $wpdb->posts p LEFT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
+
+	// A column which several tables have is that of the table it is qualified by, even if its type is not known.
+	assertType( 'array{a: decimal-int-string, b: decimal-int-string|null}|null', $wpdb->get_row( "SELECT t.term_id AS a, tm.term_id AS b FROM $wpdb->terms t LEFT JOIN $wpdb->termmeta tm ON t.term_id = tm.term_id", ARRAY_A ) );
+	assertType( 'array{ID: string|null}|null', $wpdb->get_row( "SELECT c.ID FROM $wpdb->posts p JOIN {$wpdb->prefix}custom c ON c.post_id = p.ID", ARRAY_A ) );
+
+	// A `STRAIGHT_JOIN` is an inner join.
+	assertType( 'array{term_id: decimal-int-string, meta_id: decimal-int-string}|null', $wpdb->get_row( "SELECT t.term_id, tm.meta_id FROM $wpdb->terms t STRAIGHT_JOIN $wpdb->termmeta tm ON t.term_id = tm.term_id", ARRAY_A ) );
 
 	// Every table after a `LEFT JOIN` is taken to be nullable, since it may be nested on its outer side, as in the first.
 	assertType( 'array{ID: decimal-int-string, object_id: decimal-int-string|null, name: string|null}|null', $wpdb->get_row( "SELECT p.ID, tr.object_id, t.name FROM $wpdb->posts p LEFT JOIN $wpdb->term_relationships tr INNER JOIN $wpdb->terms t ON t.term_id = tr.term_taxonomy_id ON tr.object_id = p.ID", ARRAY_A ) );
@@ -211,6 +224,7 @@ function wp_tests_wpdb_joins( wpdb $wpdb, bool $flag ): void {
 	// The rarer joins are not read, though one in a subquery does not affect the outer query.
 	assertType( 'stdClass|null', $wpdb->get_row( "SELECT p.ID, pm.meta_id FROM $wpdb->posts p RIGHT JOIN $wpdb->postmeta pm ON p.ID = pm.post_id" ) );
 	assertType( 'non-empty-string|null', $wpdb->get_var( "SELECT * FROM $wpdb->postmeta p JOIN $wpdb->termmeta t USING (meta_key)" ) );
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT t.term_id FROM $wpdb->terms t JOIN $wpdb->term_taxonomy tt USING (term_id)" ) );
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT * FROM $wpdb->postmeta p NATURAL JOIN $wpdb->termmeta t", ARRAY_A ) );
 	assertType( 'array{ID: decimal-int-string}|null', $wpdb->get_row( "SELECT ID FROM $wpdb->posts WHERE ID IN ( SELECT post_id FROM $wpdb->postmeta RIGHT JOIN $wpdb->termmeta USING (meta_key) )", ARRAY_A ) );
 
@@ -231,6 +245,9 @@ function wp_tests_wpdb_unknown( wpdb $wpdb, string $unknown ): void {
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT '$unknown', ID FROM $wpdb->posts", ARRAY_A ) );
 	assertType( 'list<stdClass>|null', $wpdb->get_results( $unknown ) );
 
+	// In parentheses, it can only be part of the one value.
+	assertType( 'array{c: decimal-int-string, ID: decimal-int-string}|null', $wpdb->get_row( "SELECT COUNT( $unknown ) AS c, ID FROM $wpdb->posts", ARRAY_A ) );
+
 	// A `sprintf()` conversion is unknown text, which may be any number of values.
 	assertType( '(list<object{ID: decimal-int-string, post_parent: decimal-int-string}&stdClass>)|null', $wpdb->get_results( sprintf( "SELECT $wpdb->posts.ID, $wpdb->posts.post_parent FROM $wpdb->posts WHERE ID IN (%s)", $unknown ) ) );
 	assertType( 'list<array{option_name: string, option_value: string}>|null', $wpdb->get_results( $wpdb->prepare( sprintf( "SELECT option_name, option_value FROM $wpdb->options WHERE option_name IN (%s)", $unknown ), 'a' ), ARRAY_A ) );
@@ -243,6 +260,7 @@ function wp_tests_wpdb_unknown( wpdb $wpdb, string $unknown ): void {
 	 */
 	assertType( '(object{ID: decimal-int-string, x: string|null}&stdClass)|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %s AS x FROM $wpdb->posts WHERE post_title LIKE '100%%'", 'a' ) ) );
 	assertType( 'list<mixed>|null', $wpdb->get_row( $wpdb->prepare( "SELECT ID, %d AS x, %s FROM $wpdb->posts", 1, 'a' ), ARRAY_N ) );
+	assertType( "array{'100%': string|null, x: string|null}|null", $wpdb->get_row( $wpdb->prepare( "SELECT '100%%', %d AS x FROM $wpdb->posts", 1 ), ARRAY_A ) );
 
 	/*
 	 * A string placeholder which is numbered or formatted is not quoted, so it is unknown text, which may be any number
