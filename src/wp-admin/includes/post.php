@@ -2307,13 +2307,16 @@ function taxonomy_meta_box_sanitize_cb_input( $taxonomy, $terms ) {
 			array(
 				'taxonomy'   => $taxonomy,
 				'name'       => $term,
-				'fields'     => 'ids',
+				'fields'     => 'id=>name',
 				'hide_empty' => false,
 			)
 		);
 
 		if ( ! empty( $_term ) ) {
-			$clean_terms[] = (int) $_term[0];
+			// The query doesn't differentiate accented characters, so prefer an exact name match.
+			$name          = stripslashes( sanitize_term_field( 'name', $term, 0, $taxonomy, 'db' ) );
+			$exact_match   = array_search( $name, $_term, true );
+			$clean_terms[] = false !== $exact_match ? $exact_match : array_key_first( $_term );
 		} else {
 			// No existing term was found, so pass the string. A new term will be created.
 			$clean_terms[] = $term;
