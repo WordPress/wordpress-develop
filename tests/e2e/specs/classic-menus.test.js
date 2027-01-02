@@ -169,4 +169,68 @@ test.describe( 'Classic Menus', { lock: NAV_MENU_LOCATIONS }, () => {
 			)
 			.toBe( 0 );
 	} );
+
+	test( 'announces a move only when a menu item moves', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		// The menu is created with one item, "Custom link".
+		const menu = await requestUtils.createClassicMenu( `${ prefix }-menu` );
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/menu-items',
+			data: {
+				title: 'Second link',
+				url: 'https://example.org/',
+				status: 'publish',
+				menus: menu.id,
+				menu_order: 2,
+			},
+		} );
+
+		await admin.visitAdminPage(
+			'/nav-menus.php',
+			`action=edit&menu=${ menu.id }`
+		);
+
+		// Record the announcements.
+		await page.evaluate( () => {
+			window.announcements = [];
+			window.wp.a11y = {
+				speak: ( message ) => window.announcements.push( message ),
+			};
+		} );
+		const announcements = () =>
+			page.evaluate( () => window.announcements.splice( 0 ) );
+
+		const items = page.locator( '#menu-to-edit .menu-item-title' );
+		const first = page
+			.locator( '#menu-to-edit .menu-item-bar', {
+				has: page.getByText( 'Custom link', { exact: true } ),
+			} )
+			.locator( 'a.item-edit' );
+		await expect( items ).toHaveText( [ 'Custom link', 'Second link' ] );
+
+		// The first item can't move up, out from under another item, or under one.
+		await first.press( 'ArrowUp' );
+		await first.press( 'ArrowLeft' );
+		await first.press( 'ArrowRight' );
+		await expect( items ).toHaveText( [ 'Custom link', 'Second link' ] );
+		expect( await announcements() ).toEqual( [] );
+		expect(
+			await page.evaluate( () => window.wpNavMenu.menusChanged ),
+			'the menu should not be marked as changed'
+		).toBe( false );
+
+		await first.press( 'ArrowDown' );
+		await expect( items ).toHaveText( [ 'Second link', 'Custom link' ] );
+		expect( await announcements() ).toEqual( [ 'Menu item moved down' ] );
+
+		// It is the last item now.
+		await first.press( 'ArrowDown' );
+		await expect( items ).toHaveText( [ 'Second link', 'Custom link' ] );
+		expect( await announcements() ).toEqual( [] );
+		await expect( first ).toBeFocused();
+	} );
 } );

@@ -436,8 +436,9 @@
 				newItemPosition = thisItemPosition - 1;
 
 				// Already at top.
-				if ( 0 === thisItemPosition )
-					break;
+				if ( 0 === thisItemPosition ) {
+					return;
+				}
 
 				// If a sub item is moved to top, shift it to 0 depth.
 				if ( 0 === newItemPosition && 0 !== thisItemDepth )
@@ -469,8 +470,9 @@
 					}
 
 					// Have we reached the bottom?
-					if ( menuItemsCount === thisItemPosition + items.length )
-						break;
+					if ( menuItemsCount === thisItemPosition + items.length ) {
+						return;
+					}
 
 					items.detach().insertAfter( menuItems.eq( thisItemPosition + items.length ) ).updateParentMenuItemDBId();
 				} else {
@@ -479,15 +481,17 @@
 						thisItem.moveHorizontally( nextItemDepth, thisItemDepth );
 
 					// Have we reached the bottom?
-					if ( menuItemsCount === thisItemPosition + 1 )
-						break;
+					if ( menuItemsCount === thisItemPosition + 1 ) {
+						return;
+					}
 					thisItem.detach().insertAfter( menuItems.eq( thisItemPosition + 1 ) ).updateParentMenuItemDBId();
 				}
 				break;
 			case 'top':
 				// Already at top.
-				if ( 0 === thisItemPosition )
-					break;
+				if ( 0 === thisItemPosition ) {
+					return;
+				}
 				// Does this item have sub items?
 				if ( thisItemChildren ) {
 					items = thisItem.add( thisItemChildren );
@@ -499,17 +503,20 @@
 				break;
 			case 'left':
 				// As far left as possible.
-				if ( 0 === thisItemDepth )
-					break;
+				if ( 0 === thisItemDepth ) {
+					return;
+				}
 				thisItem.shiftHorizontally( -1 );
 				break;
 			case 'right':
 				// Can't be sub item at top.
-				if ( 0 === thisItemPosition )
-					break;
+				if ( 0 === thisItemPosition ) {
+					return;
+				}
 				// Already sub item of prevItem.
-				if ( thisItemData['menu-item-parent-id'] === prevItemId )
-					break;
+				if ( thisItemData['menu-item-parent-id'] === prevItemId ) {
+					return;
+				}
 				thisItem.shiftHorizontally( 1 );
 				break;
 			}
