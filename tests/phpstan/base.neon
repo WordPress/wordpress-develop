@@ -221,6 +221,10 @@ parametersSchema:
 	wpdbTables: arrayOf(arrayOf(string(), string()), string())
 
 parameters:
+	# Discard the result cache when any file in this directory which the extensions
+	# above use is edited, and not only the classes registered as services.
+	resultCacheChecksProjectExtensionFilesDependencies: true
+
 	# Whether the core tables have only the columns of the core schema, so that the
 	# wpdb query types expand a `*` over one of them to its columns. This holds for
 	# core, though not for plugins and themes, which run on sites where other plugins
