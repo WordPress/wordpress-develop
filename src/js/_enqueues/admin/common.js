@@ -781,8 +781,13 @@ $availableStructureTags.on( 'click', function() {
 
 	// Remove structure tag if already part of the structure.
 	if ( -1 !== permalinkStructureValue.indexOf( textToAppend ) ) {
-		permalinkStructureValue = permalinkStructureValue.replace( textToAppend + '/', '' );
+		if ( -1 !== permalinkStructureValue.indexOf( textToAppend + '/' ) ) {
+			permalinkStructureValue = permalinkStructureValue.replace( textToAppend + '/', '' );
+		} else {
+			permalinkStructureValue = permalinkStructureValue.replace( textToAppend, '' );
+		}
 
+		$permalinkCustomSelection.prop( 'checked', true );
 		$permalinkStructure.val( '/' === permalinkStructureValue ? '' : permalinkStructureValue );
 
 		// Announce change to screen readers.
