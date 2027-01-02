@@ -22,7 +22,14 @@
 // Global Variables.
 //
 
-/** @ignore */
+/**
+ * @ignore
+ *
+ * @global array $wp_registered_sidebars         The registered sidebars.
+ * @global array $wp_registered_widgets          The registered widgets.
+ * @global array $wp_registered_widget_controls  The registered widget controls.
+ * @global array $wp_registered_widget_updates   The registered widget updates.
+ */
 global $wp_registered_sidebars, $wp_registered_widgets, $wp_registered_widget_controls, $wp_registered_widget_updates;
 
 /**

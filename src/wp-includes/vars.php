@@ -20,6 +20,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+/**
+ * @global string $pagenow   The filename of the current screen.
+ * @global bool   $is_lynx   Whether the browser is Lynx.
+ * @global bool   $is_gecko  Whether the browser is Gecko.
+ * @global bool   $is_winIE  Whether the browser is Internet Explorer on Windows.
+ * @global bool   $is_macIE  Whether the browser is Internet Explorer on Mac.
+ * @global bool   $is_opera  Whether the browser is Opera.
+ * @global bool   $is_NS4    Whether the browser is Netscape 4.
+ * @global bool   $is_safari Whether the browser is Safari.
+ * @global bool   $is_chrome Whether the browser is Chrome.
+ * @global bool   $is_iphone Whether the browser is a mobile Safari on iPhone.
+ * @global bool   $is_IE     Whether the browser is Internet Explorer.
+ * @global bool   $is_edge   Whether the browser is Edge.
+ * @global bool   $is_apache Whether the server software is Apache.
+ * @global bool   $is_IIS    Whether the server software is IIS.
+ * @global bool   $is_iis7   Whether the server software is IIS 7.X or greater.
+ * @global bool   $is_nginx  Whether the server software is Nginx.
+ * @global bool   $is_caddy  Whether the server software is Caddy / FrankenPHP.
+ */
 global $pagenow,
 	$is_lynx, $is_gecko, $is_winIE, $is_macIE, $is_opera, $is_NS4, $is_safari, $is_chrome, $is_iphone, $is_IE, $is_edge,
 	$is_apache, $is_IIS, $is_iis7, $is_nginx, $is_caddy;

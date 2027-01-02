@@ -6,6 +6,9 @@
  * @subpackage Administration
  */
 
+/**
+ * @global array $editor_styles
+ */
 global $editor_styles;
 
 /** WordPress Administration Bootstrap */

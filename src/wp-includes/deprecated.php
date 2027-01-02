@@ -101,6 +101,9 @@ function the_category_ID($display = true) {
  * @deprecated 0.71 Use get_the_category_by_ID()
  * @see get_the_category_by_ID()
  *
+ * @global int $currentcat  ID of the current category.
+ * @global int $previouscat ID of the previous category.
+ *
  * @param string $before Optional. Text to display before the category. Default empty.
  * @param string $after  Optional. Text to display after the category. Default empty.
  */
@@ -2929,6 +2932,8 @@ function debug_fclose( $fp ) {
  * @deprecated 3.4.0 Use wp_get_themes()
  * @see wp_get_themes()
  *
+ * @global array $wp_themes List of themes with theme data.
+ *
  * @return array Theme list with theme data.
  */
 function get_themes() {
@@ -3433,6 +3438,8 @@ function _search_terms_tidy( $t ) {
  *
  * @since 2.1.0
  * @deprecated 3.9.0
+ *
+ * @global bool $wp_rich_edit_exists Whether TinyMCE exists.
  *
  * @return bool Whether TinyMCE exists.
  */
