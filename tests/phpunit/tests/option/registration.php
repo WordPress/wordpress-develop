@@ -119,7 +119,11 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	 * @covers ::register_setting
 	 */
 	public function test_register_deprecated_group_misc() {
+		global $new_allowed_options;
+
 		register_setting( 'misc', 'test_option' );
+
+		$this->assertContains( 'test_option', $new_allowed_options['general'], 'The option should be moved to the "general" group.' );
 	}
 
 	/**
@@ -128,7 +132,11 @@ class Tests_Option_Registration extends WP_UnitTestCase {
 	 * @covers ::register_setting
 	 */
 	public function test_register_deprecated_group_privacy() {
+		global $new_allowed_options;
+
 		register_setting( 'privacy', 'test_option' );
+
+		$this->assertContains( 'test_option', $new_allowed_options['reading'], 'The option should be moved to the "reading" group.' );
 	}
 
 	/**
