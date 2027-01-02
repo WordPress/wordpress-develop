@@ -227,7 +227,7 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		);
 
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 1, $revisions );
+		$this->assertCount( 2, $revisions );
 		$this->assertTrue( user_can( self::$editor_user_id, 'read_post', $post_id ) );
 
 		$this->assertNotEmpty( $revisions );
@@ -262,7 +262,7 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		);
 
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 1, $revisions );
+		$this->assertCount( 2, $revisions );
 		foreach ( $revisions as $revision ) {
 			$this->assertTrue( user_can( self::$editor_user_id, 'edit_post', $revision->post_parent ) );
 		}
@@ -300,7 +300,7 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 
 		// Diff checks if you can read both left and right revisions.
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 2, $revisions );
+		$this->assertCount( 3, $revisions );
 		foreach ( $revisions as $revision ) {
 			$this->assertTrue( user_can( self::$editor_user_id, 'read_post', $revision->ID ) );
 		}
@@ -340,7 +340,7 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		);
 
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 1, $revisions );
+		$this->assertCount( 2, $revisions );
 		$this->assertTrue( user_can( self::$editor_user_id, 'read_post', $post_id ) );
 
 		foreach ( $revisions as $revision ) {
@@ -387,7 +387,7 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		);
 
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 1, $revisions );
+		$this->assertCount( 2, $revisions );
 		foreach ( $revisions as $revision ) {
 			$this->assertTrue( user_can( self::$editor_user_id, 'edit_post', $revision->post_parent ) );
 		}
@@ -436,7 +436,7 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		);
 
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 1, $revisions );
+		$this->assertCount( 2, $revisions );
 		foreach ( $revisions as $revision ) {
 			$this->assertTrue( current_user_can( 'edit_post', $revision->post_parent ) );
 			$this->assertTrue( current_user_can( 'edit_post', $revision->ID ) );
@@ -451,7 +451,7 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		);
 
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 2, $revisions );
+		$this->assertCount( 3, $revisions );
 		foreach ( $revisions as $revision ) {
 			$this->assertFalse( current_user_can( 'edit_post', $revision->post_parent ) );
 			$this->assertFalse( current_user_can( 'edit_post', $revision->ID ) );
@@ -495,7 +495,7 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 
 		// Diff checks if you can read both left and right revisions.
 		$revisions = wp_get_post_revisions( $post_id );
-		$this->assertCount( 2, $revisions );
+		$this->assertCount( 3, $revisions );
 		foreach ( $revisions as $revision ) {
 			$this->assertTrue( user_can( self::$editor_user_id, 'read_post', $revision->ID ) );
 		}
@@ -723,7 +723,8 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		$latest_revision_id = null;
 
 		if ( 0 !== $revisions ) {
-			$latest_revision_id = $post_id;
+			// The first update also saves the original version as a revision.
+			$latest_revision_id = $post_id + 1;
 
 			for ( $i = 0; $i < $revisions; ++$i ) {
 				wp_update_post(
@@ -771,7 +772,8 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		$latest_revision_id = null;
 
 		if ( 0 !== $revisions ) {
-			$latest_revision_id = $post->ID;
+			// The first update also saves the original version as a revision.
+			$latest_revision_id = $post->ID + 1;
 
 			for ( $i = 0; $i < $revisions; ++$i ) {
 				wp_update_post(
@@ -920,7 +922,7 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		);
 
 		$this->assertSame(
-			'Test 57320 Update 1',
+			'Test 57320',
 			$second->post_title,
 			'The title of the second revision was incorrect.'
 		);
@@ -983,5 +985,303 @@ class Tests_Post_Revisions extends WP_UnitTestCase {
 		$this->assertIsInt( $revision_id_2, 'Expected second revision to be created.' );
 		$this->assertCount( 2, wp_get_post_revisions( $post_id ), 'Second revision should be created after array field change.' );
 		$this->assertSame( $updated_favorites, get_post_meta( $revision_id_2, $meta_key, true ), 'Expected second revision post meta to have the updated value.' );
+	}
+
+	/**
+	 * Tests that the first update of a post created without a revision keeps the original version.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_of_post_without_revisions_keeps_original_version() {
+		$post_id = self::factory()->post->create( array( 'post_content' => 'Imported content' ) );
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited content',
+			)
+		);
+
+		$revisions = wp_get_post_revisions( $post_id, array( 'order' => 'ASC' ) );
+
+		$this->assertSame( array( 'Imported content', 'Edited content' ), array_values( wp_list_pluck( $revisions, 'post_content' ) ) );
+	}
+
+	/**
+	 * Tests that the first update of a post without changes saves only one revision.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_without_changes_saves_one_revision() {
+		$post_id = self::factory()->post->create( array( 'post_content' => 'Imported content' ) );
+
+		wp_update_post( array( 'ID' => $post_id ) );
+
+		$this->assertSame( array( 'Imported content' ), $this->get_revision_contents_without_autosaves( $post_id ) );
+	}
+
+	/**
+	 * Tests that an autosave does not stop the first update from keeping the original version.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_keeps_original_version_when_only_an_autosave_exists() {
+		$post_id = self::factory()->post->create( array( 'post_content' => 'Imported content' ) );
+
+		$autosave                 = get_post( $post_id, ARRAY_A );
+		$autosave['post_content'] = 'Autosaved content';
+		_wp_put_post_revision( $autosave, true );
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited content',
+			)
+		);
+
+		$this->assertSame( array( 'Imported content', 'Edited content' ), $this->get_revision_contents_without_autosaves( $post_id ) );
+	}
+
+	/**
+	 * Tests that an autosave update of a post without revisions saves no revision.
+	 *
+	 * @ticket 51374
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_first_update_during_autosave_saves_no_revision() {
+		$post_id = self::factory()->post->create( array( 'post_content' => 'Imported content' ) );
+
+		define( 'DOING_AUTOSAVE', true );
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited content',
+			)
+		);
+
+		$this->assertSame( array(), wp_get_post_revisions( $post_id ) );
+	}
+
+	/**
+	 * Tests that the first update saves no revision when revisions are disabled.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_saves_no_revision_when_revisions_are_disabled() {
+		$post_id = self::factory()->post->create( array( 'post_content' => 'Imported content' ) );
+
+		add_filter( 'wp_revisions_to_keep', '__return_zero' );
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited content',
+			)
+		);
+
+		$this->assertSame( array(), wp_get_post_revisions( $post_id, array( 'check_enabled' => false ) ) );
+	}
+
+	/**
+	 * Tests that the first update keeps only the edit when one revision is kept.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_keeps_only_the_edit_when_one_revision_is_kept() {
+		$post_id = self::factory()->post->create( array( 'post_content' => 'Imported content' ) );
+
+		add_filter(
+			'wp_revisions_to_keep',
+			static function () {
+				return 1;
+			}
+		);
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited content',
+			)
+		);
+
+		$this->assertSame( array( 'Edited content' ), $this->get_revision_contents_without_autosaves( $post_id ) );
+	}
+
+	/**
+	 * Tests that an update of a post that already has a revision saves exactly one more.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_update_of_post_with_revisions_saves_one_revision() {
+		$post_id = self::factory()->post->create( array( 'post_content' => 'Imported content' ) );
+		wp_save_post_revision( $post_id );
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited content',
+			)
+		);
+
+		$this->assertSame( array( 'Imported content', 'Edited content' ), $this->get_revision_contents_without_autosaves( $post_id ) );
+	}
+
+	/**
+	 * Tests that the first save of an auto-draft does not keep the empty auto-draft as a revision.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_from_auto_draft_saves_one_revision() {
+		$post_id = self::factory()->post->create( array( 'post_status' => 'auto-draft' ) );
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_status'  => 'publish',
+				'post_content' => 'Edited content',
+			)
+		);
+
+		$this->assertSame( array( 'Edited content' ), $this->get_revision_contents_without_autosaves( $post_id ) );
+	}
+
+	/**
+	 * Tests that the first update saves no revision for a post type without revisions support.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_saves_no_revision_for_post_type_without_revisions() {
+		register_post_type( 'no_revisions', array( 'supports' => array( 'title', 'editor' ) ) );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'    => 'no_revisions',
+				'post_content' => 'Imported content',
+			)
+		);
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited content',
+			)
+		);
+
+		$this->assertSame( array(), wp_get_post_revisions( $post_id, array( 'check_enabled' => false ) ) );
+	}
+
+	/**
+	 * Tests that a call without the post before the update saves one revision.
+	 *
+	 * @ticket 51374
+	 *
+	 * @covers ::wp_save_post_revision_on_insert
+	 */
+	public function test_save_post_revision_on_insert_without_post_before_saves_one_revision() {
+		$post_id = self::factory()->post->create( array( 'post_content' => 'Imported content' ) );
+
+		wp_save_post_revision_on_insert( $post_id, get_post( $post_id ), true );
+
+		$this->assertSame( array( 'Imported content' ), $this->get_revision_contents_without_autosaves( $post_id ) );
+	}
+
+	/**
+	 * Tests that the first update of global styles keeps only the edit.
+	 *
+	 * The Site Editor already lists the theme's default styles as their own revision row.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_of_global_styles_keeps_only_the_edit() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_type'    => 'wp_global_styles',
+				'post_status'  => 'publish',
+				'post_content' => '{"version": 3, "isGlobalStylesUserThemeJSON": true}',
+			)
+		);
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => '{"version": 3, "isGlobalStylesUserThemeJSON": true, "styles": {"color": {"text": "red"}}}',
+			)
+		);
+
+		$this->assertSame( array( get_post( $post_id )->post_content ), $this->get_revision_contents_without_autosaves( $post_id ) );
+	}
+
+	/**
+	 * Tests that the first update of a scheduled post keeps the edit as the latest revision.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_of_scheduled_post_keeps_edit_as_latest_revision() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_status'  => 'future',
+				'post_date'    => gmdate( 'Y-m-d H:i:s', strtotime( '+1 week' ) ),
+				'post_content' => 'Imported content',
+			)
+		);
+
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited content',
+			)
+		);
+
+		$revisions = wp_get_post_revisions( $post_id );
+
+		$this->assertCount( 2, $revisions, 'The original version and the edit should both be saved.' );
+		$this->assertSame( 'Edited content', reset( $revisions )->post_content, 'The edit should be the latest revision.' );
+	}
+
+	/**
+	 * Tests that the original version saved on the first update is credited to the post author.
+	 *
+	 * @ticket 51374
+	 */
+	public function test_first_update_credits_original_version_to_post_author() {
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author'  => self::$author_user_id,
+				'post_content' => 'Imported content',
+			)
+		);
+
+		wp_set_current_user( self::$editor_user_id );
+		wp_update_post(
+			array(
+				'ID'           => $post_id,
+				'post_content' => 'Edited content',
+			)
+		);
+
+		$revisions = array_values( wp_get_post_revisions( $post_id, array( 'order' => 'ASC' ) ) );
+
+		$this->assertCount( 2, $revisions, 'The original version and the edit should both be saved.' );
+		$this->assertSame( (string) self::$author_user_id, $revisions[0]->post_author, 'The original version should be credited to the post author.' );
+		$this->assertSame( (string) self::$editor_user_id, $revisions[1]->post_author, 'The edit should be credited to the editor.' );
+	}
+
+	/**
+	 * Gets the content of each revision of a post, oldest first, leaving out autosaves.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return string[] Revision contents.
+	 */
+	private function get_revision_contents_without_autosaves( $post_id ) {
+		$revisions = array_filter(
+			wp_get_post_revisions( $post_id, array( 'order' => 'ASC' ) ),
+			static function ( $revision ) {
+				return ! wp_is_post_autosave( $revision );
+			}
+		);
+
+		return array_values( wp_list_pluck( $revisions, 'post_content' ) );
 	}
 }

@@ -24,6 +24,7 @@ class WP_Test_REST_Revisions_Controller extends WP_Test_REST_Controller_Testcase
 	private WP_Post $revision_3;
 	private int $revision_id3;
 	private int $revision_2_1_id;
+	private int $original_revision_id;
 
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ) {
 		self::$post_id   = $factory->post->create();
@@ -91,15 +92,19 @@ class WP_Test_REST_Revisions_Controller extends WP_Test_REST_Controller_Testcase
 		// Set first post revision vars.
 		$revisions             = wp_get_post_revisions( self::$post_id );
 		$this->total_revisions = count( $revisions );
-		$this->revision_1      = array_pop( $revisions );
-		$this->revision_id1    = $this->revision_1->ID;
-		$this->revision_2      = array_pop( $revisions );
-		$this->revision_id2    = $this->revision_2->ID;
-		$this->revision_3      = array_pop( $revisions );
-		$this->revision_id3    = $this->revision_3->ID;
+
+		// The original version, saved as a revision on the first update.
+		$this->original_revision_id = array_pop( $revisions )->ID;
+		$this->revision_1           = array_pop( $revisions );
+		$this->revision_id1         = $this->revision_1->ID;
+		$this->revision_2           = array_pop( $revisions );
+		$this->revision_id2         = $this->revision_2->ID;
+		$this->revision_3           = array_pop( $revisions );
+		$this->revision_id3         = $this->revision_3->ID;
 
 		// Set second post revision vars.
-		$revisions             = wp_get_post_revisions( self::$post_id_2 );
+		$revisions = wp_get_post_revisions( self::$post_id_2 );
+		array_pop( $revisions ); // Skip the original version.
 		$post_2_revision       = array_pop( $revisions );
 		$this->revision_2_1_id = $post_2_revision->ID;
 	}
@@ -302,7 +307,7 @@ class WP_Test_REST_Revisions_Controller extends WP_Test_REST_Controller_Testcase
 		// The filter is passed each revision, not the global post restored afterwards.
 		$this->check_rest_prepare_revision_filter_args(
 			$mock,
-			array( $this->revision_id3, $this->revision_id2, $this->revision_id1 ),
+			array( $this->revision_id3, $this->revision_id2, $this->revision_id1, $this->original_revision_id ),
 			$request
 		);
 
@@ -390,7 +395,7 @@ class WP_Test_REST_Revisions_Controller extends WP_Test_REST_Controller_Testcase
 		// The filter is passed each revision, even though there is no global post to restore.
 		$this->check_rest_prepare_revision_filter_args(
 			$mock,
-			array( $this->revision_id3, $this->revision_id2, $this->revision_id1 ),
+			array( $this->revision_id3, $this->revision_id2, $this->revision_id1, $this->original_revision_id ),
 			$request
 		);
 
@@ -1394,7 +1399,7 @@ class WP_Test_REST_Revisions_Controller extends WP_Test_REST_Controller_Testcase
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertSame( 200, $response->get_status() );
 		$data = $response->get_data();
-		$this->assertCount( 1, $data );
+		$this->assertCount( 2, $data );
 		$this->assertSame( $this->total_revisions, $response->get_headers()['X-WP-Total'] );
 		$this->assertSame( (int) ceil( $this->total_revisions / 2 ), $response->get_headers()['X-WP-TotalPages'] );
 
@@ -1453,7 +1458,7 @@ class WP_Test_REST_Revisions_Controller extends WP_Test_REST_Controller_Testcase
 		$data     = $response->get_data();
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertCount( 2, $data );
+		$this->assertCount( 3, $data );
 
 		foreach ( $data as $revision ) {
 			$this->assertArrayHasKey( 'revisioned_meta', $revision['meta'], 'Revisioned meta should be included.' );
@@ -1586,7 +1591,7 @@ class WP_Test_REST_Revisions_Controller extends WP_Test_REST_Controller_Testcase
 		$response = $this->restore_revision_like_the_block_editor( '/wp/v2/posts/' . $post_id, $revision_id );
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( 'Revised content.', get_post( $post_id )->post_content, 'The content should be restored.' );
+		$this->assertSame( 'Original content.', get_post( $post_id )->post_content, 'The content should be restored.' );
 		$this->assertSame( 'old value', get_post_meta( $post_id, 'revisioned_meta', true ), 'Revisioned meta should be restored.' );
 		$this->assertSame( 'kept value', get_post_meta( $post_id, 'non_revisioned_meta', true ), 'Meta that is not revisioned should be kept.' );
 	}
@@ -1635,7 +1640,7 @@ class WP_Test_REST_Revisions_Controller extends WP_Test_REST_Controller_Testcase
 		$response = $this->restore_revision_like_the_block_editor( '/wp/v2/blocks/' . $pattern_id, $revision_id );
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( 'Revised content.', get_post( $pattern_id )->post_content, 'The content should be restored.' );
+		$this->assertSame( 'Original content.', get_post( $pattern_id )->post_content, 'The content should be restored.' );
 		$this->assertSame( $sync_status, get_post_meta( $pattern_id, 'wp_pattern_sync_status', true ), 'The sync status should be kept.' );
 	}
 

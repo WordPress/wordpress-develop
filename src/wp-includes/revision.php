@@ -101,18 +101,52 @@ function _wp_post_revision_data( $post = array(), $autosave = false ) {
  * Saves revisions for a post after all changes have been made.
  *
  * @since 6.4.0
+ * @since 7.3.0 Added the `$post_before` parameter.
  *
- * @param int     $post_id The post id that was inserted.
- * @param WP_Post $post    The post object that was inserted.
- * @param bool    $update  Whether this insert is updating an existing post.
+ * @param int          $post_id     The post id that was inserted.
+ * @param WP_Post      $post        The post object that was inserted.
+ * @param bool         $update      Whether this insert is updating an existing post.
+ * @param WP_Post|null $post_before Optional. The post object before the update. Default null.
  */
-function wp_save_post_revision_on_insert( $post_id, $post, $update ) {
+function wp_save_post_revision_on_insert( $post_id, $post, $update, $post_before = null ) {
+	global $wpdb;
+
 	if ( ! $update ) {
 		return;
 	}
 
 	if ( ! has_action( 'post_updated', 'wp_save_post_revision' ) ) {
 		return;
+	}
+
+	if (
+		$post_before instanceof WP_Post
+		&& 'auto-draft' !== $post_before->post_status
+		&& 'wp_global_styles' !== $post->post_type
+		&& ! ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE )
+		&& wp_revisions_enabled( $post )
+	) {
+		$revisions = wp_get_post_revisions( $post_id );
+		$autosaves = array_filter( $revisions, 'wp_is_post_autosave' );
+
+		// A post created without a revision would otherwise lose its original version on the first update.
+		if ( count( $revisions ) === count( $autosaves ) ) {
+			$original = $post_before->to_array();
+
+			// A scheduled post's modified date is its future publish date; keep the original older than the edit.
+			if ( $original['post_modified_gmt'] > $post->post_modified_gmt ) {
+				$original['post_modified']     = $post->post_modified;
+				$original['post_modified_gmt'] = $post->post_modified_gmt;
+			}
+
+			$revision_id = _wp_put_post_revision( $original );
+
+			// The revision data has no author, so the revision would be credited to the current user.
+			if ( $revision_id && ! is_wp_error( $revision_id ) ) {
+				$wpdb->update( $wpdb->posts, array( 'post_author' => $post_before->post_author ), array( 'ID' => $revision_id ) );
+				clean_post_cache( $revision_id );
+			}
+		}
 	}
 
 	wp_save_post_revision( $post_id );
