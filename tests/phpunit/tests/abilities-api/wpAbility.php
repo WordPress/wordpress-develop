@@ -3321,6 +3321,28 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 				(object) array( 'filter' => new stdClass() ),
 				array( 'filter' => array() ),
 			),
+			're-indexed single item list'  => array(
+				array(
+					'type'  => 'array',
+					'items' => $array_or_object,
+				),
+				array( 1 => new stdClass() ),
+				array( array() ),
+			),
+			're-indexed multi-item list'   => array(
+				array(
+					'type'  => 'array',
+					'items' => $array_or_object,
+				),
+				array(
+					1 => array( 'x' ),
+					2 => new stdClass(),
+				),
+				array(
+					array( 'x' ),
+					array(),
+				),
+			),
 		);
 	}
 

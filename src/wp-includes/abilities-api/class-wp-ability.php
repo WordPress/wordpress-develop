@@ -730,7 +730,10 @@ class WP_Ability {
 		 * validation checks and return a WP_Error if those checks fail.
 		 *
 		 * During input preparation, this filter runs again with sanitized input if
-		 * sanitization changes the value and completes without an error.
+		 * sanitization changes the value and completes without an error. When an
+		 * empty `stdClass` object was sanitized to an empty array, schema validation
+		 * preserves the empty `stdClass` for JSON Schema type matching while this
+		 * filter still receives the sanitized value passed to callbacks.
 		 *
 		 * @since 7.1.0
 		 * @since 7.2.0 Also runs with sanitized input when sanitization changes the value.
@@ -763,11 +766,20 @@ class WP_Ability {
 	 * @return mixed The sanitized value with empty `stdClass` objects restored for validation.
 	 */
 	private static function preserve_empty_objects( $sanitized, $original ) {
-		if ( array() === $sanitized && $original instanceof stdClass ) {
+		if ( array() === $sanitized && $original instanceof stdClass && array() === (array) $original ) {
 			return new stdClass();
 		}
 
 		if ( is_array( $sanitized ) && ( is_array( $original ) || $original instanceof stdClass ) ) {
+			if ( array_is_list( $sanitized ) && is_array( $original ) && wp_is_numeric_array( $original ) && count( $sanitized ) === count( $original ) ) {
+				$original_values = array_values( $original );
+				foreach ( $sanitized as $index => $value ) {
+					$sanitized[ $index ] = self::preserve_empty_objects( $value, $original_values[ $index ] );
+				}
+
+				return $sanitized;
+			}
+
 			$original_array = (array) $original;
 			foreach ( $sanitized as $key => $value ) {
 				if ( array_key_exists( $key, $original_array ) ) {
