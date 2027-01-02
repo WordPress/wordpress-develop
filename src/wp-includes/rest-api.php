@@ -1232,6 +1232,197 @@ function rest_output_link_header() {
 }
 
 /**
+ * Determines whether the current request is a REST API request before REST_REQUEST is defined.
+ *
+ * Resolves rest_route the same way WP::parse_request() does so cookie
+ * authentication can be validated before the current user is set.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @return bool True if the current request is a REST API request, false otherwise.
+ */
+function _wp_is_serving_rest_request_early() {
+	if ( defined( 'REST_REQUEST' ) ) {
+		return REST_REQUEST;
+	}
+
+	if ( defined( 'WP_ADMIN' ) ) {
+		return false;
+	}
+
+	if ( ! empty( $_GET['rest_route'] ) || ! empty( $_POST['rest_route'] ) ) {
+		return true;
+	}
+
+	if ( empty( $_SERVER['REQUEST_URI'] ) ) {
+		return false;
+	}
+
+	$index = isset( $GLOBALS['wp_rewrite'] ) && isset( $GLOBALS['wp_rewrite']->index ) ? $GLOBALS['wp_rewrite']->index : 'index.php';
+
+	$pathinfo         = isset( $_SERVER['PATH_INFO'] ) ? $_SERVER['PATH_INFO'] : '';
+	list( $pathinfo ) = explode( '?', $pathinfo );
+	$pathinfo         = str_replace( '%', '%25', $pathinfo );
+
+	list( $req_uri ) = explode( '?', $_SERVER['REQUEST_URI'] );
+
+	$home_path       = parse_url( home_url(), PHP_URL_PATH );
+	$home_path_regex = '';
+	if ( is_string( $home_path ) && '' !== $home_path ) {
+		$home_path       = trim( $home_path, '/' );
+		$home_path_regex = sprintf( '|^%s|i', preg_quote( $home_path, '|' ) );
+	}
+
+	$req_uri  = str_replace( $pathinfo, '', $req_uri );
+	$req_uri  = trim( $req_uri, '/' );
+	$pathinfo = trim( $pathinfo, '/' );
+
+	if ( ! empty( $home_path_regex ) ) {
+		$req_uri  = preg_replace( $home_path_regex, '', $req_uri );
+		$req_uri  = trim( $req_uri, '/' );
+		$pathinfo = preg_replace( $home_path_regex, '', $pathinfo );
+		$pathinfo = trim( $pathinfo, '/' );
+	}
+
+	if ( ! empty( $pathinfo ) && ! preg_match( '|^.*' . $index . '$|', $pathinfo ) ) {
+		$requested_path = $pathinfo;
+	} else {
+		if ( $req_uri === $index ) {
+			$req_uri = '';
+		}
+		$requested_path = $req_uri;
+	}
+
+	$requested_file = $req_uri;
+	$rewrite_rules  = get_option( 'rewrite_rules' );
+
+	if ( is_array( $rewrite_rules ) && ! empty( $rewrite_rules ) ) {
+		// The first matching rewrite rule decides where the request is routed.
+		foreach ( $rewrite_rules as $match => $query ) {
+			$request_match = $requested_path;
+			if ( ! empty( $requested_file ) && str_starts_with( $match, $requested_file ) && $requested_file !== $requested_path ) {
+				$request_match = $requested_file . '/' . $requested_path;
+			}
+
+			if ( preg_match( "#^$match#", $request_match ) || preg_match( "#^$match#", urldecode( $request_match ) ) ) {
+				return is_string( $query ) && 1 === preg_match( '/(?:^|[?&])rest_route=/', $query );
+			}
+		}
+
+		return false;
+	}
+
+	// WP::parse_request() refreshes rules from the permalink structure when none are stored.
+	if ( '' === (string) get_option( 'permalink_structure' ) ) {
+		return false;
+	}
+
+	$prefix = rest_get_url_prefix();
+	if ( '' === $prefix ) {
+		return false;
+	}
+
+	$patterns     = array(
+		'#^' . $prefix . '/?$#',
+		'#^' . $prefix . '/(.*)?#',
+		'#^' . $index . '/' . $prefix . '/?$#',
+		'#^' . $index . '/' . $prefix . '/(.*)?#',
+	);
+	$decoded_path = urldecode( $requested_path );
+
+	foreach ( $patterns as $pattern ) {
+		if ( preg_match( $pattern, $requested_path ) || preg_match( $pattern, $decoded_path ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Validates the REST nonce before the current user is set for cookie-authenticated REST requests.
+ *
+ * Without this early check, a REST request with valid session cookies but no
+ * valid nonce is treated as authenticated during init and earlier hooks until
+ * rest_cookie_check_errors() runs.
+ *
+ * @since 7.3.0
+ *
+ * @global WP_User|WP_Error|null $wp_rest_application_password_status
+ * @global WP_User|null          $current_user
+ * @global mixed                 $wp_rest_auth_cookie
+ * @global string|null           $wp_rest_cookie_invalid_nonce
+ *
+ * @param int|false $user_id User ID determined by earlier callbacks.
+ * @return int|false User ID, or false if cookie authentication is missing a valid REST nonce.
+ */
+function rest_cookie_validate_nonce( $user_id ) {
+	if ( ! $user_id || ! _wp_is_serving_rest_request_early() ) {
+		return $user_id;
+	}
+
+	/**
+	 * Filters whether the REST cookie nonce is validated before the current user is set.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param bool $validate Whether to validate the REST cookie nonce. Default true.
+	 * @param int  $user_id  User ID determined by earlier callbacks.
+	 */
+	$validate = apply_filters( 'rest_cookie_validate_nonce_early', true, $user_id );
+	if ( ! $validate ) {
+		return $user_id;
+	}
+
+	// Application passwords authenticate with credentials and do not use nonces.
+	if ( isset( $GLOBALS['wp_rest_application_password_status'] ) && $GLOBALS['wp_rest_application_password_status'] instanceof WP_User ) {
+		return $user_id;
+	}
+
+	if ( ! isset( $GLOBALS['wp_rest_auth_cookie'] ) || true !== $GLOBALS['wp_rest_auth_cookie'] ) {
+		return $user_id;
+	}
+
+	$nonce = null;
+
+	if ( isset( $_REQUEST['_wpnonce'] ) ) {
+		$nonce = $_REQUEST['_wpnonce'];
+	} elseif ( isset( $_SERVER['HTTP_X_WP_NONCE'] ) ) {
+		$nonce = $_SERVER['HTTP_X_WP_NONCE'];
+	}
+
+	if ( ! is_string( $nonce ) || '' === $nonce ) {
+		return false;
+	}
+
+	// The invalid nonce was already verified on the first determine_current_user pass.
+	if ( isset( $GLOBALS['wp_rest_cookie_invalid_nonce'] ) && $GLOBALS['wp_rest_cookie_invalid_nonce'] === $nonce ) {
+		return false;
+	}
+
+	$user = get_userdata( $user_id );
+	if ( ! $user ) {
+		return false;
+	}
+
+	// wp_verify_nonce() reads the current user; swap it temporarily instead of calling wp_set_current_user().
+	$previous_user           = isset( $GLOBALS['current_user'] ) ? $GLOBALS['current_user'] : null;
+	$GLOBALS['current_user'] = $user;
+	$valid                   = wp_verify_nonce( $nonce, 'wp_rest' );
+	$GLOBALS['current_user'] = $previous_user;
+
+	if ( $valid ) {
+		return $user_id;
+	}
+
+	// rest_cookie_check_errors() reuses this result instead of verifying the nonce again.
+	$GLOBALS['wp_rest_cookie_invalid_nonce'] = $nonce;
+
+	return false;
+}
+
+/**
  * Checks for errors when using cookie-based authentication.
  *
  * WordPress' built-in cookie authentication is always active
@@ -1240,7 +1431,8 @@ function rest_output_link_header() {
  *
  * @since 4.4.0
  *
- * @global mixed          $wp_rest_auth_cookie
+ * @global mixed       $wp_rest_auth_cookie
+ * @global string|null $wp_rest_cookie_invalid_nonce Nonce already rejected by rest_cookie_validate_nonce().
  *
  * @param WP_Error|mixed $result Error from another authentication handler,
  *                               null if we should handle it, or another value if not.
@@ -1275,6 +1467,12 @@ function rest_cookie_check_errors( $result ) {
 		// No nonce at all, so act as if it's an unauthenticated request.
 		wp_set_current_user( 0 );
 		return true;
+	}
+
+	// The invalid nonce may already have been reported by rest_cookie_validate_nonce().
+	if ( isset( $GLOBALS['wp_rest_cookie_invalid_nonce'] ) && is_string( $nonce ) && $nonce === $GLOBALS['wp_rest_cookie_invalid_nonce'] ) {
+		add_filter( 'rest_send_nocache_headers', '__return_true', 20 );
+		return new WP_Error( 'rest_cookie_invalid_nonce', __( 'Cookie check failed' ), array( 'status' => 403 ) );
 	}
 
 	// Check the nonce.
