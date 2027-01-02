@@ -1089,21 +1089,32 @@ class wpdb {
 	 * @return string Blog prefix.
 	 */
 	public function get_blog_prefix( $blog_id = null ) {
+		if ( null === $blog_id ) {
+			$blog_id = $this->blogid;
+		}
+
+		$blog_id = (int) $blog_id;
+
 		if ( is_multisite() ) {
-			if ( null === $blog_id ) {
-				$blog_id = $this->blogid;
-			}
-
-			$blog_id = (int) $blog_id;
-
 			if ( defined( 'MULTISITE' ) && ( 0 === $blog_id || 1 === $blog_id ) ) {
-				return $this->base_prefix;
+				$prefix = $this->base_prefix;
 			} else {
-				return $this->base_prefix . $blog_id . '_';
+				$prefix = $this->base_prefix . $blog_id . '_';
 			}
 		} else {
-			return $this->base_prefix;
+			$prefix = $this->base_prefix;
 		}
+
+		/**
+		 * Filters the blog prefix.
+		 *
+		 * @since 7.3.0
+		 *
+		 * @param string $prefix      Blog prefix.
+		 * @param int    $blog_id     Blog ID.
+		 * @param string $base_prefix Base table prefix.
+		 */
+		return apply_filters( 'wpdb_get_blog_prefix', $prefix, $blog_id, $this->base_prefix );
 	}
 
 	/**
