@@ -379,6 +379,13 @@ function wp_ajax_dashboard_widgets() {
 		case 'dashboard_primary':
 			wp_dashboard_primary();
 			break;
+		case 'dashboard_on_this_day':
+			require_once ABSPATH . 'wp-admin/includes/dashboard-on-this-day.php';
+
+			if ( wp_dashboard_on_this_day_user_can_view() ) {
+				wp_dashboard_on_this_day();
+			}
+			break;
 	}
 	wp_die();
 }
@@ -6097,4 +6104,50 @@ function wp_ajax_send_password_reset() {
 	} else {
 		wp_send_json_error( $results->get_error_message() );
 	}
+}
+
+/**
+ * Handles hiding a post from the current user's On This Day dashboard widget via AJAX.
+ *
+ * @since 7.3.0
+ */
+function wp_ajax_dashboard_on_this_day_hide() {
+	check_ajax_referer( 'dashboard-on-this-day' );
+
+	require_once ABSPATH . 'wp-admin/includes/dashboard-on-this-day.php';
+
+	if ( ! wp_dashboard_on_this_day_user_can_view() ) {
+		wp_send_json_error( __( 'Sorry, you are not allowed to do that.' ), 403 );
+	}
+
+	$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
+
+	if ( ! wp_dashboard_on_this_day_hide_post( $post_id ) ) {
+		wp_send_json_error( __( 'That post could not be hidden.' ), 400 );
+	}
+
+	wp_send_json_success();
+}
+
+/**
+ * Handles restoring a hidden post to the current user's On This Day dashboard widget via AJAX.
+ *
+ * @since 7.3.0
+ */
+function wp_ajax_dashboard_on_this_day_restore() {
+	check_ajax_referer( 'dashboard-on-this-day' );
+
+	require_once ABSPATH . 'wp-admin/includes/dashboard-on-this-day.php';
+
+	if ( ! wp_dashboard_on_this_day_user_can_view() ) {
+		wp_send_json_error( __( 'Sorry, you are not allowed to do that.' ), 403 );
+	}
+
+	$post_id = isset( $_POST['post_id'] ) ? (int) $_POST['post_id'] : 0;
+
+	if ( $post_id <= 0 || ! wp_dashboard_on_this_day_restore_posts( $post_id ) ) {
+		wp_send_json_error( __( 'That post could not be restored.' ), 400 );
+	}
+
+	wp_send_json_success();
 }
