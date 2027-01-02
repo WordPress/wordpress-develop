@@ -233,7 +233,7 @@ class WP_Posts_List_Table extends WP_List_Table {
 	 * @return bool Whether the current view is the "All" view.
 	 */
 	protected function is_base_request() {
-		$vars = $_GET;
+		$vars = array_diff_key( $_GET, array_flip( wp_removable_query_args() ) );
 		unset( $vars['paged'] );
 
 		if ( empty( $vars ) ) {
