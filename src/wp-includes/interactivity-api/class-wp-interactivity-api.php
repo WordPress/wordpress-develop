@@ -575,6 +575,7 @@ final class WP_Interactivity_API {
 	 * This method returns null if the HTML contains unbalanced tags.
 	 *
 	 * @since 6.6.0
+	 * @since 7.3.0 The directives of a `data-wp-each` template run in exit mode once the template is processed.
 	 *
 	 * @param string $html The HTML content to process.
 	 * @return string|null The processed HTML content. It returns null when the HTML contains unbalanced tags.
@@ -693,12 +694,19 @@ final class WP_Interactivity_API {
 				'attributes' => $element_attrs,
 			);
 
-			$is_content_consumed = false;
+			// The prefix of the directive that consumed the content of the element, if any.
+			$content_consumer = null;
 
 			foreach ( $modes as $mode => $should_run ) {
-				// An element whose content was consumed is completed as at its closer tag.
-				if ( 'exit' === $mode && $is_content_consumed ) {
-					array_pop( $tag_stack );
+				/*
+				 * An element whose content was consumed is completed as at its closer tag. `data-wp-each` removes its
+				 * `template` from the tag stack itself, and leaves it there when the template's content is unbalanced
+				 * so that the processing stops.
+				 */
+				if ( 'exit' === $mode && null !== $content_consumer ) {
+					if ( 'data-wp-each' !== $content_consumer ) {
+						array_pop( $tag_stack );
+					}
 					$should_run = true;
 				}
 
@@ -722,12 +730,14 @@ final class WP_Interactivity_API {
 					call_user_func_array( $func, array( $p, $mode, &$tag_stack ) );
 
 					/*
-					 * A processor that consumes the content of the element it enters
-					 * leaves the cursor on the element's closer tag, where no other
-					 * processor enters. `data-wp-each` completes its `template` itself.
+					 * A processor that consumes the content of the element it enters, like
+					 * `data-wp-each` with its `template`, leaves the cursor on the element's
+					 * closer tag, where no other processor enters. The element's directives
+					 * then run in exit mode, so the context and namespace they added are
+					 * removed before the markup that follows the element.
 					 */
 					if ( 'enter' === $mode && $p->is_tag_closer() ) {
-						$is_content_consumed = 'data-wp-each' !== $directive_prefix;
+						$content_consumer = $directive_prefix;
 						break;
 					}
 				}
