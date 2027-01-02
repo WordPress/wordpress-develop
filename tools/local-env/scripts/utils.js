@@ -1,6 +1,7 @@
 /* jshint node:true */
 
 const { spawnSync } = require( 'node:child_process' );
+const { createHash } = require( 'node:crypto' );
 const { constants, copyFileSync, existsSync } = require( 'node:fs' );
 const { join } = require( 'node:path' );
 
@@ -39,8 +40,16 @@ const local_env_utils = {
 	 * @return {Object} The result of the last attempt.
 	 */
 	compose_with_retry: function( args, attempts ) {
+		// Keep E2E services in a checkout-specific Compose project, even when
+		// COMPOSE_PROJECT_NAME is set for the development environment.
+		const e2eServices = [ 'wordpress-develop-e2e', 'php-e2e', 'cli-e2e', 'mysql-e2e', 'memcached-e2e' ];
+		const checkoutPath = process.platform === 'win32' ? repo_root.toLowerCase() : repo_root;
+		const projectArgs = args.some( ( arg ) => e2eServices.includes( arg ) )
+			? [ '--project-name', `wp-e2e-${ createHash( 'sha256' ).update( checkoutPath ).digest( 'hex' ).slice( 0, 16 ) }` ]
+			: [];
 		const composeArgs = [
 			'compose',
+			...projectArgs,
 			...local_env_utils.get_compose_files()
 				.map( ( composeFile ) => [ '-f', composeFile ] )
 				.flat(),
@@ -78,6 +87,48 @@ const local_env_utils = {
 		}
 
 		return returns;
+	},
+
+	/**
+	 * Gets the Docker services directly managed by the selected startup mode.
+	 *
+	 * @param {boolean} isE2EStartup       Whether the environment is starting for E2E tests.
+	 * @param {boolean} isMemcachedEnabled Whether Memcached is enabled.
+	 * @return {string[]} Docker services.
+	 */
+	get_startup_containers: function( isE2EStartup, isMemcachedEnabled ) {
+		const containers = isE2EStartup ? [ 'wordpress-develop-e2e', 'php-e2e', 'cli-e2e' ] : [ 'wordpress-develop', 'cli' ];
+
+		if ( isMemcachedEnabled ) {
+			containers.push( isE2EStartup ? 'memcached-e2e' : 'memcached' );
+		}
+
+		return containers;
+	},
+
+	/**
+	 * Gets the Docker Compose arguments for an ordinary or E2E startup.
+	 *
+	 * E2E services run detached until global teardown stops them.
+	 *
+	 * @param {boolean}  isE2EStartup Whether the environment is starting for E2E tests.
+	 * @param {string[]} containers   Docker services to start.
+	 * @return {string[]} Docker Compose arguments.
+	 */
+	get_startup_compose_args: function( isE2EStartup, containers ) {
+		return [ 'up', '--quiet-pull', '-d', ...containers ];
+	},
+
+	/**
+	 * Gets the host ports that need forwarding for an environment startup.
+	 *
+	 * @param {boolean} isE2EStartup Whether the environment is starting for E2E tests.
+	 * @param {string}  localPort    The development site port.
+	 * @param {string}  e2ePort      The E2E site port.
+	 * @return {string[]} Ports to forward.
+	 */
+	get_forwarded_ports: function( isE2EStartup, localPort, e2ePort ) {
+		return [ isE2EStartup ? e2ePort : localPort ];
 	},
 
 	/**

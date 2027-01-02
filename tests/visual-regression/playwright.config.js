@@ -17,7 +17,13 @@ process.env.STORAGE_STATE_PATH ??= path.join(
 
 const config = defineConfig( {
 	...baseConfig,
-	globalSetup: undefined,
+	use: {
+		...baseConfig.use,
+		// Keep text rendering consistent between screenshot runs.
+		launchOptions: {
+			args: [ '--disable-lcd-text', '--font-render-hinting=none' ],
+		},
+	},
 	webServer: {
 		...baseConfig.webServer,
 		command: 'npm run env:start',

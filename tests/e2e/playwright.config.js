@@ -7,13 +7,19 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * WordPress dependencies
  */
-const baseConfig = require( '@wordpress/scripts/config/playwright.config' );
+const database = require( './config/database.js' );
+
+const { setTestBaseURL } = database;
+
+const baseURL = setTestBaseURL();
 
 process.env.WP_ARTIFACTS_PATH ??= path.join( process.cwd(), 'artifacts' );
 process.env.STORAGE_STATE_PATH ??= path.join(
 	process.env.WP_ARTIFACTS_PATH,
-	'storage-states/admin.json'
+	'storage-states/e2e-admin.json'
 );
+
+const baseConfig = require( '@wordpress/scripts/config/playwright.config' );
 
 const SERIAL_SPECS = [
 	'install.test.js',
@@ -24,14 +30,17 @@ const SERIAL_SPECS = [
 
 const config = defineConfig( {
 	...baseConfig,
+	use: {
+		...baseConfig.use,
+		baseURL,
+	},
 	globalSetup: require.resolve( './config/global-setup.js' ),
+	globalTeardown: require.resolve( './config/global-teardown.js' ),
 	workers: '50%',
 	retries: process.env.CI ? 1 : 0,
 	reporter: process.env.CI ? [ [ 'github' ], [ 'list' ] ] : [ [ 'list' ] ],
-	webServer: {
-		...baseConfig.webServer,
-		command: 'npm run env:start',
-	},
+	// Global setup starts the services after acquiring the checkout lock.
+	webServer: undefined,
 	projects: [
 		{
 			name: 'all',
