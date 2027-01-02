@@ -446,9 +446,12 @@ if ( ! function_exists( 'utf8_decode' ) ) :
 	endif;
 endif;
 
-// sodium_crypto_box() was introduced with Sodium in PHP 7.2, but the extension may not be enabled.
-if ( ! function_exists( 'sodium_crypto_box' ) ) {
-	require ABSPATH . WPINC . '/sodium_compat/autoload.php';
+/*
+ * Sodium may be disabled, or built against libsodium older than 1.0.14, which lacks sodium_bin2base64().
+ * php72compat.php only defines missing functions; autoload.php alone skips it on PHP 8.1+ with libsodium 1.0.12-1.0.13.
+ */
+if ( ! function_exists( 'sodium_crypto_box' ) || ! function_exists( 'sodium_bin2base64' ) ) {
+	require ABSPATH . WPINC . '/sodium_compat/lib/php72compat.php';
 }
 
 if ( ! function_exists( 'array_is_list' ) ) {
