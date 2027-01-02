@@ -339,7 +339,7 @@ if ( ! class_exists( 'WP_User_Search', false ) ) :
 class WP_User_Search {
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 2.1.0
 	 * @access private
@@ -348,7 +348,7 @@ class WP_User_Search {
 	var $results;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 2.1.0
 	 * @access private
@@ -393,7 +393,7 @@ class WP_User_Search {
 	var $users_per_page = 50;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 2.1.0
 	 * @access private
@@ -402,7 +402,7 @@ class WP_User_Search {
 	var $first_user;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 2.1.0
 	 * @access private
@@ -411,7 +411,7 @@ class WP_User_Search {
 	var $last_user;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 2.1.0
 	 * @access private
@@ -420,7 +420,7 @@ class WP_User_Search {
 	var $query_limit;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 3.0.0
 	 * @access private
@@ -429,7 +429,7 @@ class WP_User_Search {
 	var $query_orderby;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 3.0.0
 	 * @access private
@@ -438,7 +438,7 @@ class WP_User_Search {
 	var $query_from;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 3.0.0
 	 * @access private
@@ -447,7 +447,7 @@ class WP_User_Search {
 	var $query_where;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 2.1.0
 	 * @access private
@@ -456,7 +456,7 @@ class WP_User_Search {
 	var $total_users_for_query = 0;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 2.1.0
 	 * @access private
@@ -465,7 +465,7 @@ class WP_User_Search {
 	var $too_many_total_users = false;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 2.1.0
 	 * @access private
@@ -474,7 +474,7 @@ class WP_User_Search {
 	var $search_errors;
 
 	/**
-	 * {@internal Missing Description}}
+	 * {@internal Missing Description}
 	 *
 	 * @since 2.7.0
 	 * @access private
