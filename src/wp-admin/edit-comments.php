@@ -332,7 +332,7 @@ if ( isset( $_REQUEST['approved'] )
 			$messages[] = sprintf(
 				/* translators: %s: Number of comments. */
 				_n( '%s comment approved.', '%s comments approved.', $approved ),
-				$approved
+				number_format_i18n( $approved )
 			);
 		}
 
@@ -342,7 +342,7 @@ if ( isset( $_REQUEST['approved'] )
 			$messages[] = sprintf(
 				/* translators: %s: Number of comments. */
 				_n( '%s comment marked as spam.', '%s comments marked as spam.', $spammed ),
-				$spammed
+				number_format_i18n( $spammed )
 			) . sprintf(
 				' <a href="%1$s">%2$s</a><br />',
 				esc_url( wp_nonce_url( "edit-comments.php?doaction=undo&action=unspam&ids=$ids", 'bulk-comments' ) ),
@@ -354,7 +354,7 @@ if ( isset( $_REQUEST['approved'] )
 			$messages[] = sprintf(
 				/* translators: %s: Number of comments. */
 				_n( '%s comment restored from the spam.', '%s comments restored from the spam.', $unspammed ),
-				$unspammed
+				number_format_i18n( $unspammed )
 			);
 		}
 
@@ -364,7 +364,7 @@ if ( isset( $_REQUEST['approved'] )
 			$messages[] = sprintf(
 				/* translators: %s: Number of comments. */
 				_n( '%s comment moved to the Trash.', '%s comments moved to the Trash.', $trashed ),
-				$trashed
+				number_format_i18n( $trashed )
 			) . sprintf(
 				' <a href="%1$s">%2$s</a><br />',
 				esc_url( wp_nonce_url( "edit-comments.php?doaction=undo&action=untrash&ids=$ids", 'bulk-comments' ) ),
@@ -376,7 +376,7 @@ if ( isset( $_REQUEST['approved'] )
 			$messages[] = sprintf(
 				/* translators: %s: Number of comments. */
 				_n( '%s comment restored from the Trash.', '%s comments restored from the Trash.', $untrashed ),
-				$untrashed
+				number_format_i18n( $untrashed )
 			);
 		}
 
@@ -384,7 +384,7 @@ if ( isset( $_REQUEST['approved'] )
 			$messages[] = sprintf(
 				/* translators: %s: Number of comments. */
 				_n( '%s comment permanently deleted.', '%s comments permanently deleted.', $deleted ),
-				$deleted
+				number_format_i18n( $deleted )
 			);
 		}
 
