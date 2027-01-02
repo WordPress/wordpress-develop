@@ -430,13 +430,20 @@ switch ( $step ) {
 		}
 		unset( $line );
 
-		if ( ! is_writable( ABSPATH ) ) :
+		$requires_manual_file = _wp_setup_config_requires_manual_file( ABSPATH, WP_CONTENT_DIR );
+
+		if ( $requires_manual_file || ! is_writable( ABSPATH ) ) :
 			setup_config_display_header();
 			?>
 <p>
 			<?php
-			/* translators: %s: wp-config.php */
-			printf( __( 'Unable to write to %s file.' ), '<code>wp-config.php</code>' );
+			if ( $requires_manual_file ) {
+				/* translators: %s: wp-config.php */
+				printf( __( 'This site appears to have been set up before, so a new %s file is not created automatically. If the file was lost, restore it from a backup.' ), '<code>wp-config.php</code>' );
+			} else {
+				/* translators: %s: wp-config.php */
+				printf( __( 'Unable to write to %s file.' ), '<code>wp-config.php</code>' );
+			}
 			?>
 </p>
 <p id="wp-config-description">
