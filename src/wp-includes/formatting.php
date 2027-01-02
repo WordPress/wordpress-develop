@@ -6320,6 +6320,81 @@ function wp_staticize_emoji( $text ) {
 }
 
 /**
+ * Normalizes email headers into a list of (name, value) pairs.
+ *
+ * Accepts newline-delimited header strings, arrays of "Name: value" strings,
+ * or associative arrays mapping header names to a string or array of strings.
+ * Array values are expanded into separate pairs in order so repeated or
+ * multi-value headers are preserved. Header names and values containing line
+ * breaks are skipped.
+ *
+ * @since 7.3.0
+ *
+ * @param string|array<array-key, mixed> $headers Email headers.
+ * @return array<int, array{0: string, 1: string}> Normalized [header name, value] pairs.
+ *         Pairs with an empty name represent legacy boundary= lines without a colon.
+ */
+function wp_parse_email_headers( $headers ) {
+	$parsed = array();
+
+	if ( empty( $headers ) ) {
+		return $parsed;
+	}
+
+	if ( ! is_array( $headers ) ) {
+		$headers = explode( "\n", str_replace( "\r\n", "\n", (string) $headers ) );
+	}
+
+	foreach ( $headers as $key => $header ) {
+		if ( is_numeric( $key ) ) {
+			if ( ! is_string( $header ) ) {
+				continue;
+			}
+
+			$header = trim( $header );
+			if ( '' === $header ) {
+				continue;
+			}
+
+			if ( str_contains( $header, ':' ) ) {
+				list( $name, $content ) = explode( ':', $header, 2 );
+				$name                   = trim( $name );
+				$content                = trim( $content );
+
+				if ( '' !== $name ) {
+					$parsed[] = array( $name, $content );
+				}
+			} elseif ( false !== stripos( $header, 'boundary=' ) ) {
+				// Preserve legacy boundary= lines that have no header name.
+				$parsed[] = array( '', $header );
+			}
+			continue;
+		}
+
+		$name = trim( $key );
+		if ( '' === $name || false !== strpbrk( $name, "\r\n" ) ) {
+			continue;
+		}
+
+		$values = is_array( $header ) ? $header : array( $header );
+		foreach ( $values as $value ) {
+			if ( ! is_string( $value ) && ! is_numeric( $value ) ) {
+				continue;
+			}
+
+			$value = trim( (string) $value );
+			if ( false !== strpbrk( $value, "\r\n" ) ) {
+				continue;
+			}
+
+			$parsed[] = array( $name, $value );
+		}
+	}
+
+	return $parsed;
+}
+
+/**
  * Converts emoji in emails into static images.
  *
  * @since 4.2.0
@@ -6339,26 +6414,10 @@ function wp_staticize_emoji_for_email( $mail ) {
 	 * then pass it through the {@see 'wp_mail_content_type'} filter, in case
 	 * a plugin is handling changing the `Content-Type`.
 	 */
-	$headers = array();
-	if ( isset( $mail['headers'] ) ) {
-		if ( is_array( $mail['headers'] ) ) {
-			$headers = $mail['headers'];
-		} else {
-			$headers = explode( "\n", str_replace( "\r\n", "\n", $mail['headers'] ) );
-		}
-	}
+	$raw_headers = isset( $mail['headers'] ) && ( is_string( $mail['headers'] ) || is_array( $mail['headers'] ) ) ? $mail['headers'] : '';
 
-	foreach ( $headers as $header ) {
-		if ( ! str_contains( $header, ':' ) ) {
-			continue;
-		}
-
-		// Explode them out.
-		list( $name, $content ) = explode( ':', trim( $header ), 2 );
-
-		// Cleanup crew.
-		$name    = trim( $name );
-		$content = trim( $content );
+	foreach ( wp_parse_email_headers( $raw_headers ) as $header_pair ) {
+		list( $name, $content ) = $header_pair;
 
 		if ( 'content-type' === strtolower( $name ) ) {
 			if ( str_contains( $content, ';' ) ) {

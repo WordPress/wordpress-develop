@@ -758,4 +758,274 @@ EOT;
 			'The text/html Content-Type header is not present.'
 		);
 	}
+
+	/**
+	 * Test that multiple headers with the same name are sent correctly.
+	 *
+	 * @ticket 30128
+	 * @ticket 56779
+	 */
+	public function test_wp_mail_with_multiple_same_name_headers() {
+		$headers = array(
+			'x-my-things: thing1',
+			'x-my-things: thing2',
+		);
+
+		wp_mail( 'test@example.com', 'Testing multiple headers', 'This is a test message.', $headers );
+
+		$mailer  = tests_retrieve_phpmailer_instance();
+		$decoded = iconv_mime_decode_headers( $mailer->get_sent()->header );
+
+		$this->assertArrayHasKey( 'x-my-things', $decoded );
+		$this->assertSame( array( 'thing1', 'thing2' ), (array) $decoded['x-my-things'] );
+	}
+
+	/**
+	 * Tests that headers are handled correctly in various formats.
+	 *
+	 * @dataProvider data_wp_mail_header_formats
+	 *
+	 * @ticket 30128
+	 *
+	 * @param string|string[]|array<string, string|string[]> $headers             Headers to pass to wp_mail().
+	 * @param string[]                                        $expected_strings   Header strings expected in the sent message.
+	 * @param string[]                                        $unexpected_strings Header strings that must not appear.
+	 */
+	public function test_wp_mail_header_formats( $headers, $expected_strings, $unexpected_strings = array() ) {
+		$this->assertTrue( wp_mail( 'test@example.com', 'Test', 'Message', $headers ) );
+
+		$mailer      = tests_retrieve_phpmailer_instance();
+		$sent_header = $mailer->get_sent()->header;
+
+		foreach ( $expected_strings as $expected_string ) {
+			$this->assertStringContainsString( $expected_string, $sent_header );
+		}
+
+		foreach ( $unexpected_strings as $unexpected_string ) {
+			$this->assertStringNotContainsString( $unexpected_string, $sent_header );
+		}
+	}
+
+	/**
+	 * Data provider for test_wp_mail_header_formats().
+	 *
+	 * @return array<string, array{0: array|string, 1: string[], 2?: string[]}>
+	 */
+	public static function data_wp_mail_header_formats() {
+		return array(
+			'associative array'                     => array(
+				array(
+					'From' => 'Me Myself <me@example.org>',
+					'Cc'   => 'Isaaco Harrelson <iharrel@example.org>',
+				),
+				array(
+					'From: Me Myself <me@example.org>',
+					'Cc: Isaaco Harrelson',
+				),
+				array(),
+			),
+			'indexed array'                         => array(
+				array(
+					'From: Me Myself <me@example.org>',
+					'Cc: Isaaco Harrelson <iharrel@example.org>',
+				),
+				array(
+					'From: Me Myself <me@example.org>',
+					'Cc: Isaaco Harrelson',
+				),
+				array(),
+			),
+			'mixed indexed and associative headers' => array(
+				array(
+					'From: Me Myself <me@example.org>',
+					'X-Custom' => 'custom-value',
+					'Reply-To: reply@example.org',
+				),
+				array(
+					'From: Me Myself <me@example.org>',
+					'X-Custom: custom-value',
+					'Reply-To: reply@example.org',
+				),
+				array(),
+			),
+			'associative array with multiple CCs'   => array(
+				array(
+					'From' => 'Me Myself <me@example.org>',
+					'Cc'   => array(
+						'Isaaco Harrelson <iharrel@example.org>',
+						'frederick@wordpress.org',
+					),
+				),
+				array(
+					'From: Me Myself <me@example.org>',
+					'Cc: Isaaco Harrelson <iharrel@example.org>, frederick@wordpress.org',
+				),
+				array(),
+			),
+			'Content-Type string value as array'    => array(
+				array(
+					'Content-Type' => array( 'text/html; charset=utf-8' ),
+				),
+				array( 'Content-Type: text/html' ),
+				array( 'Content-Type: Array' ),
+			),
+		);
+	}
+
+	/**
+	 * Tests the scenario from PR #9971 review where all header values are arrays for consistency.
+	 *
+	 * @ticket 30128
+	 */
+	public function test_wp_mail_with_array_values_for_all_headers() {
+		$headers = array(
+			'Content-Type' => array( 'text/html' ),
+			'Cc'           => array(
+				'John Q Codex <jqc@wordpress.org>',
+				'iluvwp@wordpress.org',
+			),
+		);
+
+		$this->assertTrue( wp_mail( 'test@example.com', 'Array values', 'Body', $headers ) );
+
+		$mailer  = tests_retrieve_phpmailer_instance();
+		$decoded = iconv_mime_decode_headers( $mailer->get_sent()->header );
+
+		$content_types = (array) $decoded['Content-Type'];
+		$this->assertCount( 1, $content_types, 'Content-Type is a singleton header and must not be duplicated.' );
+		$this->assertStringStartsWith( 'text/html', $content_types[0] );
+
+		$cc = array_map(
+			static function ( $recipient ) {
+				return $recipient[0];
+			},
+			$mailer->get_sent()->cc
+		);
+		$this->assertSame( array( 'jqc@wordpress.org', 'iluvwp@wordpress.org' ), $cc );
+	}
+
+	/**
+	 * Tests multi-value associative headers for Cc, Bcc, and Reply-To.
+	 *
+	 * @ticket 30128
+	 */
+	public function test_wp_mail_associative_recipient_arrays() {
+		$headers = array(
+			'Cc'       => array( 'isaaco@example.org', 'frederick@example.org' ),
+			'Bcc'      => array( 'hidden1@example.org', 'hidden2@example.org' ),
+			'Reply-To' => array( 'first-reply@example.org', 'second-reply@example.org' ),
+		);
+
+		$this->assertTrue( wp_mail( 'test@example.com', 'Recipients', 'Body', $headers ) );
+
+		$mailer = tests_retrieve_phpmailer_instance();
+		$sent   = $mailer->get_sent();
+
+		$this->assertSame( array( 'isaaco@example.org', 'frederick@example.org' ), wp_list_pluck( $sent->cc, 0 ) );
+		$this->assertSame( array( 'hidden1@example.org', 'hidden2@example.org' ), wp_list_pluck( $sent->bcc, 0 ) );
+		$this->assertSame(
+			array( 'first-reply@example.org', 'second-reply@example.org' ),
+			wp_list_pluck( $mailer->getReplyToAddresses(), 0 )
+		);
+	}
+
+	/**
+	 * Tests custom header associative array values produce separate headers.
+	 *
+	 * @ticket 30128
+	 * @ticket 56779
+	 */
+	public function test_wp_mail_custom_header_array_values() {
+		$headers = array(
+			'X-Tag' => array( 'first', 'second' ),
+		);
+
+		wp_mail( 'test@example.com', 'Custom arrays', 'Body', $headers );
+
+		$decoded = iconv_mime_decode_headers( tests_retrieve_phpmailer_instance()->get_sent()->header );
+
+		$this->assertArrayHasKey( 'X-Tag', $decoded );
+		$this->assertSame( array( 'first', 'second' ), (array) $decoded['X-Tag'] );
+	}
+
+	/**
+	 * Tests that values containing colons in associative headers are not misparsed as header names.
+	 *
+	 * @ticket 30128
+	 */
+	public function test_wp_mail_associative_values_containing_colons() {
+		$headers = array(
+			'X-Url'  => 'https://example.com/page',
+			'X-Time' => '12:30',
+		);
+
+		wp_mail( 'test@example.com', 'Colons', 'Body', $headers );
+
+		$decoded = iconv_mime_decode_headers( tests_retrieve_phpmailer_instance()->get_sent()->header );
+
+		$this->assertSame( 'https://example.com/page', $decoded['X-Url'] );
+		$this->assertSame( '12:30', $decoded['X-Time'] );
+		$this->assertArrayNotHasKey( 'https', $decoded );
+	}
+
+	/**
+	 * Tests that CRLF sequences in associative headers cannot inject extra headers.
+	 *
+	 * @ticket 30128
+	 */
+	public function test_wp_mail_associative_crlf_injection_is_rejected() {
+		$headers = array(
+			'From'             => 'sender@example.org',
+			'X-Valid'          => 'kept',
+			'X-Inject-Value'   => "ok\r\nX-Evil: injected",
+			"X-Key\r\nX-Evil2" => 'injected',
+		);
+
+		$this->assertTrue( wp_mail( 'test@example.com', 'CRLF', 'Body', $headers ) );
+
+		$raw     = tests_retrieve_phpmailer_instance()->get_sent()->header;
+		$decoded = iconv_mime_decode_headers( $raw );
+
+		$this->assertArrayHasKey( 'X-Valid', $decoded );
+		$this->assertArrayNotHasKey( 'X-Evil', $decoded );
+		$this->assertArrayNotHasKey( 'X-Evil2', $decoded );
+		$this->assertArrayNotHasKey( 'X-Inject-Value', $decoded );
+	}
+
+	/**
+	 * Tests that legacy boundary= lines without a colon still allow following headers to be processed.
+	 *
+	 * @ticket 30128
+	 */
+	public function test_wp_mail_legacy_bare_boundary_line() {
+		$headers = array(
+			'boundary="----=_BareBoundary123"',
+			'X-After-Boundary' => 'still-processed',
+		);
+
+		wp_mail( 'test@example.com', 'Boundary', 'Body', $headers );
+
+		$decoded = iconv_mime_decode_headers( tests_retrieve_phpmailer_instance()->get_sent()->header );
+
+		$this->assertSame( 'still-processed', $decoded['X-After-Boundary'] );
+	}
+
+	/**
+	 * Tests that multiple Content-Type values in an array do not emit duplicate Content-Type headers.
+	 *
+	 * @ticket 30128
+	 */
+	public function test_wp_mail_content_type_array_values_emit_single_header() {
+		$headers = array(
+			'Content-Type' => array( 'text/plain', 'text/html' ),
+		);
+
+		wp_mail( 'test@example.com', 'Singleton', 'Body', $headers );
+
+		$decoded = iconv_mime_decode_headers( tests_retrieve_phpmailer_instance()->get_sent()->header );
+		$types   = (array) $decoded['Content-Type'];
+
+		$this->assertCount( 1, $types, 'wp_mail() must emit a single Content-Type header even for array input.' );
+		$this->assertStringStartsWith( 'text/html', $types[0] );
+	}
 }

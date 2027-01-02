@@ -184,12 +184,12 @@ if ( ! function_exists( 'wp_mail' ) ) :
 	 *
 	 * @global PHPMailer\PHPMailer\PHPMailer $phpmailer
 	 *
-	 * @param string|string[] $to          Array or comma-separated list of email addresses to send message.
-	 * @param string          $subject     Email subject.
-	 * @param string          $message     Message contents.
-	 * @param string|string[] $headers     Optional. Additional headers.
-	 * @param string|string[] $attachments Optional. Paths to files to attach.
-	 * @param string|string[] $embeds      Optional. Paths to files to embed.
+	 * @param string|string[]                                $to          Array or comma-separated list of email addresses to send message.
+	 * @param string                                         $subject     Email subject.
+	 * @param string                                         $message     Message contents.
+	 * @param string|string[]|array<string, string|string[]> $headers     Optional. Additional headers.
+	 * @param string|string[]                                $attachments Optional. Paths to files to attach.
+	 * @param string|string[]                                $embeds      Optional. Paths to files to embed.
 	 * @return bool Whether the email was sent successfully.
 	 */
 	function wp_mail( $to, $subject, $message, $headers = '', $attachments = array(), $embeds = array() ) {
@@ -204,12 +204,12 @@ if ( ! function_exists( 'wp_mail' ) ) :
 		 * @param array $args {
 		 *     Array of the `wp_mail()` arguments.
 		 *
-		 *     @type string|string[] $to          Array or comma-separated list of email addresses to send message.
-		 *     @type string          $subject     Email subject.
-		 *     @type string          $message     Message contents.
-		 *     @type string|string[] $headers     Additional headers.
-		 *     @type string|string[] $attachments Paths to files to attach.
-		 *     @type string|string[] $embeds      Paths to files to embed.
+		 *     @type string|string[]                                $to          Array or comma-separated list of email addresses to send message.
+		 *     @type string                                         $subject     Email subject.
+		 *     @type string                                         $message     Message contents.
+		 *     @type string|string[]|array<string, string|string[]> $headers     Additional headers.
+		 *     @type string|string[]                                $attachments Paths to files to attach.
+		 *     @type string|string[]                                $embeds      Paths to files to embed.
 		 * }
 		 */
 		$atts = apply_filters( 'wp_mail', compact( 'to', 'subject', 'message', 'headers', 'attachments', 'embeds' ) );
@@ -228,12 +228,12 @@ if ( ! function_exists( 'wp_mail' ) ) :
 		 * @param array     $atts {
 		 *     Array of the `wp_mail()` arguments.
 		 *
-		 *     @type string|string[] $to          Array or comma-separated list of email addresses to send message.
-		 *     @type string          $subject     Email subject.
-		 *     @type string          $message     Message contents.
-		 *     @type string|string[] $headers     Additional headers.
-		 *     @type string|string[] $attachments Paths to files to attach.
-		 *     @type string|string[] $embeds      Paths to files to embed.
+		 *     @type string|string[]                                $to          Array or comma-separated list of email addresses to send message.
+		 *     @type string                                         $subject     Email subject.
+		 *     @type string                                         $message     Message contents.
+		 *     @type string|string[]|array<string, string|string[]> $headers     Additional headers.
+		 *     @type string|string[]                                $attachments Paths to files to attach.
+		 *     @type string|string[]                                $embeds      Paths to files to embed.
 		 * }
 		 */
 		$pre_wp_mail = apply_filters( 'pre_wp_mail', null, $atts );
@@ -301,34 +301,23 @@ if ( ! function_exists( 'wp_mail' ) ) :
 		if ( empty( $headers ) ) {
 			$headers = array();
 		} else {
-			if ( ! is_array( $headers ) ) {
-				/*
-				 * Explode the headers out, so this function can take
-				 * both string headers and an array of headers.
-				 */
-				$tempheaders = explode( "\n", str_replace( "\r\n", "\n", $headers ) );
-			} else {
-				$tempheaders = $headers;
-			}
-			$headers = array();
+			$parsed_headers = wp_parse_email_headers( $headers );
+			$headers        = array();
 
 			// If it's actually got contents.
-			if ( ! empty( $tempheaders ) ) {
-				// Iterate through the raw headers.
-				foreach ( (array) $tempheaders as $header ) {
-					if ( ! str_contains( $header, ':' ) ) {
-						if ( false !== stripos( $header, 'boundary=' ) ) {
-							$parts    = preg_split( '/boundary=/i', trim( $header ) );
+			if ( ! empty( $parsed_headers ) ) {
+				// Iterate through the normalized header pairs.
+				foreach ( $parsed_headers as $header_pair ) {
+					list( $name, $content ) = $header_pair;
+
+					if ( '' === $name ) {
+						// Legacy boundary= line without a header name.
+						if ( false !== stripos( $content, 'boundary=' ) ) {
+							$parts    = preg_split( '/boundary=/i', trim( $content ) );
 							$boundary = trim( str_replace( array( "'", '"' ), '', $parts[1] ) );
 						}
 						continue;
 					}
-					// Explode them out.
-					list( $name, $content ) = explode( ':', trim( $header ), 2 );
-
-					// Cleanup crew.
-					$name    = trim( $name );
-					$content = trim( $content );
 
 					switch ( strtolower( $name ) ) {
 						// Mainly for legacy -- process a "From:" header if it's there.
@@ -380,8 +369,15 @@ if ( ! function_exists( 'wp_mail' ) ) :
 							$reply_to = array_merge( (array) $reply_to, explode( ',', $content ) );
 							break;
 						default:
-							// Add it to our grand headers array.
-							$headers[ trim( $name ) ] = trim( $content );
+							// Add it to our grand headers array, preserving repeated headers.
+							if ( isset( $headers[ $name ] ) ) {
+								if ( ! is_array( $headers[ $name ] ) ) {
+									$headers[ $name ] = array( $headers[ $name ] );
+								}
+								$headers[ $name ][] = $content;
+							} else {
+								$headers[ $name ] = $content;
+							}
 							break;
 					}
 				}
@@ -552,10 +548,12 @@ if ( ! function_exists( 'wp_mail' ) ) :
 			foreach ( (array) $headers as $name => $content ) {
 				// Only add custom headers not added automatically by PHPMailer.
 				if ( ! in_array( $name, array( 'MIME-Version', 'X-Mailer' ), true ) ) {
-					try {
-						$phpmailer->addCustomHeader( sprintf( '%1$s: %2$s', $name, $content ) );
-					} catch ( PHPMailer\PHPMailer\Exception $e ) {
-						continue;
+					foreach ( (array) $content as $value ) {
+						try {
+							$phpmailer->addCustomHeader( sprintf( '%1$s: %2$s', $name, $value ) );
+						} catch ( PHPMailer\PHPMailer\Exception $e ) {
+							continue;
+						}
 					}
 				}
 			}
@@ -646,12 +644,12 @@ if ( ! function_exists( 'wp_mail' ) ) :
 			 * @param array $mail_data {
 			 *     An array containing the email recipient(s), subject, message, headers, attachments, and embeds.
 			 *
-			 *     @type string[] $to          Email addresses to send message.
-			 *     @type string   $subject     Email subject.
-			 *     @type string   $message     Message contents.
-			 *     @type string[] $headers     Additional headers.
-			 *     @type string[] $attachments Paths to files to attach.
-			 *     @type string[] $embeds      Paths to files to embed.
+			 *     @type string[]                           $to          Email addresses to send message.
+			 *     @type string                             $subject     Email subject.
+			 *     @type string                             $message     Message contents.
+			 *     @type array<string|int, string|string[]> $headers     Additional headers.
+			 *     @type string[]                           $attachments Paths to files to attach.
+			 *     @type string[]                           $embeds      Paths to files to embed.
 			 * }
 			 */
 			do_action( 'wp_mail_succeeded', $mail_data );
