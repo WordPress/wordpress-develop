@@ -1029,6 +1029,58 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 	}
 
 	/**
+	 * Tests that a widget is saved as on the Widgets screen.
+	 *
+	 * @ticket 55220
+	 *
+	 * @covers WP_REST_Widgets_Controller::create_item
+	 */
+	public function test_create_item_using_form_data_sets_pagenow_to_widgets_screen() {
+		global $pagenow;
+
+		$pagenow_in_update = null;
+		$pagenow_in_render = null;
+		$original_pagenow  = $pagenow;
+
+		add_filter(
+			'widget_update_callback',
+			static function ( $instance ) use ( &$pagenow_in_update ) {
+				$pagenow_in_update = $GLOBALS['pagenow'];
+				return $instance;
+			}
+		);
+		add_filter(
+			'widget_display_callback',
+			static function ( $instance ) use ( &$pagenow_in_render ) {
+				$pagenow_in_render = $GLOBALS['pagenow'];
+				return $instance;
+			}
+		);
+
+		$this->setup_sidebar(
+			'sidebar-1',
+			array(
+				'name' => 'Test sidebar',
+			)
+		);
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/widgets' );
+		$request->set_body_params(
+			array(
+				'id_base'   => 'text',
+				'sidebar'   => 'sidebar-1',
+				'form_data' => 'widget-text[2][text]=Updated+text+test',
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 201, $response->get_status(), 'The response status should be 201.' );
+		$this->assertSame( 'widgets.php', $pagenow_in_update, 'The widget should be updated with $pagenow set to widgets.php.' );
+		$this->assertSame( $original_pagenow, $pagenow_in_render, 'The widget should be rendered for the response with the original $pagenow.' );
+		$this->assertSame( $original_pagenow, $pagenow, 'The $pagenow global should be restored.' );
+	}
+
+	/**
 	 * @ticket 41683
 	 */
 	public function test_create_item_multiple_in_a_row() {
