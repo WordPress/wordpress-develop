@@ -2907,7 +2907,7 @@ function trailingslashit( $value ) {
  * @phpstan-pure
  */
 function untrailingslashit( $value ) {
-	return rtrim( $value, '/\\' );
+	return rtrim( strval( $value ), '/\\' );
 }
 
 /**
