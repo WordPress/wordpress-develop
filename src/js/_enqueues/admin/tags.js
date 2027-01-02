@@ -90,7 +90,13 @@ jQuery( function($) {
 					resetRowAfterFailure( tr );
 				}
 				wp.a11y.speak( message, 'assertive' );
-			});
+			} ).fail( function() {
+				var message = wp.i18n.__( 'An error occurred while processing your request. Please try again later.' );
+
+				$( '#ajax-response' ).empty().append( '<div class="notice notice-error"><p>' + message + '</p></div>' );
+				resetRowAfterFailure( tr );
+				wp.a11y.speak( message, 'assertive' );
+			} );
 		}
 
 		return false;
@@ -246,7 +252,14 @@ jQuery( function($) {
 			$('input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"]):not([type="reset"]):visible, textarea:visible', form).val('');
 
 			updateTableNavCount( 'add' );
-		});
+		} ).fail( function() {
+			var message = wp.i18n.__( 'An error occurred while processing your request. Please try again later.' );
+
+			addingTerm = false;
+			form.find( '.submit .spinner' ).removeClass( 'is-active' );
+			$( '#ajax-response' ).empty().append( '<div class="notice notice-error"><p>' + message + '</p></div>' );
+			wp.a11y.speak( message, 'assertive' );
+		} );
 
 		return false;
 	});
