@@ -415,7 +415,7 @@ function wp_print_revision_templates() {
 				<div class="author-card<# if ( data.attributes.autosave ) { #> autosave<# } #>">
 					<div>
 						{{{ data.attributes.author.avatar }}}
-						<div class="author-info" id="diff-title-author">
+						<div class="author-info" id="diff-title-author-{{ data.type }}">
 						<# if ( data.attributes.autosave ) { #>
 							<span class="byline">
 							<?php
