@@ -19,16 +19,6 @@
 parameters:
 	ignoreErrors:
 		-
-			message: '#^Parameter \#1 \$object_or_string of function is_a expects object\|string, mixed given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/abilities-api/class-wp-abilities-registry.php
-		-
-			message: '#^Parameter \#1 \$args of function wp_parse_args expects array\<string, mixed\>\|object\|string, mixed given\.$#'
-			identifier: argument.type
-			count: 2
-			path: ../../../src/wp-includes/abilities-api/class-wp-ability.php
-		-
 			message: '#^Parameter \#1 \$name of method WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface\:\:withHeader\(\) expects string, mixed given\.$#'
 			identifier: argument.type
 			count: 1
