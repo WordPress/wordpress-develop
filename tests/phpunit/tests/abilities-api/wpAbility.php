@@ -3290,4 +3290,158 @@ class Tests_Abilities_API_WpAbility extends WP_UnitTestCase {
 		$this->assertSame( 'ability_invalid_execute_callback', $result->get_error_code(), 'The error code should say the execute callback is invalid.' );
 		$this->assertSame( 'Ability "test/calculator" does not have a valid execute callback.', $result->get_error_message(), 'The error message should say the execute callback is invalid.' );
 	}
+
+	/**
+	 * Tests that an empty stdClass object passes `prepare_input()` and `execute()`
+	 * when the schema allows `array` or `object` with `minItems`.
+	 *
+	 * @ticket 67294
+	 *
+	 * @covers WP_Ability::prepare_input
+	 * @covers WP_Ability::execute
+	 *
+	 * @dataProvider data_empty_stdclass_with_array_or_object_schema
+	 *
+	 * @param array $schema   Input schema.
+	 * @param mixed $input    Input value to pass to `validate_input()` and `execute()`.
+	 * @param mixed $expected Expected prepared/executed return value.
+	 */
+	public function test_empty_stdclass_passes_prepare_and_execute_with_min_items( array $schema, $input, $expected ): void {
+		$args = array_merge(
+			self::$test_ability_properties,
+			array(
+				'input_schema'     => $schema,
+				'output_schema'    => array(),
+				'execute_callback' => static function ( $prepared ) {
+					return $prepared;
+				},
+			)
+		);
+
+		$ability = new WP_Ability( self::$test_ability_name, $args );
+
+		$this->assertTrue( $ability->validate_input( $input ), 'Direct validate_input() should accept the input.' );
+		$this->assertSame( $expected, $ability->prepare_input( $input ), 'prepare_input() should succeed and return the sanitized value.' );
+		$this->assertSame( $expected, $ability->execute( $input ), 'execute() should pass the sanitized value to the callback.' );
+	}
+
+	/**
+	 * Data provider for empty `stdClass` inputs with `array`/`object` multi-type schemas.
+	 *
+	 * @return array<string, array{0: array, 1: mixed, 2: mixed}>
+	 */
+	public static function data_empty_stdclass_with_array_or_object_schema(): array {
+		$array_or_object = array(
+			'type'     => array( 'array', 'object' ),
+			'minItems' => 1,
+		);
+
+		return array(
+			'top-level empty stdClass'     => array(
+				$array_or_object,
+				new stdClass(),
+				array(),
+			),
+			'top-level non-empty list'     => array(
+				$array_or_object,
+				array( 'red' ),
+				array( 'red' ),
+			),
+			'top-level non-empty stdClass' => array(
+				$array_or_object,
+				(object) array( 'id' => 2 ),
+				array( 'id' => 2 ),
+			),
+			'nested empty stdClass'        => array(
+				array(
+					'type'       => 'object',
+					'properties' => array(
+						'filter' => $array_or_object,
+					),
+				),
+				array( 'filter' => new stdClass() ),
+				array( 'filter' => array() ),
+			),
+			'nested empty stdClass in obj' => array(
+				array(
+					'type'       => 'object',
+					'properties' => array(
+						'filter' => $array_or_object,
+					),
+				),
+				(object) array( 'filter' => new stdClass() ),
+				array( 'filter' => array() ),
+			),
+			're-indexed single item list'  => array(
+				array(
+					'type'  => 'array',
+					'items' => $array_or_object,
+				),
+				array( 1 => new stdClass() ),
+				array( array() ),
+			),
+			're-indexed multi-item list'   => array(
+				array(
+					'type'  => 'array',
+					'items' => $array_or_object,
+				),
+				array(
+					1 => array( 'x' ),
+					2 => new stdClass(),
+				),
+				array(
+					array( 'x' ),
+					array(),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Tests that an empty list still fails `minItems` and that `wp_ability_validate_input`
+	 * still receives the sanitized value for an empty `stdClass`.
+	 *
+	 * @ticket 67294
+	 *
+	 * @covers WP_Ability::prepare_input
+	 * @covers WP_Ability::execute
+	 */
+	public function test_empty_list_still_fails_min_items_and_filter_receives_sanitized_empty_object(): void {
+		$args = array_merge(
+			self::$test_ability_properties,
+			array(
+				'input_schema'     => array(
+					'type'     => array( 'array', 'object' ),
+					'minItems' => 1,
+				),
+				'output_schema'    => array(),
+				'execute_callback' => static function ( $prepared ) {
+					return $prepared;
+				},
+			)
+		);
+
+		$ability = new WP_Ability( self::$test_ability_name, $args );
+
+		$list_error = $ability->execute( array() );
+		$this->assertWPError( $list_error, 'An empty list should still fail minItems.' );
+		$this->assertSame( 'ability_invalid_input', $list_error->get_error_code(), 'Empty list should return ability_invalid_input.' );
+
+		$seen = array();
+		add_filter(
+			'wp_ability_validate_input',
+			static function ( $is_valid, $value ) use ( &$seen ) {
+				$seen[] = $value;
+				return $is_valid;
+			},
+			10,
+			2
+		);
+
+		$result = $ability->execute( new stdClass() );
+		$this->assertSame( array(), $result, 'Empty stdClass should execute and return sanitized empty array.' );
+		$this->assertCount( 2, $seen, 'wp_ability_validate_input should run before and after sanitization.' );
+		$this->assertInstanceOf( stdClass::class, $seen[0], 'First validation pass should receive the original stdClass.' );
+		$this->assertSame( array(), $seen[1], 'Second validation pass should receive the sanitized empty array.' );
+	}
 }
