@@ -433,6 +433,7 @@ function get_theme_feature_list( $api = true ) {
  * | Argument Name      | 'query_themes' | 'theme_information' | 'hot_tags' | 'feature_list'   |
  * | -------------------| :------------: | :-----------------: | :--------: | :--------------: |
  * | `$slug`            | No             |  Yes                | No         | No               |
+ * | `$slugs`           | No             |  Yes                | No         | No               |
  * | `$per_page`        | Yes            |  No                 | No         | No               |
  * | `$page`            | Yes            |  No                 | No         | No               |
  * | `$number`          | No             |  No                 | Yes        | No               |
@@ -445,23 +446,28 @@ function get_theme_feature_list( $api = true ) {
  * | `$fields`          | Yes            |  Yes                | No         | No               |
  *
  * @since 2.8.0
+ * @since 7.3.0 Added support for the `$slugs` argument when `$action` is 'theme_information'.
  *
  * @param string       $action API action to perform: Accepts 'query_themes', 'theme_information',
  *                             'hot_tags' or 'feature_list'.
  * @param array|object $args   {
  *     Optional. Array or object of arguments to serialize for the Themes API. Default empty array.
  *
- *     @type string  $slug     The theme slug. Default empty.
- *     @type int     $per_page Number of themes per page. Default 24.
- *     @type int     $page     Number of current page. Default 1.
- *     @type int     $number   Number of tags to be queried.
- *     @type string  $search   A search term. Default empty.
- *     @type string  $tag      Tag to filter themes. Default empty.
- *     @type string  $author   Username of an author to filter themes. Default empty.
- *     @type string  $user     Username to query for their favorites. Default empty.
- *     @type string  $browse   Browse view: 'featured', 'popular', 'updated', 'favorites'.
- *     @type string  $locale   Locale to provide context-sensitive results. Default is the value of get_locale().
- *     @type array   $fields   {
+ *     @type string          $slug     The theme slug. Default empty.
+ *     @type string[]|string $slugs    Theme slugs to retrieve when `$action` is 'theme_information',
+ *                                     as an array or comma-separated string. The {@see 'themes_api_args'},
+ *                                     {@see 'themes_api'}, and {@see 'themes_api_result'} filters run
+ *                                     once per slug with `$args->slug` set. Default empty.
+ *     @type int             $per_page Number of themes per page. Default 24.
+ *     @type int             $page     Number of current page. Default 1.
+ *     @type int             $number   Number of tags to be queried.
+ *     @type string          $search   A search term. Default empty.
+ *     @type string          $tag      Tag to filter themes. Default empty.
+ *     @type string          $author   Username of an author to filter themes. Default empty.
+ *     @type string          $user     Username to query for their favorites. Default empty.
+ *     @type string          $browse   Browse view: 'featured', 'popular', 'updated', 'favorites'.
+ *     @type string          $locale   Locale to provide context-sensitive results. Default is the value of get_locale().
+ *     @type array           $fields   {
  *         Array of fields which should or should not be returned.
  *
  *         @type bool $description        Whether to return the theme full description. Default false.
@@ -486,147 +492,17 @@ function get_theme_feature_list( $api = true ) {
  *         @type bool $extended_author    Whether to return nicename or nicename and display name. Default false.
  *     }
  * }
- * @return object|array|WP_Error Response object or array on success, WP_Error on failure. See the
+ * @return object|array|WP_Error Response object or array on success, WP_Error on failure. When `$action` is
+ *         'theme_information' and `$slugs` is provided, returns a `stdClass` keyed by slug whose values are
+ *         associative arrays (with an `'error'` key for individual failed lookups, plus `'error_code'` for
+ *         `WP_Error` failures such as HTTP or invalid-JSON errors), or `WP_Error` on invalid `$slugs` or when
+ *         every slug fails due to an HTTP error or invalid JSON. See the
  *         {@link https://developer.wordpress.org/reference/functions/themes_api/ function reference article}
  *         for more information on the make-up of possible return objects depending on the value of `$action`.
  */
 function themes_api( $action, $args = array() ) {
-	if ( is_array( $args ) ) {
-		$args = (object) $args;
-	}
-
-	if ( 'query_themes' === $action ) {
-		$args->per_page ??= 24;
-	}
-
-	$args->locale     ??= get_user_locale();
-	$args->wp_version ??= substr( wp_get_wp_version(), 0, 3 ); // x.y
-
-	/**
-	 * Filters arguments used to query for installer pages from the WordPress.org Themes API.
-	 *
-	 * Important: An object MUST be returned to this filter.
-	 *
-	 * @since 2.8.0
-	 *
-	 * @param object $args   Arguments used to query for installer pages from the WordPress.org Themes API.
-	 * @param string $action Requested action. Likely values are 'theme_information',
-	 *                       'feature_list', or 'query_themes'.
-	 */
-	$args = apply_filters( 'themes_api_args', $args, $action );
-
-	/**
-	 * Filters whether to override the WordPress.org Themes API.
-	 *
-	 * Returning a non-false value will effectively short-circuit the WordPress.org API request.
-	 *
-	 * If `$action` is 'query_themes', 'theme_information', or 'feature_list', an object MUST
-	 * be passed. If `$action` is 'hot_tags', an array should be passed.
-	 *
-	 * @since 2.8.0
-	 *
-	 * @param false|object|array $override Whether to override the WordPress.org Themes API. Default false.
-	 * @param string             $action   Requested action. Likely values are 'theme_information',
-	 *                                    'feature_list', or 'query_themes'.
-	 * @param object             $args     Arguments used to query for installer pages from the Themes API.
-	 */
-	$res = apply_filters( 'themes_api', false, $action, $args );
-
-	if ( ! $res ) {
-		$url = 'http://api.wordpress.org/themes/info/1.2/';
-		$url = add_query_arg(
-			array(
-				'action'  => $action,
-				'request' => $args,
-			),
-			$url
-		);
-
-		$http_url = $url;
-		$ssl      = wp_http_supports( array( 'ssl' ) );
-		if ( $ssl ) {
-			$url = set_url_scheme( $url, 'https' );
-		}
-
-		$http_args = array(
-			'timeout'    => 15,
-			'user-agent' => 'WordPress/' . wp_get_wp_version() . '; ' . home_url( '/' ),
-		);
-		$request   = wp_remote_get( $url, $http_args );
-
-		if ( $ssl && is_wp_error( $request ) ) {
-			if ( ! wp_doing_ajax() ) {
-				wp_trigger_error(
-					__FUNCTION__,
-					sprintf(
-						/* translators: %s: Support forums URL. */
-						__( 'An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href="%s">support forums</a>.' ),
-						__( 'https://wordpress.org/support/forums/' )
-					) . ' ' . __( '(WordPress could not establish a secure connection to WordPress.org. Please contact your server administrator.)' ),
-					headers_sent() || WP_DEBUG ? E_USER_WARNING : E_USER_NOTICE
-				);
-			}
-			$request = wp_remote_get( $http_url, $http_args );
-		}
-
-		if ( is_wp_error( $request ) ) {
-			$res = new WP_Error(
-				'themes_api_failed',
-				sprintf(
-					/* translators: %s: Support forums URL. */
-					__( 'An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href="%s">support forums</a>.' ),
-					__( 'https://wordpress.org/support/forums/' )
-				),
-				$request->get_error_message()
-			);
-		} else {
-			$res = json_decode( wp_remote_retrieve_body( $request ), true );
-			if ( is_array( $res ) ) {
-				// Object casting is required in order to match the info/1.0 format.
-				$res = (object) $res;
-			} elseif ( null === $res ) {
-				$res = new WP_Error(
-					'themes_api_failed',
-					sprintf(
-						/* translators: %s: Support forums URL. */
-						__( 'An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href="%s">support forums</a>.' ),
-						__( 'https://wordpress.org/support/forums/' )
-					),
-					wp_remote_retrieve_body( $request )
-				);
-			}
-
-			if ( isset( $res->error ) ) {
-				$res = new WP_Error( 'themes_api_failed', $res->error );
-			}
-		}
-
-		if ( ! is_wp_error( $res ) ) {
-			// Back-compat for info/1.2 API, upgrade the theme objects in query_themes to objects.
-			if ( 'query_themes' === $action ) {
-				foreach ( $res->themes as $i => $theme ) {
-					$res->themes[ $i ] = (object) $theme;
-				}
-			}
-
-			// Back-compat for info/1.2 API, downgrade the feature_list result back to an array.
-			if ( 'feature_list' === $action ) {
-				$res = (array) $res;
-			}
-		}
-	}
-
-	/**
-	 * Filters the returned WordPress.org Themes API response.
-	 *
-	 * @since 2.8.0
-	 *
-	 * @param array|stdClass|WP_Error $res    WordPress.org Themes API response.
-	 * @param string                  $action Requested action. Likely values are 'theme_information',
-	 *                                        'feature_list', or 'query_themes'.
-	 * @param stdClass                $args   Arguments used to query for installer pages from the WordPress.org Themes API.
-	 */
-	return apply_filters( 'themes_api_result', $res, $action, $args );
+	require_once ABSPATH . 'wp-admin/includes/update.php';
+	return _wp_info_api( 'theme', $action, $args );
 }
 
 /**

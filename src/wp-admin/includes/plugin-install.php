@@ -30,6 +30,7 @@
  * | Argument Name        | query_plugins | plugin_information | hot_tags |
  * | -------------------- | :-----------: | :----------------: | :------: |
  * | `$slug`              | No            |  Yes               | No       |
+ * | `$slugs`             | No            |  Yes               | No       |
  * | `$per_page`          | Yes           |  No                | No       |
  * | `$page`              | Yes           |  No                | No       |
  * | `$number`            | No            |  No                | Yes      |
@@ -44,26 +45,31 @@
  * | `$fields`            | Yes           |  Yes               | No       |
  *
  * @since 2.7.0
+ * @since 7.3.0 Added support for the `$slugs` argument when `$action` is 'plugin_information'.
  *
  * @param string       $action API action to perform: 'query_plugins', 'plugin_information',
  *                             or 'hot_tags'.
  * @param array|object $args   {
  *     Optional. Array or object of arguments to serialize for the Plugin Info API.
  *
- *     @type string  $slug              The plugin slug. Default empty.
- *     @type int     $per_page          Number of plugins per page. Default 24.
- *     @type int     $page              Number of current page. Default 1.
- *     @type int     $number            Number of tags or categories to be queried.
- *     @type string  $search            A search term. Default empty.
- *     @type string  $tag               Tag to filter plugins. Default empty.
- *     @type string  $author            Username of an plugin author to filter plugins. Default empty.
- *     @type string  $user              Username to query for their favorites. Default empty.
- *     @type string  $browse            Browse view: 'popular', 'new', 'beta', 'recommended'.
- *     @type string  $locale            Locale to provide context-sensitive results. Default is the value
- *                                      of get_locale().
- *     @type string  $installed_plugins Installed plugins to provide context-sensitive results.
- *     @type bool    $is_ssl            Whether links should be returned with https or not. Default false.
- *     @type array   $fields            {
+ *     @type string          $slug              The plugin slug. Default empty.
+ *     @type string[]|string $slugs             Plugin slugs to retrieve when `$action` is 'plugin_information',
+ *                                              as an array or comma-separated string. The {@see 'plugins_api_args'},
+ *                                              {@see 'plugins_api'}, and {@see 'plugins_api_result'} filters run
+ *                                              once per slug with `$args->slug` set. Default empty.
+ *     @type int             $per_page          Number of plugins per page. Default 24.
+ *     @type int             $page              Number of current page. Default 1.
+ *     @type int             $number            Number of tags or categories to be queried.
+ *     @type string          $search            A search term. Default empty.
+ *     @type string          $tag               Tag to filter plugins. Default empty.
+ *     @type string          $author            Username of an plugin author to filter plugins. Default empty.
+ *     @type string          $user              Username to query for their favorites. Default empty.
+ *     @type string          $browse            Browse view: 'popular', 'new', 'beta', 'recommended'.
+ *     @type string          $locale            Locale to provide context-sensitive results. Default is the value
+ *                                              of get_locale().
+ *     @type string          $installed_plugins Installed plugins to provide context-sensitive results.
+ *     @type bool            $is_ssl            Whether links should be returned with https or not. Default false.
+ *     @type array           $fields            {
  *         Array of fields which should or should not be returned.
  *
  *         @type bool $short_description Whether to return the plugin short description. Default true.
@@ -93,134 +99,17 @@
  *         @type bool $contributors      Whether to return the list of contributors. Default false.
  *     }
  * }
- * @return object|array|WP_Error Response object or array on success, WP_Error on failure. See the
+ * @return object|array|WP_Error Response object or array on success, WP_Error on failure. When `$action` is
+ *         'plugin_information' and `$slugs` is provided, returns a `stdClass` keyed by slug whose values are
+ *         associative arrays (with an `'error'` key for individual failed lookups, plus `'error_code'` for
+ *         `WP_Error` failures such as HTTP or invalid-JSON errors), or `WP_Error` on invalid `$slugs` or when
+ *         every slug fails due to an HTTP error or invalid JSON. See the
  *         {@link https://developer.wordpress.org/reference/functions/plugins_api/ function reference article}
  *         for more information on the make-up of possible return values depending on the value of `$action`.
  */
 function plugins_api( $action, $args = array() ) {
-	if ( is_array( $args ) ) {
-		$args = (object) $args;
-	}
-
-	if ( 'query_plugins' === $action ) {
-		$args->per_page ??= 24;
-	}
-
-	$args->locale     ??= get_user_locale();
-	$args->wp_version ??= substr( wp_get_wp_version(), 0, 3 ); // x.y
-
-	/**
-	 * Filters the WordPress.org Plugin Installation API arguments.
-	 *
-	 * Important: An object MUST be returned to this filter.
-	 *
-	 * @since 2.7.0
-	 *
-	 * @param object $args   Plugin API arguments.
-	 * @param string $action The type of information being requested from the Plugin Installation API.
-	 */
-	$args = apply_filters( 'plugins_api_args', $args, $action );
-
-	/**
-	 * Filters the response for the current WordPress.org Plugin Installation API request.
-	 *
-	 * Returning a non-false value will effectively short-circuit the WordPress.org API request.
-	 *
-	 * If `$action` is 'query_plugins' or 'plugin_information', an object MUST be passed.
-	 * If `$action` is 'hot_tags', an array should be passed.
-	 *
-	 * @since 2.7.0
-	 *
-	 * @param false|object|array $result The result object or array. Default false.
-	 * @param string             $action The type of information being requested from the Plugin Installation API.
-	 * @param object             $args   Plugin API arguments.
-	 */
-	$res = apply_filters( 'plugins_api', false, $action, $args );
-
-	if ( false === $res ) {
-
-		$url = 'http://api.wordpress.org/plugins/info/1.2/';
-		$url = add_query_arg(
-			array(
-				'action'  => $action,
-				'request' => $args,
-			),
-			$url
-		);
-
-		$http_url = $url;
-		$ssl      = wp_http_supports( array( 'ssl' ) );
-		if ( $ssl ) {
-			$url = set_url_scheme( $url, 'https' );
-		}
-
-		$http_args = array(
-			'timeout'    => 15,
-			'user-agent' => 'WordPress/' . wp_get_wp_version() . '; ' . home_url( '/' ),
-		);
-		$request   = wp_remote_get( $url, $http_args );
-
-		if ( $ssl && is_wp_error( $request ) ) {
-			if ( ! wp_is_json_request() ) {
-				wp_trigger_error(
-					__FUNCTION__,
-					sprintf(
-						/* translators: %s: Support forums URL. */
-						__( 'An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href="%s">support forums</a>.' ),
-						__( 'https://wordpress.org/support/forums/' )
-					) . ' ' . __( '(WordPress could not establish a secure connection to WordPress.org. Please contact your server administrator.)' ),
-					headers_sent() || WP_DEBUG ? E_USER_WARNING : E_USER_NOTICE
-				);
-			}
-
-			$request = wp_remote_get( $http_url, $http_args );
-		}
-
-		if ( is_wp_error( $request ) ) {
-			$res = new WP_Error(
-				'plugins_api_failed',
-				sprintf(
-					/* translators: %s: Support forums URL. */
-					__( 'An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href="%s">support forums</a>.' ),
-					__( 'https://wordpress.org/support/forums/' )
-				),
-				$request->get_error_message()
-			);
-		} else {
-			$res = json_decode( wp_remote_retrieve_body( $request ), true );
-			if ( is_array( $res ) ) {
-				// Object casting is required in order to match the info/1.0 format.
-				$res = (object) $res;
-			} elseif ( null === $res ) {
-				$res = new WP_Error(
-					'plugins_api_failed',
-					sprintf(
-						/* translators: %s: Support forums URL. */
-						__( 'An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href="%s">support forums</a>.' ),
-						__( 'https://wordpress.org/support/forums/' )
-					),
-					wp_remote_retrieve_body( $request )
-				);
-			}
-
-			if ( isset( $res->error ) ) {
-				$res = new WP_Error( 'plugins_api_failed', $res->error );
-			}
-		}
-	} elseif ( ! is_wp_error( $res ) ) {
-		$res->external = true;
-	}
-
-	/**
-	 * Filters the Plugin Installation API response results.
-	 *
-	 * @since 2.7.0
-	 *
-	 * @param object|array|WP_Error $res    Response object or array, or WP_Error on failure.
-	 * @param string                $action The type of information being requested from the Plugin Installation API.
-	 * @param object                $args   Plugin API arguments.
-	 */
-	return apply_filters( 'plugins_api_result', $res, $action, $args );
+	require_once ABSPATH . 'wp-admin/includes/update.php';
+	return _wp_info_api( 'plugin', $action, $args );
 }
 
 /**
