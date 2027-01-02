@@ -616,9 +616,16 @@ function get_http_origin() {
  * @phpstan-return array<non-falsy-string>
  */
 function get_allowed_http_origins() {
+	/*
+	 * Use the configured schemes, because the scheme that admin_url() and home_url()
+	 * return by default can depend on whether the current request uses HTTPS.
+	 */
+	$admin_scheme = force_ssl_admin() ? 'https' : parse_url( get_option( 'siteurl' ), PHP_URL_SCHEME );
+	$home_scheme  = parse_url( get_option( 'home' ), PHP_URL_SCHEME );
+
 	$parsed_urls = array(
-		parse_url( admin_url() ),
-		parse_url( home_url() ),
+		parse_url( admin_url( '', $admin_scheme ) ),
+		parse_url( home_url( '', $home_scheme ) ),
 	);
 
 	// @todo Preserve port?
@@ -922,7 +929,7 @@ function ms_allowed_http_request_hosts( $is_external, $host ) {
  *               doesn't exist in the given URL; a string or - in the case of
  *               PHP_URL_PORT - integer when it does. See parse_url()'s return values.
  *
- * @phpstan-param int<-1, 7> $component
+ * @phpstan-param -1|PHP_URL_SCHEME|PHP_URL_HOST|PHP_URL_PORT|PHP_URL_USER|PHP_URL_PASS|PHP_URL_PATH|PHP_URL_QUERY|PHP_URL_FRAGMENT $component
  * @phpstan-return (
  *     $component is -1
  *         ? false|array{
@@ -936,9 +943,9 @@ function ms_allowed_http_request_hosts( $is_external, $host ) {
  *               fragment?: string,
  *           }
  *         : (
- *             $component is 2
- *                 ? int<0, 65535>|null
- *                 : string|null
+ *             $component is PHP_URL_PORT
+ *                 ? int<0, 65535>|false|null
+ *                 : string|false|null
  *         )
  * )
  */
@@ -989,6 +996,7 @@ function wp_parse_url( $url, $component = -1 ) {
  *               doesn't exist in the given URL; a string or - in the case of
  *               PHP_URL_PORT - integer when it does. See parse_url()'s return values.
  *
+ * @phpstan-pure
  * @phpstan-param false|array{
  *     scheme?: string,
  *     host?: string,
@@ -1045,6 +1053,7 @@ function _get_component_from_parsed_url_array( $url_parts, $component = -1 ) {
  * @param int $constant PHP_URL_* constant.
  * @return string|false The named key or false.
  *
+ * @phpstan-pure
  * @phpstan-param int<-1, 7> $constant
  * @phpstan-return 'scheme'|'host'|'port'|'user'|'pass'|'path'|'query'|'fragment'|false
  */

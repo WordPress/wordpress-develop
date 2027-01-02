@@ -154,11 +154,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-rule.php
 		-
-			message: '#^Parameter \#1 \$should_prettify of method WP_Style_Engine_CSS_Rule\:\:get_css\(\) expects bool, mixed given\.$#'
-			identifier: argument.type
-			count: 1
-			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-processor.php
-		-
 			message: '#^Parameter \#1 \$input_string of function _wp_to_kebab_case expects string, \(int\|string\) given\.$#'
 			identifier: argument.type
 			count: 1

@@ -124,21 +124,6 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/class-wp-error.php
 		-
-			message: '#^Offset ''important'' might not exist on array\<mixed\>\.$#'
-			identifier: offsetAccess.notFound
-			count: 1
-			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-declarations.php
-		-
-			message: '#^Offset ''optimize'' might not exist on array\<mixed\>\.$#'
-			identifier: offsetAccess.notFound
-			count: 1
-			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-processor.php
-		-
-			message: '#^Offset ''prettify'' might not exist on non\-empty\-array\<mixed\>\.$#'
-			identifier: offsetAccess.notFound
-			count: 2
-			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-processor.php
-		-
 			message: '#^Offset int\|non\-decimal\-int\-string might not exist on array\<WP_Style_Engine_CSS_Rule\>\.$#'
 			identifier: offsetAccess.notFound
 			count: 1

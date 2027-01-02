@@ -114,11 +114,6 @@ parameters:
 			count: 1
 			path: ../HashNotationVisitor.php
 		-
-			message: '#^Method WordPress\\PHPStan\\HookDocBlock\:\:parseHookDocs\(\) should return array\{exact\: array\<string, string\>, patterns\: list\<array\{regex\: non\-falsy\-string, literal\: non\-empty\-string, text\: string\}\>\} but returns array\{exact\: array\<int\|non\-decimal\-int\-string, string\>, patterns\: list\<array\{regex\: non\-falsy\-string, literal\: non\-empty\-string, text\: string\}\>\}\.$#'
-			identifier: return.type
-			count: 1
-			path: ../HookDocBlock.php
-		-
 			message: '#^Method WordPress\\PHPStan\\Tests\\HookDocsVisitorTest\:\:attached_docblocks\(\) should return array\<string, string\|null\> but returns array\<int\|string, string\|null\>\.$#'
 			identifier: return.type
 			count: 1
