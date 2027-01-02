@@ -194,6 +194,77 @@ class Tests_Abilities_API_WpRegisterCoreUserCreateAbility extends WP_Abilities_U
 	}
 
 	/**
+	 * Without a name, the display name is built from the first and last names, on a single
+	 * site and on multisite.
+	 *
+	 * @ticket 67064
+	 *
+	 * @dataProvider data_names
+	 *
+	 * @param array<string, string> $names    The names as sent.
+	 * @param string                $expected The expected display name.
+	 */
+	public function test_builds_the_name_from_the_first_and_last_names( array $names, string $expected ): void {
+		$this->login_as( 'manager' );
+		$this->register_abilities();
+
+		$result = $this->run_ability(
+			array(
+				'data'   => array(
+					'username' => 'uwtnames',
+					'email'    => 'uwtnames@example.test',
+				) + $names,
+				'fields' => array( 'name' ),
+			)
+		);
+
+		$this->assertIsArray( $result, 'The user should be created.' );
+		$this->assertSame( $expected, $result['name'], 'The output should show the display name.' );
+		$this->assertSame( $expected, get_userdata( $result['id'] )->display_name, 'The display name should be stored.' );
+	}
+
+	/**
+	 * Returns names and the display name they give.
+	 *
+	 * @return array<string, array{ names: array<string, string>, expected: string }> The names as
+	 *                                                                                sent and the display name.
+	 */
+	public static function data_names(): array {
+		return array(
+			'first and last name'    => array(
+				'names'    => array(
+					'first_name' => 'Maya',
+					'last_name'  => "O'Brien",
+				),
+				'expected' => "Maya O'Brien",
+			),
+			'first name only'        => array(
+				'names'    => array( 'first_name' => 'Maya' ),
+				'expected' => 'Maya',
+			),
+			'last name only'         => array(
+				'names'    => array( 'last_name' => "O'Brien" ),
+				'expected' => "O'Brien",
+			),
+			'empty first name'       => array(
+				'names'    => array(
+					'first_name' => '',
+					'last_name'  => "O'Brien",
+				),
+				'expected' => "O'Brien",
+			),
+			'a sent name still wins' => array(
+				'names'    => array(
+					'name'       => 'Chosen Name',
+					'first_name' => 'Maya',
+					'last_name'  => "O'Brien",
+				),
+				'expected' => 'Chosen Name',
+			),
+		);
+	}
+
+	/**
 	 * On multisite the network admin also gets Core's notice when it is on.
 	 *
 	 * @ticket 66720

@@ -644,6 +644,26 @@ final class WP_Abilities_Users {
 				return $this->create_failed_error();
 			}
 
+			/*
+			 * wpmu_create_user() stores the username as the display name, which wp_update_user()
+			 * would keep, so build it from the first and last names the way wp_insert_user() does.
+			 */
+			if ( empty( $profile['display_name'] ) ) {
+				$first_name = $profile['first_name'] ?? '';
+				$last_name  = $profile['last_name'] ?? '';
+
+				if ( $first_name && $last_name ) {
+					$profile['display_name'] = sprintf(
+						/* translators: 1: User's first name, 2: Last name. */
+						_x( '%1$s %2$s', 'Display name based on first name and last name' ),
+						$first_name,
+						$last_name
+					);
+				} elseif ( $first_name || $last_name ) {
+					$profile['display_name'] = $first_name ? $first_name : $last_name;
+				}
+			}
+
 			$result = empty( $profile ) ? true : wp_update_user( array( 'ID' => $user_id ) + $profile );
 			if ( ! is_wp_error( $result ) ) {
 				$result = add_user_to_blog( get_current_blog_id(), $user_id, '' );
