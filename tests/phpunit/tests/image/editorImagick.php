@@ -987,4 +987,43 @@ class Tests_Image_Editor_Imagick extends WP_Image_UnitTestCase {
 			),
 		);
 	}
+
+	/**
+	 * Tests that make_subsize() does not copy the image when the requested size matches the image.
+	 *
+	 * @ticket 67219
+	 *
+	 * @covers WP_Image_Editor_Imagick::make_subsize
+	 */
+	public function test_make_subsize_does_not_copy_image_when_size_matches() {
+		$file   = DIR_TESTDATA . '/images/waffles.jpg';
+		$editor = new WP_Image_Editor_Imagick( $file );
+		$editor->load();
+
+		$counting_image = new class( $file ) extends Imagick {
+			public $copies = 0;
+
+			public function getImage(): Imagick {
+				++$this->copies;
+				return parent::getImage();
+			}
+		};
+
+		$property = new ReflectionProperty( $editor, 'image' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$property->setAccessible( true );
+		}
+		$property->setValue( $editor, $counting_image );
+
+		$size   = $editor->get_size();
+		$result = $editor->make_subsize(
+			array(
+				'width'  => $size['width'],
+				'height' => $size['height'],
+			)
+		);
+
+		$this->assertWPError( $result, 'A sub-size matching the image should not be made.' );
+		$this->assertSame( 0, $counting_image->copies, 'The image should not be copied.' );
+	}
 }

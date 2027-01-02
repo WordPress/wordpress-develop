@@ -872,9 +872,6 @@ class WP_Image_Editor_Imagick extends WP_Image_Editor {
 			return new WP_Error( 'image_subsize_create_error', __( 'Cannot resize the image. Both width and height are not set.' ) );
 		}
 
-		$orig_size  = $this->size;
-		$orig_image = $this->image->getImage();
-
 		$size_data['width']  ??= null;
 		$size_data['height'] ??= null;
 		$size_data['crop']   ??= false;
@@ -883,17 +880,24 @@ class WP_Image_Editor_Imagick extends WP_Image_Editor {
 			return new WP_Error( 'image_subsize_create_error', __( 'The image already has the requested size.' ) );
 		}
 
+		// Copy the image only once it is known that a sub-size will be made.
+		$orig_size  = $this->size;
+		$orig_image = $this->image->getImage();
+
 		$resized = $this->resize( $size_data['width'], $size_data['height'], $size_data['crop'] );
 
 		if ( is_wp_error( $resized ) ) {
 			$saved = $resized;
 		} else {
 			$saved = $this->_save( $this->image );
+		}
 
+		// Free the working copy, whether or not the sub-size was made.
+		if ( $this->image instanceof Imagick ) {
 			$this->image->clear();
 			$this->image->destroy();
-			$this->image = null;
 		}
+		$this->image = null;
 
 		$this->size  = $orig_size;
 		$this->image = $orig_image;
