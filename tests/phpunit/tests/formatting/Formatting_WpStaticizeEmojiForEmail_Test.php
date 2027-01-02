@@ -96,4 +96,58 @@ class Formatting_WpStaticizeEmojiForEmail_Test extends WP_UnitTestCase {
 			),
 		);
 	}
+
+	/**
+	 * Tests Content-Type detection across header formats while preserving original headers array.
+	 *
+	 * @ticket 30128
+	 * @dataProvider data_header_formats_for_content_type
+	 *
+	 * @param string|string[]|array<string, string|string[]> $headers          Input headers.
+	 * @param bool                                             $expected_html   Whether message should become HTML emoji.
+	 */
+	public function test_wp_staticize_emoji_for_email_header_formats( $headers, $expected_html ) {
+		add_filter(
+			'emoji_url',
+			static function () {
+				return 'https://example.org/emoji/';
+			}
+		);
+
+		$input  = array(
+			'message' => 'message 🙂',
+			'headers' => $headers,
+		);
+		$output = wp_staticize_emoji_for_email( $input );
+
+		$this->assertSame( $headers, $output['headers'], 'Original headers must be returned unchanged.' );
+
+		if ( $expected_html ) {
+			$this->assertStringContainsString( '1f642.png', $output['message'] );
+		} else {
+			$this->assertSame( 'message 🙂', $output['message'] );
+		}
+	}
+
+	/**
+	 * Data provider for test_wp_staticize_emoji_for_email_header_formats().
+	 *
+	 * @return array<string, array{0: mixed, 1: bool}>
+	 */
+	public static function data_header_formats_for_content_type() {
+		return array(
+			'associative string content type'         => array( array( 'Content-Type' => 'text/html' ), true ),
+			'associative array content type'          => array( array( 'Content-Type' => array( 'text/html; charset=utf-8' ) ), true ),
+			'lowercase assoc array plain text'        => array( array( 'content-type' => array( 'text/plain' ) ), false ),
+			'mixed string and assoc headers'          => array(
+				array(
+					'From: test@example.org',
+					'Content-Type' => array( 'text/html' ),
+				),
+				true,
+			),
+			'empty array content type defaults plain' => array( array( 'Content-Type' => array() ), false ),
+			'indexed string content type'             => array( array( 'Content-Type: text/html; charset=utf-8' ), true ),
+		);
+	}
 }
