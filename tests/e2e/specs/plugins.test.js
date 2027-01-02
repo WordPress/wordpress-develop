@@ -193,4 +193,59 @@ test.describe( 'Plugin management', { lock: [ PLUGINS, UPGRADER ] }, () => {
 			plugin
 		);
 	} );
+
+	test( 'lists all plugins again when a live search is cleared', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'plugins.php' );
+		const rows = page.locator(
+			'#the-list tr[data-plugin]:not( .plugin-update-tr )'
+		);
+		const search = page.getByRole( 'searchbox', {
+			name: 'Search installed plugins',
+		} );
+		const total = await rows.count();
+		expect( total ).toBeGreaterThan( 0 );
+		await search.fill( 'zq' );
+		await expect(
+			page.getByText( 'No plugins found for: zq.' )
+		).toBeVisible();
+		await search.fill( '' );
+		await expect( rows ).toHaveCount( total );
+
+		// Some browsers don't clear a search field on Escape themselves.
+		await search.evaluate( ( input ) =>
+			input.addEventListener( 'keydown', ( event ) => {
+				if ( event.key === 'Escape' ) {
+					event.preventDefault();
+				}
+			} )
+		);
+		await search.fill( 'zqzq' );
+		await expect(
+			page.getByText( 'No plugins found for: zqzq.' )
+		).toBeVisible();
+		await search.press( 'Escape' );
+		await expect( rows ).toHaveCount( total );
+		await expect( search ).toHaveValue( '' );
+	} );
+
+	test( 'lists all plugins again when the search from the URL is cleared', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'plugins.php' );
+		const rows = page.locator(
+			'#the-list tr[data-plugin]:not( .plugin-update-tr )'
+		);
+		const total = await rows.count();
+		expect( total ).toBeGreaterThan( 0 );
+		await admin.visitAdminPage( 'plugins.php', 's=zqzq' );
+		await expect( rows ).toHaveCount( 0 );
+		await page
+			.getByRole( 'searchbox', { name: 'Search installed plugins' } )
+			.fill( '' );
+		await expect( rows ).toHaveCount( total );
+	} );
 } );
