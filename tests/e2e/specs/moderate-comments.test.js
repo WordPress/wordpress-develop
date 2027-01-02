@@ -346,4 +346,70 @@ test.describe( 'Moderate Comments', () => {
 				authorUrl: comment.author_url,
 			} );
 	} );
+
+	test( 'sends only the checked radio button and checkbox values when quick editing', async ( {
+		admin,
+		page,
+		postFactory,
+		requestUtils,
+	} ) => {
+		const { post, comment } = await createPostWithComment(
+			postFactory,
+			requestUtils,
+			'approved'
+		);
+		await admin.visitAdminPage(
+			'/edit-comments.php',
+			`p=${ post.id }`
+		);
+
+		const row = commentRow( page, comment.id );
+		await row.hover();
+		await row
+			.getByRole( 'button', { name: 'Quick edit this comment inline' } )
+			.click();
+
+		const commentField = page.getByRole( 'textbox', {
+			name: 'Comment',
+			exact: true,
+		} );
+		await expect( commentField ).toBeVisible();
+
+		// Simulate fields a plugin adds through the `wp_comment_reply` filter.
+		await page.locator( '#replysubmit' ).evaluate( ( el ) =>
+			el.insertAdjacentHTML(
+				'beforebegin',
+				`<input type="radio" name="e2e_rating" value="1" checked>
+				<input type="radio" name="e2e_rating" value="2">
+				<input type="checkbox" name="e2e_featured" value="yes">
+				<input type="checkbox" name="e2e_notify" value="on" checked>`
+			)
+		);
+
+		const newContent = 'A comment with extra form fields.';
+		await commentField.fill( newContent );
+
+		const [ saveRequest ] = await Promise.all( [
+			page.waitForRequest(
+				( request ) =>
+					new URL( request.url() ).pathname.endsWith(
+						'/admin-ajax.php'
+					) &&
+					new URLSearchParams( request.postData() || '' ).get(
+						'action'
+					) === 'edit-comment'
+			),
+			page
+				.getByRole( 'button', { name: 'Update Comment', exact: true } )
+				.click(),
+		] );
+
+		const sent = new URLSearchParams( saveRequest.postData() || '' );
+		expect( sent.get( 'e2e_rating' ) ).toBe( '1' );
+		expect( sent.has( 'e2e_featured' ) ).toBe( false );
+		expect( sent.get( 'e2e_notify' ) ).toBe( 'on' );
+		expect( sent.get( 'content' ) ).toBe( newContent );
+
+		await expect( commentField ).toBeHidden();
+	} );
 } );
