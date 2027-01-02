@@ -76,6 +76,14 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 	protected $original_translation_locale;
 
 	/**
+	 * Memory use, in bytes, after the last garbage collection. Null before the first test ends.
+	 *
+	 * @since 7.3.0
+	 * @var int|null
+	 */
+	private static $gc_memory_baseline = null;
+
+	/**
 	 * Fixture factory.
 	 *
 	 * @deprecated 6.1.0 Use the WP_UnitTestCase_Base::factory() method instead.
@@ -446,6 +454,8 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 		$this->reset_lazyload_queue();
 
 		WP_Style_Engine_CSS_Rules_Store::remove_all_stores();
+
+		self::maybe_collect_cycles();
 	}
 
 	/**
@@ -517,6 +527,28 @@ abstract class WP_UnitTestCase_Base extends PHPUnit_Adapter_TestCase {
 			$this->markTestSkipped( "The {$timezone} time zone is not in the time zone database PHP uses." );
 		}
 	}
+
+	/**
+	 * Collects garbage cycles once memory use has grown enough to justify it.
+	 *
+	 * PHP's automatic collector runs very often during the core test suite, and each
+	 * run has to walk a large heap. Collecting by memory growth is much faster.
+	 *
+	 * @since 7.3.0
+	 */
+	private static function maybe_collect_cycles() {
+		if ( ! defined( 'WP_RUN_CORE_TESTS' ) || ! WP_RUN_CORE_TESTS ) {
+			return;
+		}
+
+		if ( null === self::$gc_memory_baseline ) {
+			gc_disable();
+			self::$gc_memory_baseline = memory_get_usage();
+		} elseif ( memory_get_usage() - self::$gc_memory_baseline > 128 * MB_IN_BYTES ) {
+			gc_collect_cycles();
+			self::$gc_memory_baseline = memory_get_usage();
+		}
+ 	}
 
 	/**
 	 * Allows tests to be skipped if the HTTP request times out.
