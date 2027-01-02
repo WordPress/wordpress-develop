@@ -190,8 +190,24 @@ body.post-type-wp_navigation .inline-edit-status {
 	position: relative;
 	min-width: 255px;
 	border: 1px solid #c3c4c7;
+	border-radius: 8px;
 	box-shadow: 0 1px 1px rgba(0, 0, 0, 0.04);
 	background: #fff;
+}
+
+/* Meta boxes in the block editor are flat, full-width rows. */
+.block-editor-page .postbox {
+	border-radius: 0;
+}
+
+/* Keep full-width backgrounds inside the rounded corners (8px radius minus the 1px border). */
+.postbox #major-publishing-actions,
+#commentsdiv.postbox .inside {
+	border-radius: 0 0 7px 7px;
+}
+
+#commentsdiv.postbox .inside {
+	overflow: hidden;
 }
 
 #trackback_url {
