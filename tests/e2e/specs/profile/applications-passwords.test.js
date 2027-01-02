@@ -5,6 +5,7 @@ import { test, expect } from '../../fixtures';
 import { signIn } from '../../fixtures/user';
 
 const TEST_APPLICATION_NAME = 'Test Application';
+const GENERIC_ERROR_MESSAGE = 'An error occurred while processing your request. Please try again later.';
 
 test.describe( 'Manage applications passwords', () => {
 	test.use( {
@@ -100,7 +101,50 @@ test.describe( 'Manage applications passwords', () => {
 		const response = await applicationPasswords.get();
 		expect( response ).toEqual([]);
 	} );
+
+	test( 'should show an error message when creating an application password fails without a response', async ( {
+		page,
+		applicationPasswords
+	} ) => {
+		await failApplicationPasswordRequests( page );
+		await applicationPasswords.create();
+
+		const errorMessage = page.getByRole( 'alert' );
+
+		await expect( errorMessage ).toHaveClass( /notice-error/ );
+		await expect( errorMessage ).toContainText( GENERIC_ERROR_MESSAGE );
+	} );
+
+	test( 'should show an error message when authorizing an application fails without a response', async ( {
+		admin,
+		page,
+		// Signs in the user.
+		applicationPasswords // eslint-disable-line no-unused-vars
+	} ) => {
+		await failApplicationPasswordRequests( page );
+		await admin.visitAdminPage(
+			'authorize-application.php',
+			new URLSearchParams( { app_name: TEST_APPLICATION_NAME } ).toString()
+		);
+		await page.getByRole( 'button', { name: 'Yes, I approve of this connection' } ).click();
+
+		await expect(
+			page.getByRole( 'alert' ).filter( { hasText: GENERIC_ERROR_MESSAGE } )
+		).toHaveClass( /notice-error/ );
+	} );
 } );
+
+/**
+ * Drops the REST API requests for application passwords, so that they fail with no status text.
+ *
+ * @param {import('@playwright/test').Page} page The page that sends the requests.
+ */
+async function failApplicationPasswordRequests( page ) {
+	await page.route(
+		( url ) => /\/users\/[^/]+\/application-passwords/.test( decodeURIComponent( url.href ) ),
+		( route ) => route.abort()
+	);
+}
 
 class ApplicationPasswords {
 	constructor( { requestUtils, page, admin, userId } ) {

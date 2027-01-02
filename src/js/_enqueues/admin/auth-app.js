@@ -144,7 +144,7 @@
 				$notice.trigger( 'focus' );
 			}
 		} ).fail( function( jqXHR, textStatus, errorThrown ) {
-			var errorMessage = errorThrown,
+			var errorMessage = errorThrown || wp.i18n.__( 'An error occurred while processing your request. Please try again later.' ),
 				error = null;
 
 			if ( jqXHR.responseJSON ) {
