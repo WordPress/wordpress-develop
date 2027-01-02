@@ -588,6 +588,7 @@ function populate_options( array $options = array() ) {
 		'disallowed_keys',
 		'uninstall_plugins',
 		'auto_plugin_theme_update_emails',
+		'wp_force_deactivated_plugins',
 	);
 
 	$keys             = "'" . implode( "', '", array_keys( $options ) ) . "'";
