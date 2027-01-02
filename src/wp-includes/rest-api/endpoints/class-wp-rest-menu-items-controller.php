@@ -356,8 +356,9 @@ class WP_REST_Menu_Items_Controller extends WP_REST_Posts_Controller {
 				'menu-item-type'        => $menu_item_obj->type,
 				'menu-item-title'       => $menu_item_obj->title,
 				'menu-item-url'         => $menu_item_obj->url,
-				'menu-item-description' => $menu_item_obj->description,
-				'menu-item-attr-title'  => $menu_item_obj->attr_title,
+				// Use the stored values, as the menu item object holds the values prepared for display.
+				'menu-item-description' => trim( $menu_item_obj->post_content ),
+				'menu-item-attr-title'  => $menu_item_obj->post_excerpt,
 				'menu-item-target'      => $menu_item_obj->target,
 				'menu-item-classes'     => $menu_item_obj->classes,
 				// Stored in the database as a string.
@@ -544,13 +545,13 @@ class WP_REST_Menu_Items_Controller extends WP_REST_Posts_Controller {
 		}
 
 		if ( rest_is_field_included( 'attr_title', $fields ) ) {
-			// Same as post_excerpt.
-			$data['attr_title'] = $menu_item->attr_title;
+			// Same as post_excerpt, which is filtered for display outside of the edit context.
+			$data['attr_title'] = 'edit' === $request['context'] ? $menu_item->post_excerpt : $menu_item->attr_title;
 		}
 
 		if ( rest_is_field_included( 'description', $fields ) ) {
-			// Same as post_content.
-			$data['description'] = $menu_item->description;
+			// Same as post_content, which is trimmed and filtered for display outside of the edit context.
+			$data['description'] = 'edit' === $request['context'] ? trim( $menu_item->post_content ) : $menu_item->description;
 		}
 
 		if ( rest_is_field_included( 'type', $fields ) ) {
