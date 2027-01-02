@@ -192,9 +192,22 @@ function _wp_translate_postdata( $update = false, $post_data = null ) {
 		$mm = ( $mm <= 0 ) ? gmdate( 'n' ) : $mm;
 		$jj = ( $jj > 31 ) ? 31 : $jj;
 		$jj = ( $jj <= 0 ) ? gmdate( 'j' ) : $jj;
-		$hh = ( $hh > 23 ) ? $hh - 24 : $hh;
-		$mn = ( $mn > 59 ) ? $mn - 60 : $mn;
-		$ss = ( $ss > 59 ) ? $ss - 60 : $ss;
+
+		/*
+		 * Reject out-of-range or malformed time values instead of letting them reach
+		 * the database, where they would be stored as `0000-00-00 00:00:00`.
+		 * Empty or missing values are still treated as zero, as before.
+		 */
+		foreach ( array(
+			array( $hh, 23 ),
+			array( $mn, 59 ),
+			array( $ss, 59 ),
+		) as $time_part ) {
+			$value = trim( (string) $time_part[0] );
+			if ( '' !== $value && ( ! ctype_digit( $value ) || (int) $value > $time_part[1] ) ) {
+				return new WP_Error( 'invalid_time', __( 'Invalid time.' ) );
+			}
+		}
 
 		$post_data['post_date'] = sprintf( '%04d-%02d-%02d %02d:%02d:%02d', $aa, $mm, $jj, $hh, $mn, $ss );
 
