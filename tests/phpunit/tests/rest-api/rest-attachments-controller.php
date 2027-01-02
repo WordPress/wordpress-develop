@@ -1538,6 +1538,208 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 	}
 
 	/**
+	 * Tests that an attachment is readable when its parent was published and then trashed.
+	 *
+	 * @ticket 41445
+	 *
+	 * @covers WP_REST_Posts_Controller::check_read_permission
+	 */
+	public function test_get_item_with_trashed_published_parent_not_authenticated() {
+		wp_set_current_user( 0 );
+		$parent_id     = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$attachment_id = self::factory()->attachment->create_object(
+			self::$test_file,
+			$parent_id,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		wp_trash_post( $parent_id );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $attachment_id, $response->get_data()['id'] );
+	}
+
+	/**
+	 * Tests that an attachment stays private when its parent was a draft and then trashed.
+	 *
+	 * @ticket 41445
+	 *
+	 * @covers WP_REST_Posts_Controller::check_read_permission
+	 */
+	public function test_get_item_with_trashed_draft_parent_not_authenticated() {
+		wp_set_current_user( 0 );
+		$parent_id     = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$attachment_id = self::factory()->attachment->create_object(
+			self::$test_file,
+			$parent_id,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		wp_trash_post( $parent_id );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_forbidden', $response, 401 );
+	}
+
+	/**
+	 * Tests that an attachment stays private when its parent's post type is not in the REST API.
+	 *
+	 * @ticket 41445
+	 *
+	 * @dataProvider data_hidden_post_type_parent_trashed
+	 *
+	 * @covers WP_REST_Posts_Controller::check_read_permission
+	 *
+	 * @param bool $trash_parent Whether to trash the parent post.
+	 */
+	public function test_get_item_with_hidden_post_type_parent_not_authenticated( bool $trash_parent ): void {
+		register_post_type(
+			'hidden_type',
+			array(
+				'public'       => false,
+				'show_in_rest' => false,
+			)
+		);
+
+		wp_set_current_user( 0 );
+		$parent_id     = self::factory()->post->create(
+			array(
+				'post_type'   => 'hidden_type',
+				'post_status' => 'publish',
+			)
+		);
+		$attachment_id = self::factory()->attachment->create_object(
+			self::$test_file,
+			$parent_id,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+
+		if ( $trash_parent ) {
+			wp_trash_post( $parent_id );
+		}
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_forbidden', $response, 401 );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: bool}>
+	 */
+	public function data_hidden_post_type_parent_trashed(): array {
+		return array(
+			'published parent' => array( false ),
+			'trashed parent'   => array( true ),
+		);
+	}
+
+	/**
+	 * Tests that an author can still read media of another user when it sits on their own trashed draft.
+	 *
+	 * @ticket 41445
+	 *
+	 * @covers WP_REST_Posts_Controller::check_read_permission
+	 */
+	public function test_get_item_with_own_trashed_draft_parent_by_author(): void {
+		$parent_id     = self::factory()->post->create(
+			array(
+				'post_author' => self::$author_id,
+				'post_status' => 'draft',
+			)
+		);
+		$attachment_id = self::factory()->attachment->create_object(
+			self::$test_file,
+			$parent_id,
+			array(
+				'post_author'    => self::$editor_id,
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		wp_trash_post( $parent_id );
+		wp_set_current_user( self::$author_id );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+	}
+
+	/**
+	 * Tests that an attachment stays private when its draft parent was moved to the Trash with a post update.
+	 *
+	 * @ticket 41445
+	 *
+	 * @covers WP_REST_Posts_Controller::check_read_permission
+	 */
+	public function test_get_item_with_draft_parent_updated_to_trash_not_authenticated(): void {
+		wp_set_current_user( 0 );
+		$parent_id     = self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$attachment_id = self::factory()->attachment->create_object(
+			self::$test_file,
+			$parent_id,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		wp_update_post(
+			array(
+				'ID'          => $parent_id,
+				'post_status' => 'trash',
+			)
+		);
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_forbidden', $response, 401 );
+	}
+
+	/**
+	 * Tests that featured media is embedded when the attachment's original parent was trashed.
+	 *
+	 * @ticket 41445
+	 *
+	 * @covers WP_REST_Posts_Controller::check_read_permission
+	 */
+	public function test_featured_media_is_embedded_when_parent_is_trashed() {
+		wp_set_current_user( 0 );
+		$first_post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$attachment_id = self::factory()->attachment->create_object(
+			self::$test_file,
+			$first_post_id,
+			array(
+				'post_mime_type' => 'image/jpeg',
+			)
+		);
+		set_post_thumbnail( $first_post_id, $attachment_id );
+
+		$second_post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		set_post_thumbnail( $second_post_id, $attachment_id );
+
+		wp_trash_post( $first_post_id );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/posts/' . $second_post_id );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = rest_get_server()->response_to_data( $response, true );
+
+		$this->assertArrayHasKey( 'wp:featuredmedia', $data['_embedded'] );
+		$this->assertArrayNotHasKey( 'code', $data['_embedded']['wp:featuredmedia'][0] );
+		$this->assertSame( $attachment_id, $data['_embedded']['wp:featuredmedia'][0]['id'] );
+	}
+
+	/**
 	 * @requires function imagejpeg
 	 */
 	public function test_create_item() {

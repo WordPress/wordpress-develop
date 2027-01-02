@@ -1799,6 +1799,14 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 		if ( 'inherit' === $post->post_status && $post->post_parent > 0 && $post->post_parent !== $post->ID ) {
 			$parent = get_post( $post->post_parent );
 			if ( $parent ) {
+				// Media on a trashed parent is also readable if the parent was public before it was trashed.
+				if ( 'attachment' === $post->post_type && 'trash' === $parent->post_status && $this->check_is_post_type_allowed( $parent->post_type ) ) {
+					$post_status_obj = get_post_status_object( get_post_meta( $parent->ID, '_wp_trash_meta_status', true ) );
+					if ( $post_status_obj && $post_status_obj->public ) {
+						return true;
+					}
+				}
+
 				return $this->check_read_permission( $parent );
 			}
 		}
