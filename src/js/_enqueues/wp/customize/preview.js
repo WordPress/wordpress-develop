@@ -348,10 +348,10 @@
 	api.prepareLinkPreview = function prepareLinkPreview( element ) {
 		var queryParams, $element = $( element );
 
-        // Skip elements with no href attribute. Check first to avoid more expensive checks down the road.
-        if ( ! element.hasAttribute( 'href' ) ) {
-            return;
-        }
+		// Skip elements with no href attribute. Check first to avoid more expensive checks down the road.
+		if ( ! element.hasAttribute( 'href' ) ) {
+			return;
+		}
 
 		// Skip links in admin bar.
 		if ( $element.closest( '#wpadminbar' ).length ) {
