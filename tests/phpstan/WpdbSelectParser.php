@@ -72,9 +72,10 @@ final class WpdbSelectParser {
 	private const CLAUSE_KEYWORDS = array( 'FROM', 'WHERE', 'GROUP', 'HAVING', 'WINDOW', 'ORDER', 'LIMIT', 'FOR', 'INTO', 'LOCK', 'UNION', 'EXCEPT', 'INTERSECT', ';' );
 
 	/**
-	 * Keywords after the select list, outside any parentheses, with which a query's columns are not read.
+	 * Keywords after the select list, outside any parentheses, with which a query's columns are not read, since they
+	 * may change the columns of its result. `WpdbQueryVisitor` looks for them in text it does not follow.
 	 */
-	private const UNREAD_KEYWORDS = array( 'UNION', 'EXCEPT', 'INTERSECT', 'ROLLUP', 'RIGHT', 'NATURAL', 'USING' );
+	public const UNREAD_KEYWORDS = array( 'UNION', 'EXCEPT', 'INTERSECT', 'ROLLUP', 'RIGHT', 'NATURAL', 'USING' );
 
 	/**
 	 * Keywords which start a join in the `FROM` clause.

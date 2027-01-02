@@ -110,13 +110,6 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	public const UNKNOWN_RESULT = '{!}';
 
 	/**
-	 * Pattern for a clause which may change the columns of a query's result, when it follows the select list: a
-	 * `UNION`, `EXCEPT`, or `INTERSECT`, a `WITH ROLLUP`, or a `RIGHT`, `NATURAL`, or `USING` join. These are the
-	 * keywords with which `WpdbSelectParser` does not read a query.
-	 */
-	private const RESULT_CLAUSE_PATTERN = '/\b(?:UNION|EXCEPT|INTERSECT|ROLLUP|RIGHT|NATURAL|USING)\b/i';
-
-	/**
 	 * Placeholder for a single value or identifier whose text is unknown, from a placeholder in a prepared query.
 	 */
 	public const VALUE = '{value}';
@@ -407,10 +400,11 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	 *                else `{?}`.
 	 */
 	private function get_unknown( $nodes ): string {
-		$found = $this->node_finder->findFirst(
+		$pattern = '/\b(?:' . implode( '|', WpdbSelectParser::UNREAD_KEYWORDS ) . ')\b/i';
+		$found   = $this->node_finder->findFirst(
 			$nodes,
-			static function ( Node $node ): bool {
-				return ( $node instanceof String_ || $node instanceof InterpolatedStringPart ) && 1 === preg_match( self::RESULT_CLAUSE_PATTERN, $node->value );
+			static function ( Node $node ) use ( $pattern ): bool {
+				return ( $node instanceof String_ || $node instanceof InterpolatedStringPart ) && 1 === preg_match( $pattern, $node->value );
 			}
 		);
 		return null !== $found ? self::UNKNOWN_RESULT : self::UNKNOWN;
