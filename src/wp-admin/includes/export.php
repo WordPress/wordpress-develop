@@ -195,17 +195,13 @@ function export_wp( $args = array() ) {
 	}
 
 	/*
-	 * Get the requested terms ready, empty unless posts filtered by category
-	 * or all content.
+	 * Get the requested terms ready: every term when exporting all content,
+	 * otherwise the terms assigned to the exported posts and their ancestors.
 	 */
 	$cats  = array();
 	$tags  = array();
 	$terms = array();
-	if ( isset( $term ) && $term ) {
-		$cat  = get_term( $term['term_id'], 'category' );
-		$cats = array( $cat->term_id => $cat );
-		unset( $term, $cat );
-	} elseif ( 'all' === $args['content'] ) {
+	if ( 'all' === $args['content'] ) {
 		$categories = (array) get_categories( array( 'get' => 'all' ) );
 		$tags       = (array) get_tags( array( 'get' => 'all' ) );
 
@@ -236,6 +232,51 @@ function export_wp( $args = array() ) {
 		}
 
 		unset( $categories, $custom_taxonomies, $custom_terms );
+	} else {
+		$requested_terms = array();
+
+		// Always include the category that posts are filtered by, even if no posts matched.
+		if ( isset( $term ) && $term ) {
+			$requested_terms[] = get_term( $term['term_id'], 'category' );
+		}
+
+		$export_taxonomies = array_merge(
+			array( 'category', 'post_tag' ),
+			array_values( get_taxonomies( array( '_builtin' => false ) ) )
+		);
+
+		// Query the terms in batches to limit the size of the IN clause.
+		foreach ( array_chunk( $post_ids, 100 ) as $post_ids_chunk ) {
+			$object_terms = wp_get_object_terms( $post_ids_chunk, $export_taxonomies );
+
+			if ( ! is_wp_error( $object_terms ) ) {
+				$requested_terms = array_merge( $requested_terms, $object_terms );
+			}
+		}
+
+		foreach ( $requested_terms as $requested_term ) {
+			// Put terms in order with no child going before its parent.
+			$lineage   = array_reverse( get_ancestors( $requested_term->term_id, $requested_term->taxonomy, 'taxonomy' ) );
+			$lineage[] = $requested_term->term_id;
+
+			foreach ( $lineage as $lineage_term_id ) {
+				$lineage_term = get_term( $lineage_term_id, $requested_term->taxonomy );
+
+				if ( ! $lineage_term instanceof WP_Term ) {
+					continue;
+				}
+
+				if ( 'category' === $lineage_term->taxonomy ) {
+					$cats[ $lineage_term->term_id ] = $lineage_term;
+				} elseif ( 'post_tag' === $lineage_term->taxonomy ) {
+					$tags[ $lineage_term->term_id ] = $lineage_term;
+				} else {
+					$terms[ $lineage_term->term_id ] = $lineage_term;
+				}
+			}
+		}
+
+		unset( $term, $requested_terms, $export_taxonomies, $object_terms );
 	}
 
 	/**
@@ -546,7 +587,7 @@ function export_wp( $args = array() ) {
 	<wp:category>
 		<wp:term_id><?php echo (int) $c->term_id; ?></wp:term_id>
 		<wp:category_nicename><?php echo wxr_cdata( $c->slug ); ?></wp:category_nicename>
-		<wp:category_parent><?php echo wxr_cdata( $c->parent ? $cats[ $c->parent ]->slug : '' ); ?></wp:category_parent>
+		<wp:category_parent><?php echo wxr_cdata( isset( $cats[ $c->parent ] ) ? $cats[ $c->parent ]->slug : '' ); ?></wp:category_parent>
 		<?php
 		wxr_cat_name( $c );
 		wxr_category_description( $c );
@@ -570,7 +611,7 @@ function export_wp( $args = array() ) {
 		<wp:term_id><?php echo (int) $t->term_id; ?></wp:term_id>
 		<wp:term_taxonomy><?php echo wxr_cdata( $t->taxonomy ); ?></wp:term_taxonomy>
 		<wp:term_slug><?php echo wxr_cdata( $t->slug ); ?></wp:term_slug>
-		<wp:term_parent><?php echo wxr_cdata( $t->parent ? $terms[ $t->parent ]->slug : '' ); ?></wp:term_parent>
+		<wp:term_parent><?php echo wxr_cdata( isset( $terms[ $t->parent ] ) ? $terms[ $t->parent ]->slug : '' ); ?></wp:term_parent>
 		<?php
 		wxr_term_name( $t );
 		wxr_term_description( $t );
