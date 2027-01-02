@@ -453,14 +453,18 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 			$feed  = get_query_var( 'feed' );
 			$cpage = get_query_var( 'cpage' );
 
+			$comments_base_regex = preg_quote( $wp_rewrite->comments_base, '#' );
+			$feed_base_regex     = preg_quote( $wp_rewrite->feed_base, '#' );
+			$feed_endings_regex  = "#/({$comments_base_regex}/?)?({$feed_base_regex}|feed|rss2?|rdf|atom)";
+
 			while ( preg_match( "#/$wp_rewrite->pagination_base/?[0-9]+?(/+)?$#", $redirect['path'] )
-				|| preg_match( '#/(comments/?)?(feed|rss2?|rdf|atom)(/+)?$#', $redirect['path'] )
+				|| preg_match( $feed_endings_regex . '(/+)?$#', $redirect['path'] )
 				|| preg_match( "#/{$wp_rewrite->comments_pagination_base}-[0-9]+(/+)?$#", $redirect['path'] )
 			) {
 				// Strip off any existing paging.
 				$redirect['path'] = preg_replace( "#/$wp_rewrite->pagination_base/?[0-9]+?(/+)?$#", '/', $redirect['path'] );
 				// Strip off feed endings.
-				$redirect['path'] = preg_replace( '#/(comments/?)?(feed|rss2?|rdf|atom)(/+|$)#', '/', $redirect['path'] );
+				$redirect['path'] = preg_replace( $feed_endings_regex . '(/+|$)#', '/', $redirect['path'] );
 				// Strip off any existing comment paging.
 				$redirect['path'] = preg_replace( "#/{$wp_rewrite->comments_pagination_base}-[0-9]+?(/+)?$#", '/', $redirect['path'] );
 			}
@@ -470,7 +474,7 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 
 			if ( is_feed() && in_array( $feed, $wp_rewrite->feeds, true ) ) {
 				if ( ! is_singular() && get_query_var( 'withcomments' ) ) {
-					$addl_path .= 'comments/';
+					$addl_path .= $wp_rewrite->comments_base . '/';
 				}
 
 				if ( ( 'rss' === $default_feed && 'feed' === $feed ) || 'rss' === $feed ) {
@@ -479,7 +483,8 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 					$format = ( $default_feed === $feed || 'feed' === $feed ) ? '' : $feed;
 				}
 
-				$addl_path .= user_trailingslashit( 'feed/' . $format, 'feed' );
+				$feed_path  = ( '' === $format ) ? 'feed' : $wp_rewrite->feed_base . '/' . $format;
+				$addl_path .= user_trailingslashit( $feed_path, 'feed' );
 
 				$redirect['query'] = remove_query_arg( 'feed', $redirect['query'] );
 			} elseif ( is_feed() && 'old' === $feed ) {
