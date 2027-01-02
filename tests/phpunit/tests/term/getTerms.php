@@ -3021,6 +3021,102 @@ class Tests_Term_getTerms extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that 'number' and 'offset' limit the terms when 'parent' is set.
+	 *
+	 * @ticket 56264
+	 *
+	 * @covers WP_Term_Query::get_terms
+	 *
+	 * @dataProvider data_number_and_offset_with_parent
+	 *
+	 * @param bool                 $hierarchical_taxonomy Whether the taxonomy is hierarchical.
+	 * @param array<string, mixed> $args                  Additional arguments for get_terms().
+	 */
+	public function test_number_and_offset_with_parent( bool $hierarchical_taxonomy, array $args ): void {
+		register_taxonomy( 'wptests_tax', 'post', array( 'hierarchical' => $hierarchical_taxonomy ) );
+
+		$parent = 0;
+		if ( $hierarchical_taxonomy ) {
+			$parent = self::factory()->term->create( array( 'taxonomy' => 'wptests_tax' ) );
+		}
+
+		$terms = self::factory()->term->create_many(
+			4,
+			array(
+				'taxonomy' => 'wptests_tax',
+				'parent'   => $parent,
+			)
+		);
+
+		$args = array_merge(
+			array(
+				'taxonomy'   => 'wptests_tax',
+				'parent'     => $parent,
+				'hide_empty' => false,
+				'fields'     => 'ids',
+				'orderby'    => 'term_id',
+				'number'     => 2,
+				'offset'     => 1,
+			),
+			$args
+		);
+
+		$this->assertSame( array( $terms[1], $terms[2] ), array_values( get_terms( $args ) ), 'Only the requested terms should be returned.' );
+
+		$args['fields'] = 'count';
+		$this->assertSame( '4', get_terms( $args ), 'The count should include every matching term.' );
+	}
+
+	/**
+	 * Data provider for test_number_and_offset_with_parent().
+	 *
+	 * @return array<string, array{ 0: bool, 1: array<string, mixed> }>
+	 */
+	public static function data_number_and_offset_with_parent(): array {
+		return array(
+			'top level terms of a flat taxonomy' => array( false, array() ),
+			'not hierarchical'                   => array( true, array( 'hierarchical' => false ) ),
+			'get all'                            => array( true, array( 'get' => 'all' ) ),
+			'hierarchical'                       => array( true, array() ),
+		);
+	}
+
+	/**
+	 * Tests that 'number' and 'offset' limit the descendants of a term when the query is not hierarchical.
+	 *
+	 * @ticket 56264
+	 *
+	 * @covers WP_Term_Query::get_terms
+	 */
+	public function test_number_and_offset_with_child_of_when_not_hierarchical(): void {
+		register_taxonomy( 'wptests_tax', 'post', array( 'hierarchical' => true ) );
+
+		$parent = self::factory()->term->create( array( 'taxonomy' => 'wptests_tax' ) );
+		$terms  = self::factory()->term->create_many(
+			4,
+			array(
+				'taxonomy' => 'wptests_tax',
+				'parent'   => $parent,
+			)
+		);
+
+		$found = get_terms(
+			array(
+				'taxonomy'     => 'wptests_tax',
+				'hide_empty'   => false,
+				'fields'       => 'ids',
+				'orderby'      => 'term_id',
+				'child_of'     => $parent,
+				'hierarchical' => false,
+				'number'       => 2,
+				'offset'       => 1,
+			)
+		);
+
+		$this->assertSame( array( $terms[1], $terms[2] ), array_values( $found ), 'Only the requested descendants should be returned.' );
+	}
+
+	/**
 	 * @ticket 52710
 	 */
 	public function test_get_terms_without_update_get_terms_cache() {
