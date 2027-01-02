@@ -208,14 +208,28 @@ function tb_show(caption, url, imageGroup) {//function called when the user clic
 			ajaxContentH = TB_HEIGHT - 45;
 
 			if(url.indexOf('TB_iframe') != -1){// either iframe or ajax window
-					urlNoQuery = url.split('TB_');
-					jQuery("#TB_iframeContent").remove();
-					if(params['modal'] != "true"){//iframe no modal
-						jQuery("#TB_window").append("<div id='TB_title'><div id='TB_ajaxWindowTitle'>"+caption+"</div><div id='TB_closeAjaxWindow'><button type='button' id='TB_closeWindowButton'><span class='screen-reader-text'>"+thickboxL10n.close+"</span><span class='tb-close-icon' aria-hidden='true'></span></button></div></div><iframe frameborder='0' hspace='0' allowtransparency='true' src='"+urlNoQuery[0]+"' id='TB_iframeContent' name='TB_iframeContent"+Math.round(Math.random()*1000)+"' onload='tb_showIframe()' style='width:"+(ajaxContentW + 29)+"px;height:"+(ajaxContentH + 17)+"px;' >"+thickboxL10n.noiframes+"</iframe>");
-					}else{//iframe modal
-					jQuery("#TB_overlay").off();
-						jQuery("#TB_window").append("<iframe frameborder='0' hspace='0' allowtransparency='true' src='"+urlNoQuery[0]+"' id='TB_iframeContent' name='TB_iframeContent"+Math.round(Math.random()*1000)+"' onload='tb_showIframe()' style='width:"+(ajaxContentW + 29)+"px;height:"+(ajaxContentH + 17)+"px;'>"+thickboxL10n.noiframes+"</iframe>");
+				urlNoQuery = url.split('TB_');
+				jQuery("#TB_iframeContent").remove();
+				if ( params.modal !== 'true' ) {
+					jQuery( '#TB_window' ).append( "<div id='TB_title'><div id='TB_ajaxWindowTitle'>"+caption+"</div><div id='TB_closeAjaxWindow'><button type='button' id='TB_closeWindowButton'><span class='screen-reader-text'>"+thickboxL10n.close+"</span><span class='tb-close-icon' aria-hidden='true'></span></button></div></div>" );
+				} else {
+					jQuery( '#TB_overlay' ).off();
+				}
+
+				// Bind before insertion so even a cached frame notifies the dialog.
+				jQuery( '<iframe>', {
+					id: 'TB_iframeContent',
+					name: 'TB_iframeContent' + Math.round( Math.random() * 1000 ),
+					frameborder: '0',
+					hspace: '0',
+					allowtransparency: 'true',
+					src: urlNoQuery[0],
+					text: thickboxL10n.noiframes,
+					css: {
+						width: ajaxContentW + 29,
+						height: ajaxContentH + 17
 					}
+				} ).on( 'load', tb_showIframe ).appendTo( '#TB_window' );
 			}else{// not an iframe, ajax
 					if(jQuery("#TB_window").css("visibility") != "visible"){
 						if(params['modal'] != "true"){//ajax no modal
