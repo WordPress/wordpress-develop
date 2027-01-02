@@ -1,0 +1,10 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/theme.json",
+	"version": 3,
+	"title": "Dotted Rule",
+	"slug": "dotted-rule",
+	"blockTypes": ["core/group"],
+	"styles": {
+		"css": "border-inline-start:1px dotted currentcolor;"
+	}
+}
