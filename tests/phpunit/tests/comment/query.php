@@ -2608,6 +2608,82 @@ class Tests_Comment_Query extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 53784
+	 *
+	 * @covers WP_Comment_Query::query
+	 */
+	public function test_search_with_restricted_search_columns() {
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => self::$post_id,
+				'comment_author_email' => 'oracle53784@example.test',
+				'comment_content'      => 'Nothing interesting',
+			)
+		);
+
+		$q     = new WP_Comment_Query();
+		$found = $q->query(
+			array(
+				'search'         => 'oracle53784@example.test',
+				'search_columns' => array( 'comment_author', 'comment_author_url', 'comment_content' ),
+				'fields'         => 'ids',
+			)
+		);
+
+		$this->assertSame( array(), $found );
+	}
+
+	/**
+	 * @ticket 53784
+	 *
+	 * @covers WP_Comment_Query::query
+	 */
+	public function test_search_columns_invalid_names_are_dropped() {
+		$c = self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => self::$post_id,
+				'comment_author_email' => 'oracle53784@example.test',
+			)
+		);
+
+		$q     = new WP_Comment_Query();
+		$found = $q->query(
+			array(
+				'search'         => 'oracle53784@example.test',
+				'search_columns' => array( 'comment_author_email', 'comment_author; DROP TABLE x' ),
+				'fields'         => 'ids',
+			)
+		);
+
+		$this->assertSameSets( array( $c ), $found );
+	}
+
+	/**
+	 * @ticket 53784
+	 *
+	 * @covers WP_Comment_Query::query
+	 */
+	public function test_search_columns_empty_array_falls_back_to_default() {
+		$c = self::factory()->comment->create(
+			array(
+				'comment_post_ID'      => self::$post_id,
+				'comment_author_email' => 'oracle53784@example.test',
+			)
+		);
+
+		$q     = new WP_Comment_Query();
+		$found = $q->query(
+			array(
+				'search'         => 'oracle53784@example.test',
+				'search_columns' => array(),
+				'fields'         => 'ids',
+			)
+		);
+
+		$this->assertSameSets( array( $c ), $found );
+	}
+
+	/**
 	 * @ticket 35513
 	 *
 	 * @covers WP_Comment_Query::query

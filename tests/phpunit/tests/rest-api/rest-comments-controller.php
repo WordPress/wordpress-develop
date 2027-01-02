@@ -979,6 +979,77 @@ class WP_Test_REST_Comments_Controller extends WP_Test_REST_Controller_Testcase 
 	}
 
 	/**
+	 * @ticket 53784
+	 */
+	public function test_get_items_search_query_should_not_match_comment_author_email_for_unauthenticated() {
+		wp_set_current_user( 0 );
+
+		$id = self::factory()->comment->create(
+			array(
+				'comment_approved'     => 1,
+				'comment_post_ID'      => self::$post_id,
+				'comment_author_email' => 'oracle53784@example.test',
+				'comment_content'      => 'Nothing to see here',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'search', 'oracle53784@example.test' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertNotContains( $id, wp_list_pluck( $response->get_data(), 'id' ) );
+	}
+
+	/**
+	 * @ticket 53784
+	 */
+	public function test_get_items_search_query_restriction_applies_when_search_is_zero() {
+		wp_set_current_user( 0 );
+
+		$id = self::factory()->comment->create(
+			array(
+				'comment_approved'     => 1,
+				'comment_post_ID'      => self::$post_id,
+				'comment_author'       => 'NoZeroHere',
+				'comment_author_email' => 'has0inside53784@example.test',
+				'comment_author_url'   => '',
+				'comment_content'      => 'no zero anywhere',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'search', '0' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertNotContains( $id, wp_list_pluck( $response->get_data(), 'id' ) );
+	}
+
+	/**
+	 * @ticket 53784
+	 */
+	public function test_get_items_search_query_matches_comment_author_email_only_for_privileged_users() {
+		$id = self::factory()->comment->create(
+			array(
+				'comment_approved'     => 1,
+				'comment_post_ID'      => self::$post_id,
+				'comment_author_email' => 'oracle53784@example.test',
+				'comment_content'      => 'Nothing to see here',
+			)
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/comments' );
+		$request->set_param( 'search', 'oracle53784@example.test' );
+
+		wp_set_current_user( self::$admin_id );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertContains( $id, wp_list_pluck( $response->get_data(), 'id' ) );
+
+		wp_set_current_user( self::$subscriber_id );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertNotContains( $id, wp_list_pluck( $response->get_data(), 'id' ) );
+	}
+
+	/**
 	 * @dataProvider data_readable_http_methods
 	 * @ticket 56481
 	 *
