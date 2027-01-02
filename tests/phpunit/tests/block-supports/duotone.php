@@ -246,4 +246,464 @@ class Tests_Block_Supports_Duotone extends WP_UnitTestCase {
 			'negative-value-deg-angle-unit' => array( -120, 'deg', -120.0 ),
 		);
 	}
+
+	/**
+	 * Tests that a number is limited to the given range.
+	 *
+	 * @dataProvider data_colord_clamp
+	 * @covers ::colord_clamp
+	 */
+	public function test_colord_clamp( $number, $min, $max, $expected ) {
+		$reflection = new ReflectionMethod( 'WP_Duotone', 'colord_clamp' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$reflection->setAccessible( true );
+		}
+
+		$this->assertSame( $expected, $reflection->invoke( null, $number, $min, $max ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[].
+	 */
+	public static function data_colord_clamp() {
+		return array(
+			'below-min'      => array( -5, 0, 10, 0 ),
+			'above-max'      => array( 15, 0, 10, 10 ),
+			'within-range'   => array( 5, 0, 10, 5 ),
+			'at-min'         => array( 0, 0, 10, 0 ),
+			'at-max'         => array( 10, 0, 10, 10 ),
+			'negative-range' => array( -5, -10, -1, -5 ),
+			'float-in-range' => array( 0.5, 0, 1, 0.5 ),
+		);
+	}
+
+	/**
+	 * Tests that a hue is normalized to a positive angle of at most 360 degrees.
+	 *
+	 * @dataProvider data_colord_clamp_hue
+	 * @covers ::colord_clamp_hue
+	 */
+	public function test_colord_clamp_hue( $degrees, $expected ) {
+		$reflection = new ReflectionMethod( 'WP_Duotone', 'colord_clamp_hue' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$reflection->setAccessible( true );
+		}
+
+		$this->assertEqualsWithDelta( $expected, $reflection->invoke( null, $degrees ), 0.01 );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[].
+	 */
+	public static function data_colord_clamp_hue() {
+		return array(
+			'within-range'            => array( 120, 120 ),
+			'zero'                    => array( 0, 360 ),
+			'full-turn'               => array( 360, 360 ),
+			'above-full-turn'         => array( 480, 120 ),
+			'negative'                => array( -120, 240 ),
+			'negative-over-full-turn' => array( -480, 240 ),
+			'infinite'                => array( INF, 360 ),
+			'not-a-number'            => array( NAN, 360 ),
+		);
+	}
+
+	/**
+	 * Tests that hex colors are converted to RGBA values.
+	 *
+	 * @dataProvider data_colord_parse_hex
+	 * @covers ::colord_parse_hex
+	 */
+	public function test_colord_parse_hex( $hex, $expected ) {
+		$reflection = new ReflectionMethod( 'WP_Duotone', 'colord_parse_hex' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$reflection->setAccessible( true );
+		}
+
+		$this->assertSame( $expected, $reflection->invoke( null, $hex ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[].
+	 */
+	public static function data_colord_parse_hex() {
+		return array(
+			'hex3'               => array(
+				'#f80',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'hex4'               => array(
+				'#f808',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 0.53,
+				),
+			),
+			'hex6'               => array(
+				'#ff8800',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'hex8'               => array(
+				'#ff880080',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 0.5,
+				),
+			),
+			'uppercase'          => array(
+				'#FF8800',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'five-digits'        => array(
+				'#ff880',
+				null,
+			),
+			'seven-digits'       => array(
+				'#ff88008',
+				null,
+			),
+			'missing-hash'       => array(
+				'ff8800',
+				null,
+			),
+			'invalid-characters' => array(
+				'#gg8800',
+				null,
+			),
+			'empty-string'       => array(
+				'',
+				null,
+			),
+		);
+	}
+
+	/**
+	 * Tests that RGB[A] color strings are converted to RGBA values.
+	 *
+	 * @dataProvider data_colord_parse_rgba_string
+	 * @covers ::colord_parse_rgba_string
+	 */
+	public function test_colord_parse_rgba_string( $input, $expected ) {
+		$reflection = new ReflectionMethod( 'WP_Duotone', 'colord_parse_rgba_string' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$reflection->setAccessible( true );
+		}
+
+		$actual = $reflection->invoke( null, $input );
+
+		if ( null === $expected ) {
+			$this->assertNull( $actual );
+		} else {
+			$this->assertEqualsWithDelta( $expected, $actual, 0.01 );
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[].
+	 */
+	public static function data_colord_parse_rgba_string() {
+		return array(
+			'rgb-commas'       => array(
+				'rgb(255, 136, 0)',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'rgba-commas'      => array(
+				'rgba(255, 136, 0, 0.5)',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 0.5,
+				),
+			),
+			'rgb-spaces'       => array(
+				'rgb(255 136 0)',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'rgba-spaces'      => array(
+				'rgb(255 136 0 / 50%)',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 0.5,
+				),
+			),
+			'percentages'      => array(
+				'rgb(100%, 50%, 0%)',
+				array(
+					'r' => 255,
+					'g' => 127.5,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'out-of-range'     => array(
+				'rgba(300, -20, 0, 2)',
+				array(
+					'r' => 255,
+					'g' => 0,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'mixed-units'      => array(
+				'rgb(100%, 136, 0)',
+				null,
+			),
+			'missing-channel'  => array(
+				'rgb(255, 136)',
+				null,
+			),
+			'mixed-separators' => array(
+				'rgb(255, 136 0)',
+				null,
+			),
+			'not-rgb'          => array(
+				'hsl(120, 100%, 50%)',
+				null,
+			),
+		);
+	}
+
+	/**
+	 * Tests that HSL[A] color strings are converted to RGBA values.
+	 *
+	 * @dataProvider data_colord_parse_hsla_string
+	 * @covers ::colord_parse_hsla_string
+	 */
+	public function test_colord_parse_hsla_string( $input, $expected ) {
+		$reflection = new ReflectionMethod( 'WP_Duotone', 'colord_parse_hsla_string' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$reflection->setAccessible( true );
+		}
+
+		$actual = $reflection->invoke( null, $input );
+
+		if ( null === $expected ) {
+			$this->assertNull( $actual );
+		} else {
+			$this->assertEqualsWithDelta( $expected, $actual, 0.01 );
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[].
+	 */
+	public static function data_colord_parse_hsla_string() {
+		return array(
+			'red'                 => array(
+				'hsl(0, 100%, 50%)',
+				array(
+					'r' => 255,
+					'g' => 0,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'green'               => array(
+				'hsl(120, 100%, 50%)',
+				array(
+					'r' => 0,
+					'g' => 255,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'blue'                => array(
+				'hsl(240, 100%, 50%)',
+				array(
+					'r' => 0,
+					'g' => 0,
+					'b' => 255,
+					'a' => 1,
+				),
+			),
+			'white'               => array(
+				'hsl(0, 0%, 100%)',
+				array(
+					'r' => 255,
+					'g' => 255,
+					'b' => 255,
+					'a' => 1,
+				),
+			),
+			'black'               => array(
+				'hsl(0, 0%, 0%)',
+				array(
+					'r' => 0,
+					'g' => 0,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'light-color'         => array(
+				'hsl(210, 50%, 75%)',
+				array(
+					'r' => 159.375,
+					'g' => 191.25,
+					'b' => 223.125,
+					'a' => 1,
+				),
+			),
+			'hsla-commas'         => array(
+				'hsla(120, 100%, 50%, 0.5)',
+				array(
+					'r' => 0,
+					'g' => 255,
+					'b' => 0,
+					'a' => 0.5,
+				),
+			),
+			'hsla-spaces'         => array(
+				'hsl(120 100% 50% / 50%)',
+				array(
+					'r' => 0,
+					'g' => 255,
+					'b' => 0,
+					'a' => 0.5,
+				),
+			),
+			'turn-unit'           => array(
+				'hsl(0.5turn, 100%, 50%)',
+				array(
+					'r' => 0,
+					'g' => 255,
+					'b' => 255,
+					'a' => 1,
+				),
+			),
+			'negative-hue'        => array(
+				'hsl(-120, 100%, 50%)',
+				array(
+					'r' => 0,
+					'g' => 0,
+					'b' => 255,
+					'a' => 1,
+				),
+			),
+			'out-of-range'        => array(
+				'hsl(120, 150%, 50%)',
+				array(
+					'r' => 0,
+					'g' => 255,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'missing-percentages' => array(
+				'hsl(120, 100, 50)',
+				null,
+			),
+			'not-hsl'             => array(
+				'rgb(255, 136, 0)',
+				null,
+			),
+		);
+	}
+
+	/**
+	 * Tests that each supported color format is recognized.
+	 *
+	 * @dataProvider data_colord_parse
+	 * @covers ::colord_parse
+	 */
+	public function test_colord_parse( $input, $expected ) {
+		$reflection = new ReflectionMethod( 'WP_Duotone', 'colord_parse' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$reflection->setAccessible( true );
+		}
+
+		$actual = $reflection->invoke( null, $input );
+
+		if ( null === $expected ) {
+			$this->assertNull( $actual );
+		} else {
+			$this->assertEqualsWithDelta( $expected, $actual, 0.01 );
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[].
+	 */
+	public static function data_colord_parse() {
+		return array(
+			'hex'          => array(
+				'#ff8800',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'rgb'          => array(
+				'rgb(255, 136, 0)',
+				array(
+					'r' => 255,
+					'g' => 136,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'hsl'          => array(
+				'hsl(120, 100%, 50%)',
+				array(
+					'r' => 0,
+					'g' => 255,
+					'b' => 0,
+					'a' => 1,
+				),
+			),
+			'color-name'   => array(
+				'red',
+				null,
+			),
+			'empty-string' => array(
+				'',
+				null,
+			),
+		);
+	}
 }
