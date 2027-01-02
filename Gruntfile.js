@@ -928,6 +928,11 @@ module.exports = function(grunt) {
 				dest: WORKING_DIR,
 				ext: '.min.css',
 				src: [
+					'wp-content/themes/twentytwentyone/style.css',
+					'wp-content/themes/twentytwentyone/style-rtl.css',
+					'wp-content/themes/twentytwentyone/assets/css/print.css',
+					'wp-content/themes/twentytwentyone/assets/css/style-dark-mode.css',
+					'wp-content/themes/twentytwentyone/assets/css/style-dark-mode-rtl.css',
 					'wp-content/themes/twentytwentytwo/style.css',
 					'wp-content/themes/twentytwentyfive/style.css',
 					'wp-content/themes/ipsum/style.css',
