@@ -1185,6 +1185,7 @@ function wpmu_signup_user_notification(
  * by a Super Admin).
  *
  * @since MU (3.0.0)
+ * @since 7.3.0 Atomically claim the signup row before creating the user or site to prevent duplicate activations.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -1223,6 +1224,32 @@ function wpmu_activate_signup(
 		}
 	}
 
+	$now = current_time( 'mysql', true );
+
+	/*
+	 * Atomically claim the signup row before creating the user or site so that
+	 * concurrent activation requests using the same key cannot both proceed.
+	 */
+	$claimed = $wpdb->update(
+		(string) $wpdb->signups,
+		array(
+			'active'    => 1,
+			'activated' => $now,
+		),
+		array(
+			'activation_key' => $key,
+			'active'         => 0,
+		)
+	);
+
+	if ( ! $claimed ) {
+		if ( empty( $signup->domain ) ) {
+			return new WP_Error( 'already_active', __( 'The user is already active.' ), $signup );
+		} else {
+			return new WP_Error( 'already_active', __( 'The site is already active.' ), $signup );
+		}
+	}
+
 	if ( is_string( $signup->meta ) ) {
 		/** @var array<string, mixed> $meta */
 		$meta = maybe_unserialize( $signup->meta );
@@ -1240,21 +1267,18 @@ function wpmu_activate_signup(
 	}
 
 	if ( ! $user_id ) {
-		return new WP_Error( 'create_user', __( 'Could not create user' ), $signup );
-	}
-
-	$now = current_time( 'mysql', true );
-
-	if ( empty( $signup->domain ) ) {
 		$wpdb->update(
 			(string) $wpdb->signups,
 			array(
-				'active'    => 1,
-				'activated' => $now,
+				'active'    => 0,
+				'activated' => $signup->activated,
 			),
 			array( 'activation_key' => $key )
 		);
+		return new WP_Error( 'create_user', __( 'Could not create user' ), $signup );
+	}
 
+	if ( empty( $signup->domain ) ) {
 		if ( isset( $user_already_exists ) ) {
 			return new WP_Error( 'user_already_exists', __( 'That username is already activated.' ), $signup );
 		}
@@ -1284,30 +1308,22 @@ function wpmu_activate_signup(
 		/*
 		 * If blog is taken, that means a previous attempt to activate this blog
 		 * failed in between creating the blog and setting the activation flag.
-		 * Let's just set the active flag and instruct the user to reset their password.
+		 * Leave the active flag set and instruct the user to reset their password.
 		 */
 		if ( 'blog_taken' === $blog_id->get_error_code() ) {
 			$blog_id->add_data( $signup );
+		} else {
 			$wpdb->update(
 				(string) $wpdb->signups,
 				array(
-					'active'    => 1,
-					'activated' => $now,
+					'active'    => 0,
+					'activated' => $signup->activated,
 				),
 				array( 'activation_key' => $key )
 			);
 		}
 		return $blog_id;
 	}
-
-	$wpdb->update(
-		(string) $wpdb->signups,
-		array(
-			'active'    => 1,
-			'activated' => $now,
-		),
-		array( 'activation_key' => $key )
-	);
 
 	/**
 	 * Fires immediately after a site is activated.
