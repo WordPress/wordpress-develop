@@ -1959,6 +1959,130 @@ class WP_Test_REST_Posts_Controller extends WP_Test_REST_Post_Type_Controller_Te
 	}
 
 	/**
+	 * Code on the site can remove the limit of the query, which puts every post on one page.
+	 *
+	 * @ticket 67268
+	 * @dataProvider data_get_items_without_limit
+	 *
+	 * @param string $method         HTTP method to use.
+	 * @param array  $query_vars     Query vars that remove the limit.
+	 * @param int    $expected_total Number of matching posts.
+	 * @param int    $expected_pages Number of pages.
+	 */
+	public function test_get_items_without_limit( $method, $query_vars, $expected_total, $expected_pages ) {
+		$post_ids = self::factory()->post->create_many( 3 );
+
+		add_filter(
+			'rest_post_query',
+			static function ( $args ) use ( $query_vars ) {
+				return array_merge( $args, $query_vars );
+			}
+		);
+
+		$request = new WP_REST_Request( $method, '/wp/v2/posts' );
+		$request->set_param( 'include', $expected_total > 0 ? $post_ids : array( REST_TESTS_IMPOSSIBLY_HIGH_NUMBER ) );
+		$request->set_param( 'per_page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertCount( 'HEAD' === $method ? 0 : $expected_total, $response->get_data(), 'Every matching post should be returned.' );
+
+		$headers = $response->get_headers();
+		$this->assertSame( $expected_total, $headers['X-WP-Total'], 'The total should count every matching post.' );
+		$this->assertSame( $expected_pages, $headers['X-WP-TotalPages'], 'There should be at most one page without a limit.' );
+		$this->assertArrayNotHasKey( 'Link', $headers, 'There should be no pagination links without a limit.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_get_items_without_limit() {
+		return array(
+			'GET with posts_per_page'           => array( 'GET', array( 'posts_per_page' => -1 ), 3, 1 ),
+			'GET with nopaging'                 => array( 'GET', array( 'nopaging' => true ), 3, 1 ),
+			'GET with posts_per_page, no posts' => array( 'GET', array( 'posts_per_page' => -1 ), 0, 0 ),
+			'HEAD with posts_per_page'          => array( 'HEAD', array( 'posts_per_page' => -1 ), 3, 1 ),
+			'HEAD with nopaging'                => array( 'HEAD', array( 'nopaging' => true ), 3, 1 ),
+		);
+	}
+
+	/**
+	 * WP_Query keeps an explicit `nopaging` of false, even when `posts_per_page` is -1. It cannot run
+	 * that query, but a plugin can answer it with the `posts_pre_query` filter.
+	 *
+	 * @ticket 67268
+	 */
+	public function test_get_items_without_limit_answered_by_a_plugin() {
+		$post_ids = self::factory()->post->create_many( 3 );
+
+		add_filter(
+			'rest_post_query',
+			static function ( $args ) {
+				$args['posts_per_page'] = -1;
+				$args['nopaging']       = false;
+				return $args;
+			}
+		);
+
+		add_filter(
+			'posts_pre_query',
+			static function ( $posts, $query ) use ( $post_ids ) {
+				if ( 'post' !== $query->get( 'post_type' ) ) {
+					return $posts;
+				}
+				$query->found_posts = count( $post_ids );
+				return array_map( 'get_post', $post_ids );
+			},
+			10,
+			2
+		);
+
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/wp/v2/posts' ) );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertCount( 3, $response->get_data(), 'Every post should be returned.' );
+		$this->assertSame( 1, $response->get_headers()['X-WP-TotalPages'], 'There should be a single page.' );
+	}
+
+	/**
+	 * @ticket 67268
+	 * @dataProvider data_query_vars_without_limit
+	 *
+	 * @param array $query_vars Query vars that remove the limit.
+	 */
+	public function test_get_items_without_limit_has_no_second_page( $query_vars ) {
+		self::factory()->post->create_many( 3 );
+
+		add_filter(
+			'rest_post_query',
+			static function ( $args ) use ( $query_vars ) {
+				return array_merge( $args, $query_vars );
+			}
+		);
+
+		$request = new WP_REST_Request( 'GET', '/wp/v2/posts' );
+		$request->set_param( 'per_page', 2 );
+		$request->set_param( 'page', 2 );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertErrorResponse( 'rest_post_invalid_page_number', $response, 400 );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_query_vars_without_limit() {
+		return array(
+			'posts_per_page' => array( array( 'posts_per_page' => -1 ) ),
+			'nopaging'       => array( array( 'nopaging' => true ) ),
+		);
+	}
+
+	/**
 	 * Data provider intended to provide HTTP method names for testing GET and HEAD requests.
 	 *
 	 * @return array
