@@ -357,7 +357,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 
 			$enclosing = $stmts[ $index ] ?? null;
 			if ( null !== $enclosing && $this->may_write_before( $enclosing, $name ) ) {
-				return $this->get_unknown( $enclosing );
+				return $this->get_unknown( $enclosing ) . $appended;
 			}
 
 			for ( $i = $index - 1; $i >= 0; $i-- ) {
@@ -379,7 +379,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 
 				if ( $this->writes_variable( $stmt, $name, true ) ) {
 					// Something other than an append, which may replace the value.
-					return $this->get_unknown( $stmt );
+					return $this->get_unknown( $stmt ) . $appended;
 				}
 
 				if ( $this->writes_variable( $stmt, $name, false ) ) {
@@ -390,7 +390,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 		}
 
 		// The variable is not assigned in the function, so it is a parameter, global or the like.
-		return self::UNKNOWN;
+		return self::UNKNOWN . $appended;
 	}
 
 	/**

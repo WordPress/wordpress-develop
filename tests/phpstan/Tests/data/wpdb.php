@@ -473,6 +473,14 @@ function wp_tests_wpdb_result_clauses( wpdb $wpdb, bool $flag, int $author ): vo
 	}
 	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $comment" ) );
 
+	// Text appended to a variable whose value before that is not known is still seen.
+	$where = 'WHERE 1=1';
+	if ( $flag ) {
+		$where = 'WHERE 1=0';
+	}
+	$where .= " UNION SELECT post_title FROM $wpdb->posts";
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $where" ) );
+
 	// So does an expression that is not followed, like a ternary or a call, or the arguments of a conversion.
 	$query  = "SELECT ID FROM $wpdb->posts ";
 	$query .= $flag ? "UNION SELECT post_title FROM $wpdb->posts" : '';
@@ -497,6 +505,32 @@ function wp_tests_wpdb_result_clauses( wpdb $wpdb, bool $flag, int $author ): vo
 		$conditions .= $wpdb->prepare( ' AND post_author = %d', $author );
 	}
 	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $conditions" ) );
+}
+
+/**
+ * Text appended to a parameter, or to a variable an enclosing loop writes to, is seen after the unknown value.
+ *
+ * @param string[] $clauses Clauses.
+ */
+function wp_tests_wpdb_appended_to_unknown( wpdb $wpdb, bool $flag, string $where, string $order, string $limit, array $clauses ): void {
+	$where .= " UNION SELECT post_title FROM $wpdb->posts";
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $where" ) );
+
+	if ( $flag ) {
+		$order .= ' WITH ROLLUP';
+	}
+	assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts GROUP BY ID $order" ) );
+
+	$limit .= ' LIMIT 1';
+	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $limit" ) );
+
+	$union = " UNION SELECT post_title FROM $wpdb->posts";
+	foreach ( $clauses as $clause ) {
+		if ( $flag ) {
+			$clause .= $union;
+			assertType( 'list<non-empty-string|null>', $wpdb->get_col( "SELECT ID FROM $wpdb->posts $clause" ) );
+		}
+	}
 }
 
 /**
