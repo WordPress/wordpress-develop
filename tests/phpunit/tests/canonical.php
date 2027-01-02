@@ -243,7 +243,7 @@ class Tests_Canonical extends WP_Canonical_UnitTestCase {
 			array( '/?year=2008', '/2008/' ),
 
 			array( '/2012/13/', '/2012/' ),
-			array( '/2012/11/51/', '/2012/11/', 0, array( 'WP_Date_Query' ) ),
+			array( '/2012/11/51/', '/2012/11/' ),
 
 			// Authors.
 			array( '/?author=%d', '/author/canonical-author/' ),

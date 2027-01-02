@@ -801,7 +801,7 @@ class Tests_Query_Conditionals extends WP_UnitTestCase {
 	// '[0-9]{4}/[0-9]{1,2}/[0-9]{1,2}/[^/]+/attachment/([^/]+)/(feed|rdf|rss|rss2|atom)/?$' => 'index.php?attachment=$matches[1]&feed=$matches[2]',
 
 	/**
-	 * @expectedIncorrectUsage WP_Date_Query
+	 * @ticket 56311
 	 */
 	public function test_bad_dates() {
 		$this->go_to( '/2013/13/13/' );
@@ -809,6 +809,37 @@ class Tests_Query_Conditionals extends WP_UnitTestCase {
 
 		$this->go_to( '/2013/11/41/' );
 		$this->assertQueryTrue( 'is_404' );
+	}
+
+	/**
+	 * Out-of-range date values in the request URL should return a 404
+	 * without triggering a WP_Date_Query incorrect usage notice.
+	 *
+	 * @ticket 56311
+	 *
+	 * @dataProvider data_out_of_range_date_query_vars
+	 *
+	 * @param string $url Request URL.
+	 */
+	public function test_out_of_range_date_query_vars_in_url_return_404_without_notice( $url ) {
+		$this->go_to( $url );
+
+		$this->assertQueryTrue( 'is_404' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function data_out_of_range_date_query_vars() {
+		return array(
+			'week'   => array( '/?w=1234' ),
+			'day'    => array( '/?day=1234' ),
+			'hour'   => array( '/?hour=99' ),
+			'minute' => array( '/?minute=60' ),
+			'second' => array( '/?second=60' ),
+		);
 	}
 
 	public function test_post_type_archive_with_tax_query() {
