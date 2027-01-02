@@ -945,6 +945,7 @@
 			return;
 		}
 
+		t.lastRatioSelection = null;
 		t.iasapi = $image.imgAreaSelect({
 			parent: parent,
 			instance: true,
@@ -1449,15 +1450,16 @@
 	 * @memberof imageEdit
 	 *
 	 * @param {number} postid The post ID.
-	 * @param {number} n      The ratio to set.
+	 * @param {number} n      Unused. 0 for the ratio width field, 1 for the ratio height field.
 	 * @param {jQuery} el     The element containing the values.
 	 *
 	 * @return {void}
 	 */
 	setRatioSelection : function(postid, n, el) {
-		var sel, r, x = this.intval( $('#imgedit-crop-width-' + postid).val() ),
+		var sel, last, width, height, maxHeight,
+			x = this.intval( $('#imgedit-crop-width-' + postid).val() ),
 			y = this.intval( $('#imgedit-crop-height-' + postid).val() ),
-			h = $('#image-preview-' + postid).height();
+			sizer = this.hold.sizer;
 
 		if ( false === this.validateNumeric( el ) ) {
 			this.iasapi.setOptions({
@@ -1472,32 +1474,41 @@
 				aspectRatio: x + ':' + y
 			});
 
-			if ( sel = this.iasapi.getSelection(true) ) {
-				r = Math.ceil( sel.y1 + ( ( sel.x2 - sel.x1 ) / ( x / y ) ) );
+			sel = this.iasapi.getSelection( true );
 
-				if ( r > h ) {
-					r = h;
-					var errorMessage = __( 'Selected crop ratio exceeds the boundaries of the image. Try a different ratio.' );
-
-					$( '#imgedit-crop-' + postid )
-						.prepend( '<div class="notice notice-error" tabindex="-1" role="alert"><p>' + errorMessage + '</p></div>' );
-
-					wp.a11y.speak( errorMessage, 'assertive' );
-					if ( n ) {
-						$('#imgedit-crop-height-' + postid).val( '' );
-					} else {
-						$('#imgedit-crop-width-' + postid).val( '');
-					}
-				} else {
-					var error = $( '#imgedit-crop-' + postid ).find( '.notice-error' );
-					if ( 'undefined' !== typeof( error ) ) {
-						error.remove();
-					}
-				}
-
-				this.iasapi.setSelection( sel.x1, sel.y1, sel.x2, r );
-				this.iasapi.update();
+			if ( ! sel.width || ! sel.height ) {
+				return;
 			}
+
+			/*
+			 * This runs on every key press. If the selection is still the one set by the last
+			 * ratio, start again from the original one, so that partly typed ratios don't
+			 * make it smaller and smaller.
+			 */
+			last = this.lastRatioSelection;
+			if ( last && last.to.x1 === sel.x1 && last.to.y1 === sel.y1 && last.to.x2 === sel.x2 && last.to.y2 === sel.y2 ) {
+				sel = last.from;
+			}
+
+			// Keep the width and adjust the height. If that doesn't fit in the image, reduce the width.
+			width = sel.width;
+			height = Math.max( 1, Math.round( width * y / x ) );
+			maxHeight = $( '#image-preview-' + postid ).height() - sel.y1;
+
+			if ( height > maxHeight ) {
+				height = maxHeight;
+				width = Math.max( 1, Math.round( height * x / y ) );
+			}
+
+			this.iasapi.setSelection( sel.x1, sel.y1, sel.x1 + width, sel.y1 + height );
+			this.iasapi.update();
+
+			this.currentCropSelection = this.iasapi.getSelection( true );
+			this.lastRatioSelection = { from: sel, to: this.currentCropSelection };
+
+			$( '#imgedit-sel-width-' + postid ).val( Math.min( this.hold.w, this.round( width / sizer ) ) );
+			$( '#imgedit-sel-height-' + postid ).val( Math.min( this.hold.h, this.round( height / sizer ) ) );
+			this.setCropSelection( postid, this.currentCropSelection );
 		}
 	},
 
