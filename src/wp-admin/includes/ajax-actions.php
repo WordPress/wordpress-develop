@@ -1408,6 +1408,7 @@ function wp_ajax_replyto_comment( $action ) {
 	$counts = wp_count_comments();
 
 	$response_data['supplemental'] = array(
+		'parent_post_id'       => $comment->comment_post_ID,
 		'in_moderation'        => $counts->moderated,
 		'i18n_comments_text'   => sprintf(
 			/* translators: %s: Number of comments. */
@@ -1421,9 +1422,20 @@ function wp_ajax_replyto_comment( $action ) {
 		),
 	);
 
+	$total    = isset( $_POST['_total'] ) ? (int) $_POST['_total'] : 0;
+	$per_page = isset( $_POST['_per_page'] ) ? (int) $_POST['_per_page'] : 0;
+
+	if ( $total >= 0 && $per_page > 0 ) {
+		$new_total = $total + 1;
+		$response_data['supplemental']['total']            = $new_total;
+		/* translators: %s: Number of comments. */
+		$response_data['supplemental']['total_items_i18n'] = sprintf( _n( '%s item', '%s items', $new_total ), number_format_i18n( $new_total ) );
+		$response_data['supplemental']['total_pages']      = (int) ceil( $new_total / $per_page );
+		$response_data['supplemental']['total_pages_i18n'] = number_format_i18n( (int) ceil( $new_total / $per_page ) );
+	}
+
 	if ( $comment_auto_approved ) {
 		$response_data['supplemental']['parent_approved'] = $parent->comment_ID;
-		$response_data['supplemental']['parent_post_id']  = $parent->comment_post_ID;
 	}
 
 	$response = new WP_Ajax_Response();
