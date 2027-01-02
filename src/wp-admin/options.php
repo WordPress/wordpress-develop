@@ -266,7 +266,13 @@ if ( 'update' === $action ) { // We are saving settings sent from a settings pag
 		if ( is_multisite() && ! current_user_can( 'manage_network_options' ) ) {
 			wp_die( __( 'Sorry, you are not allowed to modify unregistered settings for this site.' ) );
 		}
-		$options = isset( $_POST['page_options'] ) ? explode( ',', wp_unslash( $_POST['page_options'] ) ) : null;
+		$options = isset( $_POST['page_options'] ) ? wp_unslash( $_POST['page_options'] ) : null;
+
+		if ( is_string( $options ) ) {
+			$options = explode( ',', $options );
+		} elseif ( is_array( $options ) ) {
+			$options = array_filter( $options, 'is_string' );
+		}
 	} else {
 		$options = $allowed_options[ $option_page ];
 	}

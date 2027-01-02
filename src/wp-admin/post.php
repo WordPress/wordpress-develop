@@ -96,6 +96,13 @@ switch ( $action ) {
 		$_POST['comment_status'] = get_default_comment_status( $post->post_type );
 		$_POST['ping_status']    = get_default_comment_status( $post->post_type, 'pingback' );
 
+		// Treat a missing or non-string title or content as empty, so it is not saved as is.
+		foreach ( array( 'post_title', 'content' ) as $quickdraft_field ) {
+			if ( ! isset( $_POST[ $quickdraft_field ] ) || ! is_string( $_POST[ $quickdraft_field ] ) ) {
+				$_POST[ $quickdraft_field ] = '';
+			}
+		}
+
 		$quickdraft_post_title   = trim( $_POST['post_title'] );
 		$quickdraft_post_content = trim( $_POST['content'] );
 
