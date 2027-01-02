@@ -2,6 +2,8 @@
 
 How to design with Ipsum: what each preset is for, how the theme uses it, and what the style variations, templates, parts and block styles give you. [Writing patterns](#writing-patterns) covers what a new pattern needs. [AGENTS.md](AGENTS.md) covers working on the theme's files.
 
+This file describes Ipsum as it ships. On a site that uses Ipsum, the `ipsum/get-design-guide` ability gives the design as it is now, with the site's own changes. Make those changes in the Site Editor or a child theme, not in the theme's files.
+
 ## Ipsum
 
 Ipsum is the default theme for WordPress 7.2: a block theme built around blogging, which its readme calls a blank canvas. Each palette is a background and a text ink in a few strengths, plus an accent the theme uses once.
