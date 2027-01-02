@@ -519,6 +519,7 @@ function wp_register_layout_support( $block_type ) {
  * @since 6.6.0 Removed duplicated selector from layout styles.
  *              Enabled negative margins for alignfull children of blocks with custom padding.
  * @since 7.1.0 Added options array with options to process responsive styles.
+ * @since 7.3.0 Custom padding on constrained layouts replaces root padding on the layout container.
  * @access private
  *
  * @param string                         $selector                      CSS selector.
@@ -675,6 +676,11 @@ function wp_get_layout_style( $selector, $layout, $has_block_gap_support = false
 			/*
 			 * Handle negative margins for alignfull children of blocks with custom padding set.
 			 * They're added separately because padding might only be set on one side.
+			 *
+			 * Custom padding replaces root padding, so root padding is also removed from the
+			 * layout container. This matters for blocks such as Cover, where the custom padding
+			 * is on the outer wrapper and the layout container is an inner element. Where both
+			 * are the same element, the inline custom padding takes precedence over this rule.
 			 */
 			if ( isset( $block_spacing_values['declarations']['padding-right'] ) ) {
 				$padding_right = $block_spacing_values['declarations']['padding-right'];
@@ -686,6 +692,10 @@ function wp_get_layout_style( $selector, $layout, $has_block_gap_support = false
 					'selector'     => "$selector > .alignfull",
 					'declarations' => array( 'margin-right' => "calc($padding_right * -1)" ),
 				);
+				$layout_styles[] = array(
+					'selector'     => "$selector.has-global-padding",
+					'declarations' => array( 'padding-right' => '0' ),
+				);
 			}
 			if ( isset( $block_spacing_values['declarations']['padding-left'] ) ) {
 				$padding_left = $block_spacing_values['declarations']['padding-left'];
@@ -696,6 +706,10 @@ function wp_get_layout_style( $selector, $layout, $has_block_gap_support = false
 				$layout_styles[] = array(
 					'selector'     => "$selector > .alignfull",
 					'declarations' => array( 'margin-left' => "calc($padding_left * -1)" ),
+				);
+				$layout_styles[] = array(
+					'selector'     => "$selector.has-global-padding",
+					'declarations' => array( 'padding-left' => '0' ),
 				);
 			}
 		}

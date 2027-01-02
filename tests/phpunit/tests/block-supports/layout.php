@@ -1406,6 +1406,57 @@ class Tests_Block_Supports_Layout extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that custom padding on a constrained layout replaces root padding on the
+	 * layout container, only on the sides where custom padding is set.
+	 *
+	 * @ticket 62810
+	 * @covers ::wp_get_layout_style
+	 *
+	 * @dataProvider data_wp_get_layout_style_custom_padding_replaces_root_padding
+	 *
+	 * @param array  $padding         Custom block padding.
+	 * @param string $expected_output Expected layout styles.
+	 */
+	public function test_wp_get_layout_style_custom_padding_replaces_root_padding( $padding, $expected_output ) {
+		$layout_styles = wp_get_layout_style(
+			'.wp-layout',
+			array( 'type' => 'constrained' ),
+			false,
+			null,
+			false,
+			'0.5em',
+			array( 'padding' => $padding )
+		);
+
+		$this->assertSame( $expected_output, $layout_styles );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_wp_get_layout_style_custom_padding_replaces_root_padding() {
+		return array(
+			'zero padding on both sides' => array(
+				'padding'         => array(
+					'right' => '0',
+					'left'  => '0',
+				),
+				'expected_output' => '.wp-layout > .alignfull{margin-right:calc(0px * -1);margin-left:calc(0px * -1);}.wp-layout.has-global-padding{padding-right:0;padding-left:0;}',
+			),
+			'padding on the left only'   => array(
+				'padding'         => array( 'left' => '20px' ),
+				'expected_output' => '.wp-layout > .alignfull{margin-left:calc(20px * -1);}.wp-layout.has-global-padding{padding-left:0;}',
+			),
+			'no horizontal padding'      => array(
+				'padding'         => array( 'top' => '20px' ),
+				'expected_output' => '',
+			),
+		);
+	}
+
+	/**
 	 * Tests that a constrained layout with non-string contentSize/wideSize/justifyContent
 	 * values (e.g. from hand-edited, imported, or AI-generated content) does not cause a
 	 * fatal error in the explode() calls.
