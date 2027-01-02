@@ -66,9 +66,13 @@ abstract class WP_Abilities_Settings_UnitTestCase extends WP_UnitTestCase {
 		self::$registered_settings_backup = $wp_registered_settings;
 		self::$allowed_options_backup     = $new_allowed_options;
 		$rest_api_init_count              = $wp_actions['rest_api_init'] ?? null;
-		$wp_registered_settings           = array();
-		unset( $wp_actions['rest_api_init'] );
 
+		// Initialize the registries before manually firing their registration actions.
+		wp_get_abilities();
+
+		$wp_registered_settings = array();
+		unset( $wp_actions['rest_api_init'] );
+		remove_action( 'wp_registered_setting', array( WP_Abilities_Settings::class, 'check_late_registration' ) );
 		static::register_test_settings();
 
 		// Temporarily remove the unhook functions so we can register core abilities.
@@ -87,6 +91,7 @@ abstract class WP_Abilities_Settings_UnitTestCase extends WP_UnitTestCase {
 		 */
 		remove_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
 		remove_action( 'wp_abilities_api_init', 'wp_register_core_abilities' );
+		remove_action( 'wp_registered_setting', array( WP_Abilities_Settings::class, 'check_late_registration' ) );
 		add_action( 'wp_abilities_api_categories_init', '_unhook_core_ability_categories_registration', 1 );
 		add_action( 'wp_abilities_api_init', '_unhook_core_abilities_registration', 1 );
 		if ( null !== $rest_api_init_count ) {
@@ -115,6 +120,14 @@ abstract class WP_Abilities_Settings_UnitTestCase extends WP_UnitTestCase {
 		global $wp_registered_settings, $new_allowed_options;
 		$wp_registered_settings = self::$registered_settings_backup;
 		$new_allowed_options    = self::$allowed_options_backup;
+	}
+
+	/**
+	 * Lets tests add settings before calling register_ability() to capture them.
+	 */
+	public function set_up(): void {
+		parent::set_up();
+		remove_action( 'wp_registered_setting', array( WP_Abilities_Settings::class, 'check_late_registration' ) );
 	}
 
 	/**
