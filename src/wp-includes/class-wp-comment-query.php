@@ -740,7 +740,8 @@ class WP_Comment_Query {
 			if ( $offset ) {
 				$limits = 'LIMIT ' . $offset . ',' . $number;
 			} else {
-				$limits = 'LIMIT ' . ( $number * ( $paged - 1 ) ) . ',' . $number;
+				// `absint()` keeps an offset too large for an integer in range, as `WP_Query` does.
+				$limits = 'LIMIT ' . absint( $number * ( $paged - 1 ) ) . ',' . $number;
 			}
 		}
 
