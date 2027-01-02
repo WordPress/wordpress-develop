@@ -694,7 +694,7 @@ li#wp-admin-bar-menu-toggle {
 	.auto-fold #adminmenuback,
 	.auto-fold #adminmenuwrap {
 		position: absolute;
-		width: 190px;
+		width: 16em;
 		z-index: 100;
 	}
 
