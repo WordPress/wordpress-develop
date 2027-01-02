@@ -1396,9 +1396,9 @@ function wp_get_random_content_post_types( WP_Query $query ): array {
  *     );
  *
  * Only randomable post types and published posts without a password are eligible.
- * The number and order of posts are enforced by {@see wp_random_content_post_limits()} and
- * {@see wp_random_content_posts_orderby()}, so callbacks modifying them on archives do not
- * affect the selection.
+ * The number and order of posts are enforced by {@see wp_random_content_post_limits()},
+ * {@see wp_random_content_posts_orderby()} and {@see wp_random_content_posts_clauses()}, so
+ * callbacks modifying them on archives do not affect the selection.
  *
  * The random post IDs the post is selected from are stored in the `random_sample_ids`
  * query variable, see {@see wp_get_random_content_sample_ids()}.
@@ -1421,6 +1421,8 @@ function wp_random_content_pre_get_posts( $query ): void {
 	$query->set( 'random_sample_ids', wp_get_random_content_sample_ids() );
 	$query->set( 'ignore_sticky_posts', true );
 	$query->set( 'no_found_rows', true );
+	// The results are never read from the cache, as the query is always short-circuited.
+	$query->set( 'cache_results', false );
 	$query->set( 'update_post_meta_cache', false );
 	$query->set( 'update_post_term_cache', false );
 	// The order and number of posts are enforced by filters, which a suppressed query skips.
@@ -1566,6 +1568,34 @@ function wp_random_content_post_limits( $limits, WP_Query $query ): string {
 }
 
 /**
+ * Removes the order and limit added to the clauses of the random content query.
+ *
+ * The {@see 'posts_clauses'} filter runs after the {@see 'posts_orderby'} and
+ * {@see 'post_limits'} filters, so its callbacks can add an order or limit again. Either
+ * would make the query selecting a pool of posts invalid, as it adds its own, see
+ * {@see wp_random_content_posts_pre_query()}.
+ *
+ * Added to the {@see 'posts_clauses'} filter by {@see WP::handle_random()} while the random
+ * content query runs.
+ *
+ * @since 7.2.1
+ *
+ * @param string[] $clauses The clauses of the query.
+ * @param WP_Query $query   The WP_Query instance.
+ * @return string[] The clauses of the query.
+ */
+function wp_random_content_posts_clauses( $clauses, WP_Query $query ): array {
+	$clauses = (array) $clauses;
+
+	if ( wp_is_random_content_query( $query ) ) {
+		$clauses['orderby'] = '';
+		$clauses['limits']  = '';
+	}
+
+	return $clauses;
+}
+
+/**
  * Limits the random content query to selecting post IDs.
  *
  * Added to the {@see 'posts_fields'} filter by {@see WP::handle_random()} while the random
@@ -1609,7 +1639,7 @@ function wp_random_content_posts_fields( $fields, WP_Query $query ): string {
  *
  * The pool is selected without excluding password protected posts, which are skipped
  * when the post is selected from it, so the database can read the eligible posts from
- * an index rather than reading each post in full.
+ * an index rather than reading each post in full. It is not stored if the query fails.
  *
  * Only one request selects the pool at a time. Once the pool is 10 minutes old, the
  * first request to need it selects the next pool and, until it has, other requests
@@ -1669,7 +1699,15 @@ function wp_random_content_posts_pre_query( $posts, WP_Query $query ) {
 	$select_post = static function ( array $post_ids ) use ( $post_types ): ?WP_Post {
 		shuffle( $post_ids );
 
-		foreach ( $post_ids as $post_id ) {
+		foreach ( $post_ids as $index => $post_id ) {
+			/*
+			 * Once a post has been skipped, as it is not eligible, load the following
+			 * posts in batches rather than with a query for each post.
+			 */
+			if ( $index > 0 && 1 === $index % 100 ) {
+				_prime_post_caches( array_map( 'intval', array_slice( $post_ids, $index, 100 ) ), false, false );
+			}
+
 			$post = get_post( (int) $post_id );
 
 			if (
@@ -1768,8 +1806,22 @@ function wp_random_content_posts_pre_query( $posts, WP_Query $query ) {
 	}
 
 	// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- The request is prepared by WP_Query::get_posts().
-	$pool = array_map( 'intval', $wpdb->get_col( $request . ' ORDER BY RAND() LIMIT 1000' ) );
-	$post = $select_post( $pool );
+	$pool       = array_map( 'intval', $wpdb->get_col( $request . ' ORDER BY RAND() LIMIT 1000' ) );
+	$last_error = $wpdb->last_error;
+	$post       = $select_post( $pool );
+
+	// A failed query is not an archive without eligible posts, so it is not cached.
+	if ( '' !== $last_error ) {
+		if ( $has_lock ) {
+			wp_cache_delete( $lock_key, 'random-content' );
+		}
+
+		if ( null === $post && null !== $stale_pool ) {
+			$post = $select_post( $stale_pool );
+		}
+
+		return null === $post ? array() : array( $post );
+	}
 
 	/*
 	 * A pool of fewer than 1,000 posts is the whole archive. If none of its posts are
