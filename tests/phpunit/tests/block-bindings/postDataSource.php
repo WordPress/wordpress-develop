@@ -547,6 +547,11 @@ class Tests_Block_Bindings_Post_Data_Source extends WP_UnitTestCase {
 	public function test_register_source_already_registered_triggers_doing_it_wrong() {
 		$this->setExpectedIncorrectUsage( 'WP_Block_Bindings_Registry::register' );
 
+		$original = get_block_bindings_source( 'core/post-data' );
+		$this->assertInstanceOf( WP_Block_Bindings_Source::class, $original, 'The source should be registered before the test.' );
+
 		_register_block_bindings_post_data_source();
+
+		$this->assertSame( $original, get_block_bindings_source( 'core/post-data' ), 'The registered source should not be replaced.' );
 	}
 }
