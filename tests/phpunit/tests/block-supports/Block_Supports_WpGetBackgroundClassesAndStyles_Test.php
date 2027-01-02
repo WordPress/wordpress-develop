@@ -9,6 +9,7 @@ class Block_Supports_WpGetBackgroundClassesAndStyles_Test extends WP_UnitTestCas
 	 * Tests that background classes and styles are generated from block attributes.
 	 *
 	 * @ticket 66269
+	 * @ticket 65738
 	 *
 	 * @dataProvider data_get_background_classes_and_styles
 	 *
@@ -16,7 +17,15 @@ class Block_Supports_WpGetBackgroundClassesAndStyles_Test extends WP_UnitTestCas
 	 * @param array $expected         Expected classes and styles.
 	 */
 	public function test_get_background_classes_and_styles( $block_attributes, $expected ) {
-		$this->assertSame( $expected, wp_get_background_classes_and_styles( $block_attributes ) );
+		$actual = wp_get_background_classes_and_styles( $block_attributes );
+
+		// A declaration list is compared by its declarations.
+		if ( isset( $expected['style'], $actual['style'] ) ) {
+			$this->assertEqualStyleAttribute( $expected['style'], $actual['style'] );
+			unset( $expected['style'], $actual['style'] );
+		}
+
+		$this->assertSame( $expected, $actual );
 	}
 
 	/**
