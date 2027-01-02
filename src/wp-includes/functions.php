@@ -4099,6 +4099,8 @@ function wp_die( $message = '', $title = '', $args = array() ) {
  * you can override this using the {@see 'wp_die_handler'} filter in wp_die().
  *
  * @since 3.0.0
+ * @since 7.3.0 The back link no longer uses a `javascript:` URL, so that it can work under a
+ *              Content Security Policy which relies on nonces.
  * @access private
  *
  * @param string|WP_Error $message Error message or WP_Error object.
@@ -4137,7 +4139,26 @@ function _default_wp_die_handler( $message, $title = '', $args = array() ) {
 
 	if ( isset( $parsed_args['back_link'] ) && $parsed_args['back_link'] ) {
 		$back_text = $have_gettext ? __( '&laquo; Back' ) : '&laquo; Back';
-		$message  .= "\n<p><a href='javascript:history.back()'>$back_text</a></p>";
+		$message  .= "\n<p><a href='#'>$back_text</a></p>\n";
+
+		/*
+		 * The link is wired up in a script, because a `javascript:` URL cannot carry a nonce
+		 * and so is blocked by a Content Security Policy that disallows 'unsafe-inline'.
+		 */
+		// language=JavaScript
+		$back_script = <<<'JS'
+			document.currentScript.previousElementSibling.querySelector( 'a' ).addEventListener( 'click', ( event ) => {
+				event.preventDefault();
+				history.back();
+			} );
+			JS;
+
+		// This function may run before the script API is loaded.
+		if ( function_exists( 'wp_get_inline_script_tag' ) && class_exists( 'WP_HTML_Tag_Processor' ) ) {
+			$message .= wp_get_inline_script_tag( $back_script );
+		} else {
+			$message .= "<script>\n$back_script\n</script>\n";
+		}
 	}
 
 	if ( ! did_action( 'admin_head' ) ) :
