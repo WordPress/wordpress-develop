@@ -980,6 +980,10 @@ function do_enclose( $content, $post ) {
 				$type          = $headers['Content-Type'] ?? '';
 				$allowed_types = array( 'video', 'audio' );
 
+				if ( is_array( $type ) ) {
+					$type = reset( $type );
+				}
+
 				// Check to see if we can figure out the mime type from the extension.
 				$url_parts = parse_url( $url );
 				if ( false !== $url_parts && ! empty( $url_parts['path'] ) ) {
