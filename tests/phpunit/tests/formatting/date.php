@@ -247,4 +247,40 @@ class Tests_Formatting_Date extends WP_UnitTestCase {
 			),
 		);
 	}
+
+	/**
+	 * Tests that common ISO 8601 date and time formats are parsed.
+	 *
+	 * @ticket 16495
+	 *
+	 * @dataProvider data_iso8601_to_datetime_formats
+	 *
+	 * @covers ::iso8601_to_datetime
+	 *
+	 * @param string $date_string ISO 8601 date string.
+	 * @param string $expected    Expected UTC date in MySQL format.
+	 */
+	public function test_iso8601_to_datetime_formats( $date_string, $expected ) {
+		$this->assertSame( $expected, iso8601_to_datetime( $date_string, 'gmt' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_iso8601_to_datetime_formats() {
+		return array(
+			'basic format, UTC designator'          => array( '20130809T003138Z', '2013-08-09 00:31:38' ),
+			'extended format, UTC designator'       => array( '2013-08-09T00:31:38Z', '2013-08-09 00:31:38' ),
+			'extended format, positive offset'      => array( '2013-08-09T02:31:38+02:00', '2013-08-09 00:31:38' ),
+			'extended format, negative offset'      => array( '2013-08-08T19:31:38-05:00', '2013-08-09 00:31:38' ),
+			'extended format, offset without colon' => array( '2013-08-09T02:31:38+0200', '2013-08-09 00:31:38' ),
+			'fractional seconds, UTC designator'    => array( '2013-08-09T00:31:38.123Z', '2013-08-09 00:31:38' ),
+			'fractional seconds, offset'            => array( '2013-08-09T02:31:38.5+02:00', '2013-08-09 00:31:38' ),
+			'basic format, fractional seconds'      => array( '20130809T003138.25Z', '2013-08-09 00:31:38' ),
+			'comma decimal separator'               => array( '2013-08-09T00:31:38,5Z', '2013-08-09 00:31:38' ),
+			'basic format, comma decimal separator' => array( '20130809T023138,5+0200', '2013-08-09 00:31:38' ),
+		);
+	}
 }
