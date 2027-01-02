@@ -1991,33 +1991,41 @@ function wp_localize_jquery_ui_datepicker() {
 	}
 
 	// Convert the PHP date format into jQuery UI's format.
-	$datepicker_date_format = str_replace(
-		array(
-			'd',
-			'j',
-			'l',
-			'z', // Day.
-			'F',
-			'M',
-			'n',
-			'm', // Month.
-			'Y',
-			'y', // Year.
-		),
-		array(
-			'dd',
-			'd',
-			'DD',
-			'o',
-			'MM',
-			'M',
-			'm',
-			'mm',
-			'yy',
-			'y',
-		),
-		get_option( 'date_format' )
+	$format_map = array(
+		'd' => 'dd',
+		'j' => 'd',
+		'l' => 'DD',
+		'z' => 'o', // Day.
+		'F' => 'MM',
+		'M' => 'M',
+		'n' => 'm',
+		'm' => 'mm', // Month.
+		'Y' => 'yy',
+		'y' => 'y', // Year.
 	);
+
+	$date_format            = get_option( 'date_format' );
+	$datepicker_date_format = '';
+	$literal                = '';
+
+	for ( $i = 0, $length = strlen( $date_format ); $i < $length; $i++ ) {
+		if ( '\\' === $date_format[ $i ] && $i + 1 < $length ) {
+			++$i;
+			$literal .= "'" === $date_format[ $i ] ? "''" : $date_format[ $i ];
+			continue;
+		}
+
+		if ( '' !== $literal ) {
+			$datepicker_date_format .= "'" . $literal . "'";
+			$literal                 = '';
+		}
+
+		$datepicker_date_format .= $format_map[ $date_format[ $i ] ] ?? $date_format[ $i ];
+	}
+
+	if ( '' !== $literal ) {
+		$datepicker_date_format .= "'" . $literal . "'";
+	}
 
 	$datepicker_defaults = wp_json_encode(
 		array(
