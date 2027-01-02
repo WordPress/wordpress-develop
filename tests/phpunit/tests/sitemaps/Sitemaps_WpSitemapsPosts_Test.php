@@ -536,6 +536,33 @@ class Sitemaps_WpSitemapsPosts_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that counting the sitemap pages fetches a single ID rather than a full page of IDs.
+	 *
+	 * @ticket 67215
+	 *
+	 * @covers WP_Sitemaps_Posts::get_max_num_pages
+	 */
+	public function test_get_max_num_pages_fetches_a_single_id() {
+		self::factory()->post->create_many( 5 );
+
+		$this->limit_sitemaps_to_two_urls();
+
+		$limits = array();
+		add_filter(
+			'post_limits',
+			static function ( $limit ) use ( &$limits ) {
+				$limits[] = $limit;
+				return $limit;
+			}
+		);
+
+		$posts_provider = new WP_Sitemaps_Posts();
+
+		$this->assertSame( 3, $posts_provider->get_max_num_pages( 'post' ), 'The page count should be unchanged.' );
+		$this->assertSame( array( 'LIMIT 0, 1' ), $limits, 'Only one ID should be fetched to count the pages.' );
+	}
+
+	/**
 	 * Tests that there are no sitemap pages without an object subtype.
 	 *
 	 * @ticket 65819
