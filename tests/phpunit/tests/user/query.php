@@ -1658,6 +1658,76 @@ class Tests_User_Query extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 38851
+	 * @group ms-required
+	 */
+	public function test_blog_id_zero_should_include_users_without_a_role_on_any_site() {
+		$user_id = self::factory()->user->create();
+		remove_user_from_blog( $user_id, get_current_blog_id() );
+
+		$current_site_users = get_users( array( 'fields' => 'ID' ) );
+		$network_users      = get_users(
+			array(
+				'blog_id' => 0,
+				'fields'  => 'ID',
+			)
+		);
+
+		$this->assertNotContains( (string) $user_id, $current_site_users, 'The user should not be in the current site results.' );
+		$this->assertContains( (string) $user_id, $network_users, 'The user should be in the network results.' );
+	}
+
+	/**
+	 * @ticket 38851
+	 * @group ms-required
+	 */
+	public function test_blog_id_zero_should_include_users_from_all_sites() {
+		$sites    = self::factory()->blog->create_many( 2 );
+		$user_ids = self::factory()->user->create_many( 2 );
+
+		foreach ( $user_ids as $index => $user_id ) {
+			remove_user_from_blog( $user_id, get_current_blog_id() );
+			add_user_to_blog( $sites[ $index ], $user_id, 'author' );
+		}
+
+		$current_site_users = get_users( array( 'fields' => 'ID' ) );
+		$network_users      = get_users(
+			array(
+				'blog_id' => 0,
+				'fields'  => 'ID',
+			)
+		);
+
+		foreach ( $user_ids as $user_id ) {
+			$this->assertNotContains( (string) $user_id, $current_site_users );
+			$this->assertContains( (string) $user_id, $network_users );
+		}
+	}
+
+	/**
+	 * @ticket 38851
+	 */
+	public function test_blog_id_zero_should_ignore_role_and_capability_arguments() {
+		$by_role = get_users(
+			array(
+				'blog_id' => 0,
+				'role'    => 'editor',
+				'fields'  => 'ID',
+			)
+		);
+		$by_cap  = get_users(
+			array(
+				'blog_id'    => 0,
+				'capability' => 'edit_others_posts',
+				'fields'     => 'ID',
+			)
+		);
+
+		$this->assertContains( (string) self::$author_ids[0], $by_role, 'The role argument should be ignored.' );
+		$this->assertContains( (string) self::$author_ids[0], $by_cap, 'The capability argument should be ignored.' );
+	}
+
+	/**
 	 * @ticket 22212
 	 * @ticket 21119
 	 * @group ms-required
