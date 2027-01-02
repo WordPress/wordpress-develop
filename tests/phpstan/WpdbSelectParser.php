@@ -781,16 +781,22 @@ final class WpdbSelectParser {
 	 * This is not so after a number, as in `SELECT 1. FROM`.
 	 *
 	 * @param string $query Query.
-	 * @return list<array{ text: string, offset: int }>|null Tokens, or null if the query has a comment.
+	 * @return list<array{ text: string, offset: int }>|null Tokens, or null if the query has a comment or
+	 *                                                       cannot be split.
 	 * @phpstan-return list<Token>|null
 	 */
 	private static function tokenize( string $query ): ?array {
-		preg_match_all(
+		$result = preg_match_all(
 			'/\s+|--|#|\/\*|\'(?:[^\'\\\\]|\\\\.|\'\')*\'|"(?:[^"\\\\]|\\\\.|"")*"|`[^`]*`|(?:[\w$]|\{[^{}]*\})*\{wpdb:\w+\}(?:[\w$]|\{[^{}]*\})*|\{[^{}]*\}|[\w$]+|<=>|[<>!]=|<>|\|\||&&|./s',
 			$query,
 			$matches,
 			PREG_OFFSET_CAPTURE
 		);
+
+		// A string of thousands of characters may exceed a limit of PCRE, leaving the rest of the query unread.
+		if ( false === $result ) {
+			return null;
+		}
 
 		$tokens          = array();
 		$previous        = '';
