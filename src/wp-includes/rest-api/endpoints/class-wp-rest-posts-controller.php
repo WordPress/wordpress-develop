@@ -1305,7 +1305,7 @@ class WP_REST_Posts_Controller extends WP_REST_Controller {
 		if ( ! empty( $schema['properties']['title'] ) && isset( $request['title'] ) ) {
 			if ( is_string( $request['title'] ) ) {
 				$prepared_post->post_title = $request['title'];
-			} elseif ( ! empty( $request['title']['raw'] ) ) {
+			} elseif ( isset( $request['title']['raw'] ) ) {
 				$prepared_post->post_title = $request['title']['raw'];
 			}
 		}

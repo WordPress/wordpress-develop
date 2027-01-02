@@ -1700,4 +1700,83 @@ class Tests_Post_wpInsertPost extends WP_UnitTestCase {
 			remove_action( 'added_post_meta', $observer, 20 );
 		}
 	}
+
+	/**
+	 * Tests that the string '0' is not treated as empty content.
+	 *
+	 * @ticket 67233
+	 *
+	 * @dataProvider data_zero_is_not_empty_content
+	 *
+	 * @param string $field Post field set to '0'.
+	 */
+	public function test_zero_is_not_empty_content( $field ) {
+		$post_id = wp_insert_post( array( $field => '0' ), true );
+
+		$this->assertIsInt( $post_id, 'A post whose only text is "0" should be created.' );
+		$this->assertSame( '0', get_post( $post_id )->$field, "The {$field} should be saved as \"0\"." );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_zero_is_not_empty_content() {
+		return array(
+			'post_title'   => array( 'post_title' ),
+			'post_content' => array( 'post_content' ),
+			'post_excerpt' => array( 'post_excerpt' ),
+		);
+	}
+
+	/**
+	 * Tests that empty values are still rejected as empty content.
+	 *
+	 * @ticket 67233
+	 *
+	 * @dataProvider data_empty_values_are_empty_content
+	 *
+	 * @param mixed $value Value for the title, content and excerpt.
+	 */
+	public function test_empty_values_are_empty_content( $value ) {
+		$result = wp_insert_post(
+			array(
+				'post_title'   => $value,
+				'post_content' => $value,
+				'post_excerpt' => $value,
+			),
+			true
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'empty_content', $result->get_error_code() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_empty_values_are_empty_content() {
+		return array(
+			'empty string' => array( '' ),
+			'false'        => array( false ),
+		);
+	}
+
+	/**
+	 * Tests that two posts titled "0" get different slugs.
+	 *
+	 * @ticket 67233
+	 *
+	 * @covers ::wp_unique_post_slug
+	 */
+	public function test_posts_titled_zero_get_unique_slugs() {
+		$post_1 = self::factory()->post->create_and_get( array( 'post_title' => '0' ) );
+		$post_2 = self::factory()->post->create_and_get( array( 'post_title' => '0' ) );
+
+		$this->assertSame( '0', $post_1->post_name, 'The first post should get the slug "0".' );
+		$this->assertSame( '0-2', $post_2->post_name, 'The second post should get a unique slug.' );
+	}
 }
