@@ -1807,4 +1807,40 @@ class WP_Test_REST_Widgets_Controller extends WP_Test_REST_Controller_Testcase {
 
 		return $data;
 	}
+
+	/**
+	 * @ticket 60559
+	 */
+	public function test_get_items_show_in_rest_does_not_change_stored_widgets() {
+		global $sidebars_widgets;
+
+		$this->setup_widgets(
+			'text',
+			array(
+				1 => array( 'text' => 'Custom text test' ),
+				2 => array( 'text' => 'Lost text test' ),
+			)
+		);
+		$this->setup_sidebar(
+			'sidebar-1',
+			array(
+				'name'         => 'Test sidebar',
+				'show_in_rest' => true,
+			)
+		);
+
+		$sidebars_widgets = array(
+			'wp_inactive_widgets' => array(),
+			'sidebar-1'           => array( 'text-1' ),
+			'unregistered-area'   => array( 'text-2' ),
+		);
+		update_option( 'sidebars_widgets', $sidebars_widgets );
+		wp_set_current_user( 0 );
+
+		$request  = new WP_REST_Request( 'GET', '/wp/v2/widgets' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $sidebars_widgets, get_option( 'sidebars_widgets' ) );
+	}
 }
