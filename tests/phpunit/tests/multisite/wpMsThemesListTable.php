@@ -122,4 +122,81 @@ class Tests_Multisite_wpMsThemesListTable extends WP_UnitTestCase {
 
 		$this->assertSame( $expected, $actual );
 	}
+
+	/**
+	 * Tests that themes are sorted by name in the requested order.
+	 *
+	 * @ticket 67259
+	 *
+	 * @covers WP_MS_Themes_List_Table::prepare_items
+	 *
+	 * @dataProvider data_themes_are_sorted_by_name_in_the_requested_order
+	 *
+	 * @param array<string, string> $request  Sorting parameters of the request.
+	 * @param string[]              $expected Expected theme names, in order.
+	 */
+	public function test_themes_are_sorted_by_name_in_the_requested_order( $request, $expected ) {
+		global $orderby, $order;
+
+		$all_themes = wp_get_themes();
+		$themes     = array_intersect_key( $all_themes, array_flip( array( 'default', 'sandbox', 'stylesheetonly' ) ) );
+		$this->assertCount( 3, $themes, 'The test themes should be available.' );
+
+		add_filter(
+			'all_themes',
+			static function () use ( $themes ) {
+				return $themes;
+			}
+		);
+
+		$orderby_backup = $orderby;
+		$order_backup   = $order;
+		$_REQUEST       = $request;
+
+		$this->table->prepare_items();
+
+		$orderby = $orderby_backup;
+		$order   = $order_backup;
+
+		$names = array();
+		foreach ( $this->table->items as $theme ) {
+			$names[] = $theme->get( 'Name' );
+		}
+
+		$this->assertSame( $expected, $names );
+	}
+
+	/**
+	 * Data provider for test_themes_are_sorted_by_name_in_the_requested_order().
+	 *
+	 * @return array<string, array{ request: array<string, string>, expected: string[] }>
+	 */
+	public static function data_themes_are_sorted_by_name_in_the_requested_order() {
+		$ascending = array( 'Sandbox', 'Stylesheet Only', 'WordPress Default' );
+
+		return array(
+			'no sorting'         => array(
+				'request'  => array(),
+				'expected' => $ascending,
+			),
+			'name without order' => array(
+				'request'  => array( 'orderby' => 'name' ),
+				'expected' => $ascending,
+			),
+			'name, ascending'    => array(
+				'request'  => array(
+					'orderby' => 'name',
+					'order'   => 'asc',
+				),
+				'expected' => $ascending,
+			),
+			'name, descending'   => array(
+				'request'  => array(
+					'orderby' => 'name',
+					'order'   => 'desc',
+				),
+				'expected' => array_reverse( $ascending ),
+			),
+		);
+	}
 }
