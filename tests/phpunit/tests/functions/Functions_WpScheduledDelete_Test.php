@@ -141,6 +141,27 @@ class Functions_WpScheduledDelete_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the comment count of a post includes the comments that are restored.
+	 *
+	 * @ticket 66809
+	 */
+	public function test_wp_scheduled_delete_updates_the_comment_count_after_restoring_comments() {
+		$post_id = self::factory()->post->create();
+		self::factory()->comment->create_many( 2, array( 'comment_post_ID' => $post_id ) );
+		wp_trash_post( $post_id );
+		update_post_meta( $post_id, '_wp_trash_meta_time', time() - ( DAY_IN_SECONDS * EMPTY_TRASH_DAYS + 1 ) );
+		wp_publish_post( $post_id );
+
+		// A new comment updates the count while the other comments are still in the Trash.
+		self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
+		$this->assertSame( '1', get_comments_number( $post_id ), 'Only the new comment should be counted before the others are restored.' );
+
+		wp_scheduled_delete();
+
+		$this->assertSame( '3', get_comments_number( $post_id ), 'The restored comments should be counted.' );
+	}
+
+	/**
 	 * Tests that old trashed comments are deleted.
 	 *
 	 * @ticket 59938
