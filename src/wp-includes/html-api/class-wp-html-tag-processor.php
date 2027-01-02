@@ -2530,6 +2530,7 @@ class WP_HTML_Tag_Processor {
 		$seen      = array();
 		$to_remove = array();
 		$is_quirks = self::QUIRKS_MODE === $this->compat_mode;
+		// PHP stores array keys such as "123" as integers, so names read from keys are cast to strings.
 		if ( $is_quirks ) {
 			foreach ( $this->classname_updates as $updated_name => $action ) {
 				if ( self::REMOVE_CLASS === $action ) {
@@ -2539,7 +2540,7 @@ class WP_HTML_Tag_Processor {
 		} else {
 			foreach ( $this->classname_updates as $updated_name => $action ) {
 				if ( self::REMOVE_CLASS === $action ) {
-					$to_remove[] = $updated_name;
+					$to_remove[] = (string) $updated_name;
 				}
 			}
 		}
@@ -2596,7 +2597,7 @@ class WP_HTML_Tag_Processor {
 
 		// Add new classes by appending those which haven't already been seen.
 		foreach ( $this->classname_updates as $name => $operation ) {
-			$comparable_name = $is_quirks ? strtolower( $name ) : $name;
+			$comparable_name = $is_quirks ? strtolower( $name ) : (string) $name;
 			if ( self::ADD_CLASS === $operation && ! in_array( $comparable_name, $seen, true ) ) {
 				$modified = true;
 
