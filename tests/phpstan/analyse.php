@@ -11,11 +11,9 @@
  * Each analysis honors a local override of its configuration, the same way
  * PHPStan does: phpstan.neon in place of phpstan.neon.dist, which PHPStan finds by
  * itself, and phpstan-strict.neon in place of phpstan-strict.neon.dist, which
- * this script chooses. When a local phpstan.neon analyzes at the strict rule
- * level or above, the second analysis is skipped, since for the paths the first
- * analyzed it could only repeat some of what that reported. Only the levels are
- * compared, so a local phpstan.neon narrowing the paths it analyzes may leave
- * strict paths out, which `composer phpstan:strict` still analyzes.
+ * this script chooses. The second analysis runs even when a local phpstan.neon
+ * analyzes at the strict rule level or above, since the strict configuration also
+ * enables checks that no rule level includes.
  *
  * With `--fix`, the stale entries of both sets of baselines are fixed instead,
  * along with anything else PHPStan can fix. That always uses the two .dist
@@ -114,21 +112,11 @@ if ( $fix ) {
 	exit( $exit_code );
 }
 
-$local_config  = $repo_root . '/phpstan.neon';
-$strict_config = is_file( $repo_root . '/phpstan-strict.neon' ) ? 'phpstan-strict.neon' : STRICT_CONFIG;
+$project_config = is_file( $repo_root . '/phpstan.neon' ) ? 'phpstan.neon' : PROJECT_CONFIG;
+$strict_config  = is_file( $repo_root . '/phpstan-strict.neon' ) ? 'phpstan-strict.neon' : STRICT_CONFIG;
 
-// PHPStan reads phpstan.neon in place of phpstan.neon.dist by itself, so the first analysis names neither.
-$exit_code = analyse( 'Analyzing with ' . ( is_file( $local_config ) ? 'phpstan.neon' : PROJECT_CONFIG ), $phpstan, $args );
-
-if ( is_file( $local_config ) ) {
-	$local_level  = get_level( $phpstan, $local_config );
-	$strict_level = get_level( $phpstan, $repo_root . '/' . $strict_config );
-
-	if ( null !== $local_level && null !== $strict_level && is_level_at_least( $local_level, $strict_level ) ) {
-		fwrite( STDERR, "\nSkipping $strict_config: phpstan.neon analyzes at level $local_level, and the strict paths are held to $strict_level. If phpstan.neon leaves any of them out, run `composer phpstan:strict` too.\n" );
-		exit( $exit_code );
-	}
-}
+// PHPStan reads phpstan.neon in place of phpstan.neon.dist by itself, so the first analysis passes neither.
+$exit_code = analyse( "Analyzing with $project_config", $phpstan, $args );
 
 exit( max( $exit_code, analyse( "Analyzing the strict paths with $strict_config", $phpstan, array( "--configuration=$strict_config", ...$args ) ) ) );
 
@@ -170,57 +158,6 @@ function run( string $heading, string $script, array $args ): int {
  */
 function analyse( string $heading, string $phpstan, array $args ): int {
 	return run( $heading, $phpstan, array( 'analyse', ...$args ) );
-}
-
-/**
- * Gets the rule level a configuration analyzes at.
- *
- * Only the line of the parameter is matched, rather than decoding the whole dump,
- * because the JSON PHPStan prints can be invalid: it writes the `\<` in a message
- * pattern as is, which is not a valid JSON escape.
- *
- * @param string $phpstan Path to the PHPStan executable.
- * @param string $config  Absolute path to the configuration file.
- * @return string|null The rule level, as digits or `max`, or null if it could not be read.
- */
-function get_level( string $phpstan, string $config ): ?string {
-	$output    = array();
-	$exit_code = 0;
-	exec( sprintf( '%s %s dump-parameters --configuration=%s --json 2>/dev/null', escapeshellarg( PHP_BINARY ), escapeshellarg( $phpstan ), escapeshellarg( $config ) ), $output, $exit_code );
-
-	// A configuration PHPStan cannot load, for one, leaves no parameters to read.
-	if ( 0 !== $exit_code ) {
-		return null;
-	}
-
-	foreach ( $output as $line ) {
-		if ( 1 === preg_match( '/^\s*"level":\s*("max"|"?\d+"?),?$/', $line, $matches ) ) {
-			return trim( $matches[1], '"' );
-		}
-	}
-
-	return null;
-}
-
-/**
- * Determines whether a rule level is at least as strict as another.
- *
- * `max` is the highest level of whichever PHPStan version is installed, so it is
- * at least any other. A numbered level is not taken to be at least `max`, since
- * that would only hold until PHPStan adds a level above it.
- *
- * @param string $level   Rule level, as digits or `max`.
- * @param string $minimum Rule level to compare it with, as digits or `max`.
- * @return bool Whether the level is at least the minimum.
- */
-function is_level_at_least( string $level, string $minimum ): bool {
-	if ( 'max' === $level ) {
-		return true;
-	}
-	if ( 'max' === $minimum ) {
-		return false;
-	}
-	return (int) $level >= (int) $minimum;
 }
 
 /**
