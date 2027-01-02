@@ -2044,8 +2044,20 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			return $size_check;
 		}
 
-		$overrides = array(
-			'test_form' => false,
+		$error_status = 500;
+		$overrides    = array(
+			'test_form'            => false,
+			'upload_error_handler' => static function ( &$failed_file, $message ) use ( &$error_status ) {
+				// Prefilter rejections are client errors (400). An empty temp file here indicates fwrite() failed.
+				$is_prefilter_error = isset( $failed_file['error'] ) && ! is_numeric( $failed_file['error'] ) && $failed_file['error'];
+				if ( $is_prefilter_error ) {
+					$error_status = 400;
+				}
+				if ( function_exists( 'wp_handle_upload_error' ) ) {
+					return wp_handle_upload_error( $failed_file, $message );
+				}
+				return array( 'error' => $message );
+			},
 		);
 
 		$sideloaded = wp_handle_sideload( $file_data, $overrides, $time );
@@ -2056,7 +2068,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			return new WP_Error(
 				'rest_upload_sideload_error',
 				$sideloaded['error'],
-				array( 'status' => 500 )
+				array( 'status' => $error_status )
 			);
 		}
 
@@ -2219,6 +2231,21 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			return $size_check;
 		}
 
+		$error_status                      = 500;
+		$overrides['upload_error_handler'] = static function ( &$failed_file, $message ) use ( &$error_status ) {
+			// Prefilter rejections and empty files are client errors (400).
+			$is_prefilter_error = isset( $failed_file['error'] ) && ! is_numeric( $failed_file['error'] ) && $failed_file['error'];
+			$is_empty_file      = ( ! isset( $failed_file['error'] ) || 0 === (int) $failed_file['error'] )
+				&& isset( $failed_file['size'] ) && 0 === (int) $failed_file['size'];
+			if ( $is_prefilter_error || $is_empty_file ) {
+				$error_status = 400;
+			}
+			if ( function_exists( 'wp_handle_upload_error' ) ) {
+				return wp_handle_upload_error( $failed_file, $message );
+			}
+			return array( 'error' => $message );
+		};
+
 		// Include filesystem functions to get access to wp_handle_upload().
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 
@@ -2228,7 +2255,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			return new WP_Error(
 				'rest_upload_unknown_error',
 				$file['error'],
-				array( 'status' => 500 )
+				array( 'status' => $error_status )
 			);
 		}
 
