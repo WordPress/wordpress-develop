@@ -159,6 +159,14 @@ class WP_Http {
 	const NETWORK_AUTHENTICATION_REQUIRED = 511;
 
 	/**
+	 * Per-request CURLOPT_RESOLVE entries keyed by each request's HookManager instance.
+	 *
+	 * @since 7.3.0
+	 * @var SplObjectStorage|null
+	 */
+	private static $pinned_resolves = null;
+
+	/**
 	 * Send an HTTP request to a URI.
 	 *
 	 * Please note: The only URI that are supported in the HTTP Transport implementation
@@ -258,6 +266,7 @@ class WP_Http {
 		} catch ( WpOrg\Requests\Exception $e ) {
 			$response = new WP_Error( 'http_request_failed', $e->getMessage() );
 		} finally {
+			self::clear_ip_pinning( $prepared['options']['hooks'] ?? null );
 			reset_mbstring_encoding();
 		}
 
@@ -391,6 +400,10 @@ class WP_Http {
 						}
 					}
 				} finally {
+					foreach ( $batch as $prepared ) {
+						self::clear_ip_pinning( $prepared['options']['hooks'] ?? null );
+					}
+
 					reset_mbstring_encoding();
 
 					/*
@@ -891,9 +904,11 @@ class WP_Http {
 			);
 		}
 
+		$resolved_ips = array();
+
 		if ( function_exists( 'wp_kses_bad_protocol' ) ) {
 			if ( $parsed_args['reject_unsafe_urls'] ) {
-				$url = wp_http_validate_url( $url );
+				$url = _wp_http_validate_url( $url, $resolved_ips );
 			}
 			if ( $url ) {
 				$url = wp_kses_bad_protocol( $url, array( 'http', 'https', 'ssl' ) );
@@ -1018,6 +1033,16 @@ class WP_Http {
 				$options['proxy']->user               = $proxy->username();
 				$options['proxy']->pass               = $proxy->password();
 			}
+		}
+
+		/*
+		 * Pin validated DNS resolution results via CURLOPT_RESOLVE when cURL is used,
+		 * preventing DNS rebinding between URL validation and connection establishment
+		 * (including across redirect hops validated by WP_Http::validate_redirects()).
+		 * Note: The Fsockopen (PHP Streams) fallback transport does not support DNS pinning.
+		 */
+		if ( function_exists( 'wp_kses_bad_protocol' ) && $parsed_args['reject_unsafe_urls'] ) {
+			self::register_ip_pinning( $options['hooks'], $url, $resolved_ips, ! empty( $options['proxy'] ) );
 		}
 
 		return array(
@@ -1179,13 +1204,123 @@ class WP_Http {
 	 * Validate redirected URLs.
 	 *
 	 * @since 4.7.5
+	 * @since 7.3.0 Records validated IP addresses for cURL `CURLOPT_RESOLVE` pinning on redirect hops.
 	 *
 	 * @throws WpOrg\Requests\Exception On unsuccessful URL validation.
 	 * @param string $location URL to redirect to.
 	 */
 	public static function validate_redirects( $location ) {
-		if ( ! wp_http_validate_url( $location ) ) {
+		$args         = func_get_args();
+		$resolved_ips = array();
+		if ( ! _wp_http_validate_url( $location, $resolved_ips ) ) {
 			throw new WpOrg\Requests\Exception( __( 'A valid URL was not provided.' ), 'wp_http.redirect_failed_validation' );
+		}
+
+		if ( isset( $args[3] ) && is_array( $args[3] ) && isset( $args[3]['hooks'] ) && $args[3]['hooks'] instanceof WpOrg\Requests\HookManager ) {
+			self::pin_resolved_ips( $args[3]['hooks'], $location, $resolved_ips, ! empty( $args[3]['proxy'] ) );
+		}
+	}
+
+	/**
+	 * Registers per-request `CURLOPT_RESOLVE` IP pinning hooks for a `reject_unsafe_urls` request.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WpOrg\Requests\HookManager $hooks     Hook dispatcher for the request.
+	 * @param string                     $url       Validated request URL.
+	 * @param string[]                   $ips       Validated IP addresses resolved for the host.
+	 * @param bool                       $has_proxy Whether a proxy option was already configured.
+	 */
+	private static function register_ip_pinning( WpOrg\Requests\HookManager $hooks, string $url, array $ips, bool $has_proxy ): void {
+		if ( ! defined( 'CURLOPT_RESOLVE' ) ) {
+			return;
+		}
+
+		if ( null === self::$pinned_resolves ) {
+			self::$pinned_resolves = new SplObjectStorage();
+		}
+
+		$pinned_entries                  = new ArrayObject();
+		self::$pinned_resolves[ $hooks ] = $pinned_entries;
+
+		self::pin_resolved_ips( $hooks, $url, $ips, $has_proxy );
+
+		$state = array(
+			'url'     => $url,
+			'options' => array(
+				'proxy' => $has_proxy,
+			),
+		);
+
+		$hooks->register(
+			'requests.before_request',
+			static function ( &$req_url, &$req_headers, &$req_data, &$req_type, &$req_options ) use ( &$state ) {
+				$state['url']     = &$req_url;
+				$state['options'] = &$req_options;
+			}
+		);
+
+		$hooks->register(
+			'curl.before_request',
+			static function ( &$handle ) use ( $pinned_entries, &$state ) {
+				$proxy     = new WP_HTTP_Proxy();
+				$use_proxy = ! empty( $state['options']['proxy'] )
+					|| ( $proxy->is_enabled() && $proxy->send_through_proxy( (string) $state['url'] ) );
+
+				if ( $use_proxy || 0 === count( $pinned_entries ) ) {
+					return;
+				}
+
+				if ( WpOrg\Requests\Utility\InputValidator::is_curl_handle( $handle ) ) {
+					curl_setopt( $handle, CURLOPT_RESOLVE, array_values( $pinned_entries->getArrayCopy() ) );
+				}
+			}
+		);
+	}
+
+	/**
+	 * Adds or updates the `CURLOPT_RESOLVE` entry for a validated URL on a request's HookManager.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WpOrg\Requests\HookManager $hooks     Hook dispatcher for the request.
+	 * @param string                     $url       Validated request or redirect URL.
+	 * @param string[]                   $ips       Validated IP addresses resolved for the host.
+	 * @param bool                       $has_proxy Whether a proxy option is configured for the request.
+	 */
+	private static function pin_resolved_ips( WpOrg\Requests\HookManager $hooks, string $url, array $ips, bool $has_proxy ): void {
+		if ( $has_proxy || null === self::$pinned_resolves || ! self::$pinned_resolves->offsetExists( $hooks ) ) {
+			return;
+		}
+
+		$proxy = new WP_HTTP_Proxy();
+		if ( $proxy->is_enabled() && $proxy->send_through_proxy( $url ) ) {
+			return;
+		}
+
+		$entry = _wp_http_format_curl_resolve_entry( $url, $ips );
+		if ( false === $entry ) {
+			return;
+		}
+
+		$parts = explode( ':', $entry, 3 );
+		$key   = $parts[0] . ':' . $parts[1];
+
+		/** @var ArrayObject<string, string> $pinned_entries */
+		$pinned_entries         = self::$pinned_resolves[ $hooks ];
+		$pinned_entries[ $key ] = $entry;
+	}
+
+	/**
+	 * Detaches per-request `CURLOPT_RESOLVE` state after a request completes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param mixed $hooks Hook dispatcher instance, if present.
+	 */
+	private static function clear_ip_pinning( $hooks ): void {
+		if ( null !== self::$pinned_resolves && $hooks instanceof WpOrg\Requests\HookManager && self::$pinned_resolves->offsetExists( $hooks ) ) {
+			unset( self::$pinned_resolves[ $hooks ] );
 		}
 	}
 
