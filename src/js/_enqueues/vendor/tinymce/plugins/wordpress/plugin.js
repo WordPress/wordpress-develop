@@ -959,7 +959,7 @@ tinymce.PluginManager.add( 'wordpress', function( editor ) {
 					toolbarWidth = toolbar.offsetWidth,
 					toolbarHeight = toolbar.clientHeight,
 					selection = currentSelection.getBoundingClientRect(),
-					selectionMiddle = ( selection.left + selection.right ) / 2,
+					lines = currentSelection.getClientRects(),
 					buffer = 5,
 					spaceNeeded = toolbarHeight + buffer,
 					wpAdminbarBottom = wpAdminbar ? wpAdminbar.getBoundingClientRect().bottom : 0,
@@ -1011,7 +1011,12 @@ tinymce.PluginManager.add( 'wordpress', function( editor ) {
 					top = scrollY + blockedTop + buffer + iosOffsetBottom;
 				}
 
-				left = selectionMiddle - toolbarWidth / 2 + iframeRect.left + scrollX;
+				// When the selection wraps over several lines, center the toolbar on the line next to it.
+				if ( lines.length > 1 && className ) {
+					selection = lines[ className === ' mce-arrow-up' ? lines.length - 1 : 0 ];
+				}
+
+				left = ( selection.left + selection.right - toolbarWidth ) / 2 + iframeRect.left + scrollX;
 
 				if ( selection.left < 0 || selection.right > iframeRect.width ) {
 					left = iframeRect.left + scrollX + ( iframeRect.width - toolbarWidth ) / 2;
