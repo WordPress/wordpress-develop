@@ -11,7 +11,7 @@
  *
  * @coversDefaultClass WP_HTML_Doctype_Info
  */
-class Tests_HtmlApi_WpHtmlDoctypeInfo extends WP_UnitTestCase {
+class Html_Api_WpHtmlDoctypeInfo_Test extends WP_UnitTestCase {
 	/**
 	 * Test DOCTYPE handling.
 	 *
