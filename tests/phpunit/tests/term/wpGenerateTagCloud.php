@@ -370,6 +370,27 @@ class Tests_WP_Generate_Tag_Cloud extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the visible tag count is formatted for the locale.
+	 *
+	 * @ticket 67306
+	 */
+	public function test_show_count_is_formatted_for_the_locale() {
+		$tags = array(
+			(object) array(
+				'id'    => 1,
+				'name'  => 'Tag',
+				'slug'  => 'tag',
+				'link'  => '#',
+				'count' => 1234,
+			),
+		);
+
+		$found = wp_generate_tag_cloud( $tags, array( 'show_count' => 1 ) );
+
+		$this->assertStringContainsString( '<span class="tag-link-count"> (1,234)</span>', $found );
+	}
+
+	/**
 	 * Helper method retrieve the created terms.
 	 *
 	 * @param array $get_terms_args Options passed to get_terms()
