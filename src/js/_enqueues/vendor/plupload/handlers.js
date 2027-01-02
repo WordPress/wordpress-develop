@@ -121,7 +121,7 @@ function setResize( arg ) {
 }
 
 function prepareMediaItem( fileObj, serverData ) {
-	var f = ( typeof shortform == 'undefined' ) ? 1 : 2, item = jQuery( '#media-item-' + fileObj.id );
+	var f = ( typeof shortform == 'undefined' ) ? 1 : 2, item = jQuery( '#media-item-' + fileObj.id ), url;
 	if ( f == 2 && shortform > 2 )
 		f = shortform;
 
@@ -136,7 +136,9 @@ function prepareMediaItem( fileObj, serverData ) {
 		prepareMediaItemInit( fileObj );
 	} else {
 		// New style: server data is just the attachment ID, fetch the thumbnail and form html from the server.
-		item.load( 'async-upload.php', {attachment_id:serverData, fetch:f}, function(){prepareMediaItemInit( fileObj );updateMediaForm();});
+		// Use the URL the uploader posts to, so custom upload handlers also serve the item markup.
+		url = ( uploader && uploader.settings && uploader.settings.url ) || 'async-upload.php';
+		item.load( url, {attachment_id:serverData, fetch:f}, function(){prepareMediaItemInit( fileObj );updateMediaForm();});
 	}
 }
 
