@@ -1,4 +1,4 @@
-function toggleDarkMode() { // jshint ignore:line
+function toggleDarkMode() {
 	var toggler = document.getElementById( 'dark-mode-toggler' );
 
 	if ( 'false' === toggler.getAttribute( 'aria-pressed' ) ) {
@@ -69,3 +69,10 @@ function darkModeRepositionTogglerOnScroll() {
 
 darkModeInitialLoad();
 darkModeRepositionTogglerOnScroll();
+
+// The Customizer can replace the toggle when the background color changes.
+document.addEventListener( 'click', function( event ) {
+	if ( event.target.closest( '#dark-mode-toggler' ) ) {
+		toggleDarkMode();
+	}
+} );
