@@ -45,6 +45,10 @@ function wp_tests_wpdb_declared_tables( wpdb $wpdb, string $unknown ): void {
 	// Joined to a core table, on the outer side of a join.
 	assertType( 'array{ID: decimal-int-string, status: string|null}|null', $wpdb->get_row( "SELECT p.ID, o.status FROM $wpdb->posts p LEFT JOIN {$wpdb->prefix}wp_tests_orders o ON o.id = p.ID", ARRAY_A ) );
 
+	// Types to which null cannot be added by only appending `|null`.
+	assertType( 'array{note: string|null, code: (lowercase-string&non-falsy-string)|null}|null', $wpdb->get_row( "SELECT l.note, l.code FROM $wpdb->posts p LEFT JOIN {$wpdb->prefix}wp_tests_log l ON l.note = p.ID", ARRAY_A ) );
+	assertType( '(lowercase-string&non-falsy-string)|null', $wpdb->get_var( "SELECT MAX(code) FROM {$wpdb->prefix}wp_tests_log" ) );
+
 	// A core table by its name after the prefix.
 	assertType( 'list<decimal-int-string>', $wpdb->get_col( "SELECT ID FROM {$wpdb->prefix}posts" ) );
 

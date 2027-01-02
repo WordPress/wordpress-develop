@@ -722,7 +722,8 @@ final class WpdbSelectParser {
 	 * @return non-empty-string
 	 */
 	private static function add_null( string $type ): string {
-		return '|null' === substr( $type, -5 ) ? $type : $type . '|null';
+		// The parentheses are for a type like `?string` or `lowercase-string&non-empty-string`.
+		return '|null' === substr( $type, -5 ) ? $type : '(' . $type . ')|null';
 	}
 
 	/**

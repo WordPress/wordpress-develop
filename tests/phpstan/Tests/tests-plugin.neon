@@ -13,3 +13,6 @@ parameters:
 			status: string
 			total: 'numeric-string|null'
 			date_created_gmt: 'non-falsy-string|null'
+		wp_tests_log:
+			note: '?string'
+			code: 'lowercase-string&non-falsy-string'
