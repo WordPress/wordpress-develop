@@ -215,6 +215,55 @@ class Tests_Admin_LanguagePackUpgrader extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the skin footer is called when creating the language directory fails.
+	 *
+	 * @ticket 67120
+	 *
+	 * @covers Language_Pack_Upgrader::bulk_upgrade
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_bulk_upgrade_should_call_skin_footer_when_mkdir_fails() {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+
+		define( 'FS_CHMOD_DIR', 0755 );
+
+		$had_filesystem = array_key_exists( 'wp_filesystem', $GLOBALS );
+		$filesystem     = $GLOBALS['wp_filesystem'] ?? null;
+		$mock           = $this->getMockBuilder( 'WP_Filesystem_Base' )->getMock();
+		$mock->method( 'find_folder' )->willReturn( WP_LANG_DIR );
+		$mock->method( 'exists' )->willReturn( false );
+		$mock->expects( $this->once() )->method( 'mkdir' )->with( WP_LANG_DIR, FS_CHMOD_DIR )->willReturn( false );
+
+		$skin = $this->getMockBuilder( 'Language_Pack_Upgrader_Skin' )->getMock();
+		$skin->expects( $this->once() )->method( 'header' );
+		$skin->expects( $this->once() )->method( 'footer' );
+
+		$upgrader = $this->getMockBuilder( 'Language_Pack_Upgrader' )
+			->setConstructorArgs( array( $skin ) )
+			->onlyMethods( array( 'fs_connect', 'run' ) )
+			->getMock();
+		$upgrader->expects( $this->once() )->method( 'fs_connect' )->willReturn( true );
+		$upgrader->expects( $this->never() )->method( 'run' );
+
+		$updates                  = $this->get_translation_updates();
+		$GLOBALS['wp_filesystem'] = $mock;
+		try {
+			$result = $upgrader->bulk_upgrade( array( $updates['core'] ), array( 'clear_update_cache' => false ) );
+		} finally {
+			if ( $had_filesystem ) {
+				$GLOBALS['wp_filesystem'] = $filesystem;
+			} else {
+				unset( $GLOBALS['wp_filesystem'] );
+			}
+		}
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'mkdir_failed_lang_dir', $result->get_error_code() );
+	}
+
+	/**
 	 * Creates package fixtures, including an unrelated offer and another version.
 	 *
 	 * @return object[] Translation updates keyed by fixture name.

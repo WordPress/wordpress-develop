@@ -59,26 +59,6 @@ final class WP_Abilities_Settings {
 	private const READ_ONLY_OPTIONS = array( 'siteurl', 'home', 'admin_email' );
 
 	/**
-	 * Options that `core/settings-update` cannot reset with a null value, whatever name exposes them.
-	 *
-	 * They have no registered default, so a reset would delete them, and Core needs a value:
-	 * without one, dates and times show as empty strings, new posts get no category and an
-	 * empty comment and ping status, and the posts home page is not the front page. They can
-	 * still be updated with a value.
-	 *
-	 * @since 7.3.0
-	 * @var string[]
-	 */
-	private const NON_RESETTABLE_OPTIONS = array(
-		'date_format',
-		'time_format',
-		'default_category',
-		'show_on_front',
-		'default_comment_status',
-		'default_ping_status',
-	);
-
-	/**
 	 * Settings exposed through the Abilities API, computed once at registration.
 	 *
 	 * @since 7.2.0
@@ -352,6 +332,18 @@ final class WP_Abilities_Settings {
 				continue;
 			}
 
+			/*
+			 * A manual UTC offset, such as `UTC+2`, is stored in `gmt_offset`, and the timezone string
+			 * is emptied, as Settings > General does. The offset is stored first: the timezone string
+			 * overrides it until it is emptied, so a call stopped between the two writes leaves the
+			 * site on its current timezone.
+			 */
+			$gmt_offset = 'timezone_string' === strtolower( $option ) ? _wp_parse_timezone_offset_choice( $value ) : null;
+			if ( null !== $gmt_offset ) {
+				update_option( 'gmt_offset', $gmt_offset );
+				$value = '';
+			}
+
 			update_option( $option, $value );
 
 			/*
@@ -361,6 +353,14 @@ final class WP_Abilities_Settings {
 			 */
 			if ( null === get_option( $option, null ) ) {
 				add_option( $option, get_option( $option ) );
+			}
+
+			/*
+			 * While a timezone string is set, get_option() reads its offset instead of the stored one, so
+			 * update_option() above could not tell that no offset was stored, and added nothing.
+			 */
+			if ( null !== $gmt_offset && null === get_option( 'gmt_offset', null ) ) {
+				add_option( 'gmt_offset', $gmt_offset );
 			}
 		}
 
@@ -415,7 +415,11 @@ final class WP_Abilities_Settings {
 	private function get_invalid_value_message( string $option, $value, string $param ): ?string {
 		switch ( strtolower( $option ) ) {
 			case 'timezone_string':
-				if ( '' !== $value && ! in_array( $value, timezone_identifiers_list( DateTimeZone::ALL_WITH_BC ), true ) ) {
+				if (
+					'' !== $value
+					&& ! in_array( $value, timezone_identifiers_list( DateTimeZone::ALL_WITH_BC ), true )
+					&& ! in_array( $value, _wp_get_timezone_offset_choices(), true )
+				) {
 					return __( 'The timezone you have entered is not valid. Please select a valid timezone.' );
 				}
 				break;
@@ -490,6 +494,15 @@ final class WP_Abilities_Settings {
 			 * boolean schema accepts as a value and an array schema reads as an empty list.
 			 */
 			$value = get_option( $setting['option'], $setting['default'] );
+
+			/*
+			 * A site without a timezone string runs on the manual UTC offset stored in `gmt_offset`,
+			 * read as the value of the timezone list that sets it, such as `UTC+2`.
+			 */
+			if ( 'timezone_string' === strtolower( $setting['option'] ) && ( '' === $value || null === $value ) ) {
+				$value = _wp_get_timezone_offset_choice( get_option( 'gmt_offset' ) );
+			}
+
 			if ( null === $value ) {
 				continue;
 			}
@@ -558,7 +571,7 @@ final class WP_Abilities_Settings {
 	/**
 	 * Builds the input schema for the `core/settings-update` ability.
 	 *
-	 * Each writable setting accepts a value of its own schema, or null.
+	 * Each writable setting accepts a value of its own schema, or null, except the default category.
 	 *
 	 * @since 7.3.0
 	 *
@@ -606,7 +619,15 @@ final class WP_Abilities_Settings {
 		// The default is for reading a setting: a client that fills in defaults would write it on every call.
 		unset( $schema['default'] );
 
-		return in_array( strtolower( $setting['option'] ), self::NON_RESETTABLE_OPTIONS, true ) ? $schema : $this->get_nullable_schema( $schema );
+		/*
+		 * The default category has no registered default, so a null value would delete it and new
+		 * posts would get no category. The rule belongs to the option, whatever name exposes it.
+		 */
+		if ( 'default_category' === strtolower( $setting['option'] ) ) {
+			return $schema;
+		}
+
+		return $this->get_nullable_schema( $schema );
 	}
 
 	/**

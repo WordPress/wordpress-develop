@@ -1,5 +1,5 @@
 name: 'Smoke check a WordPress installation'
-description: 'Serves an installed single site or network with PHP built-in web server and checks that its front end, REST API, and admin respond.'
+description: 'Serves an installed single site or network with PHP built-in web server, checks that its front end, REST API, and admin respond, and walks its main pages in Chrome.'
 
 inputs:
   admin-user:
@@ -8,13 +8,41 @@ inputs:
   admin-password:
     description: 'The password of the administrator account.'
     required: true
+  http-checks:
+    description: 'Whether to check the front end, REST API, and admin with curl.'
+    default: 'true'
+  browser-checks:
+    description: 'Whether to walk the main pages in Chrome and upload the screenshots.'
+    default: 'true'
 
 runs:
   using: 'composite'
   steps:
-    - name: Serve the site and check it
+    - name: Check the site over HTTP
+      if: ${{ inputs.http-checks == 'true' }}
       shell: bash
-      run: bash "${GITHUB_ACTION_PATH}/smoke-check.sh"
+      run: bash "${GITHUB_ACTION_PATH}/http-checks.sh"
       env:
         WP_ADMIN_USER: ${{ inputs.admin-user }}
         WP_ADMIN_PASSWORD: ${{ inputs.admin-password }}
+
+    - name: Check the site in a browser
+      id: browser-checks
+      # Also runs after a failed HTTP check, because the screenshots help to debug it.
+      if: ${{ !cancelled() && inputs.browser-checks == 'true' }}
+      shell: bash
+      run: bash "${GITHUB_ACTION_PATH}/browser-checks.sh"
+      env:
+        WP_ADMIN_USER: ${{ inputs.admin-user }}
+        WP_ADMIN_PASSWORD: ${{ inputs.admin-password }}
+
+    - name: Upload the browser screenshots
+      if: ${{ !cancelled() && steps.browser-checks.outputs.artifact-name != '' }}
+      # The screenshots help to debug. A failed upload does not mean a broken site.
+      continue-on-error: true
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: ${{ steps.browser-checks.outputs.artifact-name }}-${{ job.check_run_id }}
+        path: ${{ runner.temp }}/browser-smoke
+        if-no-files-found: ignore
+        retention-days: 7

@@ -803,6 +803,8 @@ function wp_tag_cloud( $args = '' ) {
  *
  * @param int $count Number of posts with that tag.
  * @return int Scaled count.
+ *
+ * @phpstan-pure
  */
 function default_topic_count_scale( $count ) {
 	return (int) round( log10( $count + 1 ) * 100 );
@@ -896,7 +898,7 @@ function wp_generate_tag_cloud( $tags, $args = '' ) {
 	} elseif ( isset( $args['single_text'] ) && isset( $args['multiple_text'] ) ) {
 		// If no callback exists, look for the old-style single_text and multiple_text arguments.
 		// phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralSingular,WordPress.WP.I18n.NonSingularStringLiteralPlural
-		$translate_nooped_plural = _n_noop( $args['single_text'], $args['multiple_text'] ); // @phpstan-ignore argument.type, argument.type (These are runtime values, so there is nothing to extract for translation.)
+		$translate_nooped_plural = _n_noop( $args['single_text'], $args['multiple_text'] ); // @phpstan-ignore argument.type (The singular is a runtime value, so there is nothing to extract for translation.), argument.type (The plural is a runtime value, so there is nothing to extract for translation.)
 	} else {
 		// This is the default for when no callback, plural, or argument is passed in.
 		/* translators: %s: Number of items (tags). */

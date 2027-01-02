@@ -131,6 +131,34 @@ jobs:
           - branch: '7.1'
             workflow: 'performance.yml'
 
+          # Workflow linting was introduced in 6.8.
+          - branch: '7.2'
+            workflow: 'workflow-lint.yml'
+          - branch: '7.1'
+            workflow: 'workflow-lint.yml'
+          - branch: '7.0'
+            workflow: 'workflow-lint.yml'
+          - branch: '6.9'
+            workflow: 'workflow-lint.yml'
+          - branch: '6.8'
+            workflow: 'workflow-lint.yml'
+
+          # JavaScript type checking was introduced in 7.0.
+          - branch: '7.2'
+            workflow: 'javascript-type-checking.yml'
+          - branch: '7.1'
+            workflow: 'javascript-type-checking.yml'
+          - branch: '7.0'
+            workflow: 'javascript-type-checking.yml'
+
+          # PHPStan static analysis was introduced in 7.0.
+          - branch: '7.2'
+            workflow: 'phpstan-static-analysis.yml'
+          - branch: '7.1'
+            workflow: 'phpstan-static-analysis.yml'
+          - branch: '7.0'
+            workflow: 'phpstan-static-analysis.yml'
+
     # Run all branches monthly, but only the currently supported one twice per month.
     steps:
       - name: Dispatch workflow run

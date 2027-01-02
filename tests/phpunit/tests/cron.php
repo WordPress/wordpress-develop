@@ -313,7 +313,8 @@ class Tests_Cron extends WP_UnitTestCase {
 
 		// Clear the schedule for the args events and make sure they're gone too.
 		// Note: wp_clear_scheduled_hook() expects args passed directly, rather than as an array.
-		wp_clear_scheduled_hook( $hook, $args );
+		$args_unscheduled = wp_clear_scheduled_hook( $hook, $args );
+		$this->assertSame( 2, $args_unscheduled );
 		$this->assertFalse( wp_next_scheduled( $hook, $args ) );
 	}
 

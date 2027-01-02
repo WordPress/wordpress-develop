@@ -42,7 +42,8 @@
  *     private_key?: non-empty-string,
  *     hostkey?: array{ hostkey: non-empty-string },
  * }
- * @phpstan-import-type FileListing from WP_Filesystem_Base
+ * @phpstan-import-type File_Listing from WP_Filesystem_Base
+ * @phpstan-extends WP_Filesystem_Base<Options>
  */
 class WP_Filesystem_SSH2 extends WP_Filesystem_Base {
 
@@ -604,15 +605,16 @@ class WP_Filesystem_SSH2 extends WP_Filesystem_Base {
 	 * @return bool True on success, false on failure.
 	 */
 	public function delete( $file, $recursive = false, $type = false ) {
-		if ( ! $this->sftp_link ) {
+		$sftp_link = $this->sftp_link;
+		if ( ! $sftp_link ) {
 			return false;
 		}
 		if ( 'f' === $type || $this->is_file( $file ) ) {
-			return ssh2_sftp_unlink( $this->sftp_link, $file );
+			return ssh2_sftp_unlink( $sftp_link, $file );
 		}
 
 		if ( ! $recursive ) {
-			return ssh2_sftp_rmdir( $this->sftp_link, $file );
+			return ssh2_sftp_rmdir( $sftp_link, $file );
 		}
 
 		$filelist = $this->dirlist( $file );
@@ -623,7 +625,7 @@ class WP_Filesystem_SSH2 extends WP_Filesystem_Base {
 			}
 		}
 
-		return ssh2_sftp_rmdir( $this->sftp_link, $file );
+		return ssh2_sftp_rmdir( $sftp_link, $file );
 	}
 
 	/**
@@ -836,7 +838,7 @@ class WP_Filesystem_SSH2 extends WP_Filesystem_Base {
 	 *                                             files. False if unable to list directory contents.
 	 *     }
 	 * }
-	 * @phpstan-return array<string, FileListing>|false
+	 * @phpstan-return array<string, File_Listing>|false
 	 */
 	public function dirlist( $path, $include_hidden = true, $recursive = false ) {
 		if ( $this->is_file( $path ) ) {

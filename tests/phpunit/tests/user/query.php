@@ -1286,6 +1286,51 @@ class Tests_User_Query extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 66994
+	 *
+	 * @dataProvider data_offset_too_large_for_an_integer
+	 *
+	 * @param array $args Query arguments.
+	 */
+	public function test_offset_too_large_for_an_integer_returns_no_users( $args ) {
+		$total = ( new WP_User_Query( array( 'number' => 2 ) ) )->get_total();
+
+		$q = new WP_User_Query( $args );
+
+		$this->assertSame( 'LIMIT ' . PHP_INT_MAX . ', 2', $q->query_limit, 'The offset should be the largest integer.' );
+		$this->assertSame( array(), $q->get_results(), 'No users should be found at an offset that large.' );
+		$this->assertSame( $total, $q->get_total(), 'The total should be that of the query without paging.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public static function data_offset_too_large_for_an_integer() {
+		return array(
+			'a page whose offset is just too large' => array(
+				array(
+					'number' => 2,
+					'paged'  => intdiv( PHP_INT_MAX, 2 ) + 2,
+				),
+			),
+			'the largest page number'               => array(
+				array(
+					'number' => 2,
+					'paged'  => PHP_INT_MAX,
+				),
+			),
+			'a float offset'                        => array(
+				array(
+					'number' => 2,
+					'offset' => PHP_INT_MAX * 2,
+				),
+			),
+		);
+	}
+
+	/**
 	 * @ticket 25145
 	 */
 	public function test_paged() {

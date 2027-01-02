@@ -51,8 +51,6 @@ class Tests_AdminBar extends WP_UnitTestCase {
 		$nodes = $admin_bar->get_nodes();
 		$this->assertFalse( $nodes['new-content']->parent );
 		$this->assertSame( 'new-content', $nodes['add-new-content']->parent );
-
-		_unregister_post_type( 'content' );
 	}
 
 	/**

@@ -24,10 +24,75 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/abilities-api/class-wp-abilities-registry.php
 		-
+			message: '#^Parameter \#2 \$args of class WP_Ability constructor expects array\<string, mixed\>, array\<int\|string, mixed\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/abilities-api/class-wp-abilities-registry.php
+		-
 			message: '#^Parameter \#1 \$args of function wp_parse_args expects array\<string, mixed\>\|object\|string, mixed given\.$#'
 			identifier: argument.type
 			count: 2
 			path: ../../../src/wp-includes/abilities-api/class-wp-ability.php
+		-
+			message: '#^Parameter \#1 \$author of callable \(Closure\(array\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(array\)\: \(array\<string, mixed\>\|WP_Error\)\)\|\(Closure\(int\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(string\)\: \(array\<string, string\>\|WP_Error\)\)\|\(Closure\(string\)\: array\{post_content\: string\}\)\|\(Closure\(string\)\: array\{post_excerpt\: string\}\)\|\(Closure\(string\)\: array\{post_status\: string\}\)\|\(Closure\(string\)\: array\{post_title\: string\}\) expects array, array\<string, int\>\|array\<string, string\>\|int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Parameter \#1 \$content of callable \(Closure\(array\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(array\)\: \(array\<string, mixed\>\|WP_Error\)\)\|\(Closure\(int\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(string\)\: \(array\<string, string\>\|WP_Error\)\)\|\(Closure\(string\)\: array\{post_content\: string\}\)\|\(Closure\(string\)\: array\{post_excerpt\: string\}\)\|\(Closure\(string\)\: array\{post_status\: string\}\)\|\(Closure\(string\)\: array\{post_title\: string\}\) expects string, array\<string, int\>\|array\<string, string\>\|int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Parameter \#1 \$date of callable \(Closure\(array\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(array\)\: \(array\<string, mixed\>\|WP_Error\)\)\|\(Closure\(int\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(string\)\: \(array\<string, string\>\|WP_Error\)\)\|\(Closure\(string\)\: array\{post_content\: string\}\)\|\(Closure\(string\)\: array\{post_excerpt\: string\}\)\|\(Closure\(string\)\: array\{post_status\: string\}\)\|\(Closure\(string\)\: array\{post_title\: string\}\) expects array, array\<string, int\>\|array\<string, string\>\|int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Parameter \#1 \$excerpt of callable \(Closure\(array\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(array\)\: \(array\<string, mixed\>\|WP_Error\)\)\|\(Closure\(int\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(string\)\: \(array\<string, string\>\|WP_Error\)\)\|\(Closure\(string\)\: array\{post_content\: string\}\)\|\(Closure\(string\)\: array\{post_excerpt\: string\}\)\|\(Closure\(string\)\: array\{post_status\: string\}\)\|\(Closure\(string\)\: array\{post_title\: string\}\) expects string, array\<string, int\>\|array\<string, string\>\|int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Parameter \#1 \$parent_id of callable \(Closure\(array\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(array\)\: \(array\<string, mixed\>\|WP_Error\)\)\|\(Closure\(int\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(string\)\: \(array\<string, string\>\|WP_Error\)\)\|\(Closure\(string\)\: array\{post_content\: string\}\)\|\(Closure\(string\)\: array\{post_excerpt\: string\}\)\|\(Closure\(string\)\: array\{post_status\: string\}\)\|\(Closure\(string\)\: array\{post_title\: string\}\) expects int, array\<string, int\>\|array\<string, string\>\|int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Parameter \#1 \$slug of callable \(Closure\(array\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(array\)\: \(array\<string, mixed\>\|WP_Error\)\)\|\(Closure\(int\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(string\)\: \(array\<string, string\>\|WP_Error\)\)\|\(Closure\(string\)\: array\{post_content\: string\}\)\|\(Closure\(string\)\: array\{post_excerpt\: string\}\)\|\(Closure\(string\)\: array\{post_status\: string\}\)\|\(Closure\(string\)\: array\{post_title\: string\}\) expects string, array\<string, int\>\|array\<string, string\>\|int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Parameter \#1 \$status of callable \(Closure\(array\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(array\)\: \(array\<string, mixed\>\|WP_Error\)\)\|\(Closure\(int\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(string\)\: \(array\<string, string\>\|WP_Error\)\)\|\(Closure\(string\)\: array\{post_content\: string\}\)\|\(Closure\(string\)\: array\{post_excerpt\: string\}\)\|\(Closure\(string\)\: array\{post_status\: string\}\)\|\(Closure\(string\)\: array\{post_title\: string\}\) expects string, array\<string, int\>\|array\<string, string\>\|int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Parameter \#1 \$title of callable \(Closure\(array\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(array\)\: \(array\<string, mixed\>\|WP_Error\)\)\|\(Closure\(int\)\: \(array\<string, int\>\|WP_Error\)\)\|\(Closure\(string\)\: \(array\<string, string\>\|WP_Error\)\)\|\(Closure\(string\)\: array\{post_content\: string\}\)\|\(Closure\(string\)\: array\{post_excerpt\: string\}\)\|\(Closure\(string\)\: array\{post_status\: string\}\)\|\(Closure\(string\)\: array\{post_title\: string\}\) expects string, array\<string, int\>\|array\<string, string\>\|int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-content.php
+		-
+			message: '#^Parameter \#1 \$settings of method WP_Abilities_Settings\:\:get_setting_values\(\) expects array\<string, array\{option\: string, group\: string, default\: mixed, schema\: array\<string, mixed\>\}\>, array\<int\|non\-decimal\-int\-string, array\{option\: string, group\: string, default\: mixed, schema\: array\<string, mixed\>\}\> given\.$#'
+			identifier: argument.type
+			count: 2
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
+		-
+			message: '#^Parameter \#1 \$settings of method WP_Abilities_Settings\:\:get_setting_values\(\) expects array\<string, array\{option\: string, group\: string, default\: mixed, schema\: array\<string, mixed\>\}\>, non\-empty\-array\<int\|non\-decimal\-int\-string, array\{option\: string, group\: string, default\: mixed, schema\: array\<string, mixed\>\}\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
+		-
+			message: '#^Parameter \#2 \$params of method WP_Abilities_Settings\:\:get_refused_settings_error\(\) expects array\<string, string\>, array\<int\|string, string\> given\.$#'
+			identifier: argument.type
+			count: 2
+			path: ../../../src/wp-includes/abilities/class-wp-abilities-settings.php
+		-
+			message: '#^Parameter \#3 \$subject of function preg_replace expects array\<float\|int\|string\>\|string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/ai-client/adapters/class-wp-ai-client-event-dispatcher.php
 		-
 			message: '#^Parameter \#1 \$name of method WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface\:\:withHeader\(\) expects string, mixed given\.$#'
 			identifier: argument.type
@@ -39,17 +104,102 @@ parameters:
 			count: 1
 			path: ../../../src/wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php
 		-
+			message: '#^Parameter \#3 \$subject of function str_replace expects array\<string\>\|string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/ai-client/class-wp-ai-client-ability-function-resolver.php
+		-
+			message: '#^Parameter \#1 \$str of function ltrim expects string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/class-wp-url-pattern-prefixer.php
+		-
+			message: '#^Parameter \#1 \$str of function strtolower expects string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/html-api/class-wp-html-doctype-info.php
+		-
+			message: '#^Parameter \#3 \$subject of function str_replace expects array\<string\>\|string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 2
+			path: ../../../src/wp-includes/html-api/class-wp-html-doctype-info.php
+		-
+			message: '#^Parameter \#1 \$original of method WP_Translations\:\:make_entry\(\) expects string, int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/l10n/class-wp-translations.php
+		-
+			message: '#^Parameter \#1 \$property of method WP_Style_Engine_CSS_Declarations\:\:add_declaration\(\) expects string, \(int\|string\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-declarations.php
+		-
+			message: '#^Parameter \#1 \$property of static method WP_Style_Engine_CSS_Declarations\:\:filter_declaration\(\) expects string, \(int\|string\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-declarations.php
+		-
 			message: '#^Parameter \#4 \$options of static method WP_Style_Engine_CSS_Declarations\:\:filter_declaration\(\) expects array\{important\?\: bool, \.\.\.\}, mixed given\.$#'
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-declarations.php
+		-
+			message: '#^Parameter \#1 \$property of method WP_Style_Engine_CSS_Declarations\:\:add_declaration\(\) expects string, \(int\|string\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-rule.php
 		-
 			message: '#^Parameter \#3 \$options of method WP_Style_Engine_CSS_Declarations\:\:add_declaration\(\) expects array\{important\?\: bool, \.\.\.\}, mixed given\.$#'
 			identifier: argument.type
 			count: 1
 			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-css-rule.php
 		-
-			message: '#^Parameter \#1 \$should_prettify of method WP_Style_Engine_CSS_Rule\:\:get_css\(\) expects bool, mixed given\.$#'
+			message: '#^Parameter \#1 \$input_string of function _wp_to_kebab_case expects string, \(int\|string\) given\.$#'
 			identifier: argument.type
 			count: 1
-			path: ../../../src/wp-includes/style-engine/class-wp-style-engine-processor.php
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine.php
+		-
+			message: '#^Parameter \#1 \$input_string of function _wp_to_kebab_case expects string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine.php
+		-
+			message: '#^Parameter \#1 \$str of function strtr expects string, int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine.php
+		-
+			message: '#^Parameter \#2 \$property_key of static method WP_Style_Engine\:\:get_slug_from_preset_value\(\) expects string, \(int\|string\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../../../src/wp-includes/style-engine/class-wp-style-engine.php
+		-
+			message: '#^Parameter \#1 \$str of function ltrim expects string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../HashNotationVisitor.php
+		-
+			message: '#^Parameter \#1 \$str of function rtrim expects string, \(string\|false\) given\.$#'
+			identifier: argument.type
+			count: 3
+			path: ../HashNotationVisitor.php
+		-
+			message: '#^Parameter \#2 \$by_reference of method WordPress\\PHPStan\\HashNotationVisitor\:\:build_additions\(\) expects array\<string, true\>, array\<int\|non\-decimal\-int\-string, true\> given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../HashNotationVisitor.php
+		-
+			message: '#^Parameter \#2 \$subject of function preg_match expects string, int\|string given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../HookDocBlock.php
+		-
+			message: '#^Parameter \#2 of function sprintf is expected to be int by placeholder \#1 \("%%d"\), int\|null given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../Tests/HookParamCountRuleTest.php
+		-
+			message: '#^Parameter \#1 \$identifier of function WordPress\\PHPStan\\build_baseline_header expects non\-falsy\-string, int\|\(non\-decimal\-int\-string&non\-falsy\-string\) given\.$#'
+			identifier: argument.type
+			count: 1
+			path: ../generate-baselines.php

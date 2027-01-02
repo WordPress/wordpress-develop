@@ -261,9 +261,11 @@ function get_approved_comments( $post_id, $args = array() ) {
  *                                       correspond to a WP_Comment object, an associative array, or a numeric array,
  *                                       respectively. Default OBJECT.
  * @return WP_Comment|array|null Depends on $output value.
+ *
+ * @phpstan-import-type Data_Array from WP_Comment as Comment_Data_Array
  * @phpstan-param 'OBJECT'|'ARRAY_A'|'ARRAY_N' $output
  * @phpstan-return (
- *     $output is 'ARRAY_A' ? non-empty-array<string, mixed>|null : (
+ *     $output is 'ARRAY_A' ? Comment_Data_Array|null : (
  *         $output is 'ARRAY_N' ? non-empty-list<mixed>|null : WP_Comment|null
  *     )
  * )
@@ -328,6 +330,400 @@ function get_comment( $comment = null, $output = OBJECT ) {
 function get_comments( $args = '' ) {
 	$query = new WP_Comment_Query();
 	return $query->query( $args );
+}
+
+/**
+ * Creates the initial comment types when 'init' action is fired.
+ *
+ * @since 7.3.0
+ *
+ * @global array<string, WP_Comment_Type> $wp_comment_types List of comment types.
+ */
+function create_initial_comment_types(): void {
+	global $wp_comment_types;
+
+	if ( ! is_array( $wp_comment_types ) ) {
+		$wp_comment_types = array();
+	}
+
+	WP_Comment_Type::reset_default_labels();
+
+	/*
+	 * 'Comments' and the 'comment', 'pingback', and 'trackback' singular names reuse
+	 * existing translation strings. The other labels are new strings.
+	 */
+	$builtin_comment_types = array(
+		'comment'   => array(
+			'label'  => __( 'Comments' ),
+			'labels' => array(
+				'singular_name' => _x( 'Comment', 'noun' ),
+			),
+		),
+		'pingback'  => array(
+			'label'  => __( 'Pingbacks' ),
+			'labels' => array(
+				'singular_name' => __( 'Pingback' ),
+			),
+		),
+		'trackback' => array(
+			'label'  => __( 'Trackbacks' ),
+			'labels' => array(
+				'singular_name' => __( 'Trackback' ),
+			),
+		),
+		'note'      => array(
+			'label'              => _x( 'Notes', 'comment type general name' ),
+			'labels'             => array(
+				'singular_name' => _x( 'Note', 'comment type singular name' ),
+			),
+			'exclude_by_default' => true,
+		),
+		'reaction'  => array(
+			'label'              => _x( 'Reactions', 'comment type general name' ),
+			'labels'             => array(
+				'singular_name' => _x( 'Reaction', 'comment type singular name' ),
+			),
+			'exclude_by_default' => true,
+		),
+	);
+
+	foreach ( $builtin_comment_types as $comment_type => $args ) {
+		/*
+		 * Re-registration of a built-in type is rejected, so lift that guard first ('init', 'change_locale').
+		 * The old object stays registered until it is replaced, so queries run by a filter still leave out notes.
+		 */
+		if ( isset( $wp_comment_types[ $comment_type ] ) ) {
+			$wp_comment_types[ $comment_type ]->_builtin = false;
+		}
+
+		$args['_builtin'] = true;
+
+		register_comment_type( $comment_type, $args );
+	}
+}
+
+/**
+ * Registers a comment type.
+ *
+ * Note: Comment type registrations should not be hooked before the {@see 'init'} action.
+ * Registering a comment type earlier can result in its labels being generated before
+ * the current locale's translations are loaded.
+ *
+ * Comment types are stored verbatim in the `comment_type` column of the comments table.
+ * Registration provides labels and metadata for a type; it does not constrain which values
+ * may be stored. Comment types that are stored but never registered keep behaving exactly
+ * as they did before this API existed.
+ *
+ * Like post types, registrations are not scoped to a site on multisite.
+ *
+ * Cannot be used to re-register built-in comment types. The names WP_Comment_Query reads
+ * as query tokens ('all', 'comments', 'pings') cannot be registered either.
+ *
+ * The key is stored and matched verbatim, so a key that sanitize_key() would change
+ * (for example one with uppercase letters) is rejected rather than silently rewritten.
+ * The key '0' is rejected too, since wp_insert_comment() would store it as 'comment'.
+ *
+ * @since 7.3.0
+ *
+ * @global array<string, WP_Comment_Type> $wp_comment_types List of comment types.
+ *
+ * @param string $comment_type Comment type key. Must not exceed 20 characters and may only
+ *                             contain lowercase alphanumeric characters, dashes, and underscores.
+ *                             See sanitize_key().
+ * @param array  $args {
+ *     Optional. Array of arguments for registering a comment type. Default empty array.
+ *
+ *     @type string     $label              Name of the comment type. Usually plural.
+ *                                          Default is the value of $labels['name'].
+ *     @type string[]   $labels             An array of labels for this comment type. If not set, the
+ *                                          default comment labels are used. See get_comment_type_labels()
+ *                                          for a full list of supported labels.
+ *     @type string     $description        A short descriptive summary of what the comment type is.
+ *                                          Default empty.
+ *     @type bool       $exclude_by_default Whether to leave comments of this type out of default queries
+ *                                          and counts, by adding the type to the
+ *                                          {@see 'default_excluded_comment_types'} list. This is not
+ *                                          access control: the comments can still be requested
+ *                                          explicitly, and they reappear in default results when the
+ *                                          type is no longer registered, for example after its plugin
+ *                                          is deactivated. Default false.
+ *     @type bool       $_builtin           For internal core use only. Marks the type as native to
+ *                                          WordPress, which blocks it from being re-registered or
+ *                                          unregistered. Cannot be changed by the
+ *                                          {@see 'register_comment_type_args'} filters. Default false.
+ * }
+ * @return WP_Comment_Type|WP_Error The registered comment type object on success,
+ *                                  WP_Error object on failure.
+ *
+ * @phpstan-param non-falsy-string $comment_type
+ * @phpstan-param array{
+ *     label?:              string,
+ *     labels?:             string[],
+ *     description?:        string,
+ *     exclude_by_default?: bool,
+ *     _builtin?:           bool,
+ *     ...
+ * } $args
+ */
+function register_comment_type( string $comment_type, array $args = array() ) {
+	global $wp_comment_types;
+
+	if ( ! is_array( $wp_comment_types ) ) {
+		$wp_comment_types = array();
+	}
+
+	// Stored comment_type values are matched verbatim, so reject keys sanitize_key() would alter.
+	if ( sanitize_key( $comment_type ) !== $comment_type ) {
+		_doing_it_wrong(
+			__FUNCTION__,
+			__( 'Comment type names may only contain lowercase alphanumeric characters, dashes, and underscores.' ),
+			'7.3.0'
+		);
+		return new WP_Error( 'comment_type_name_invalid', __( 'Comment type names may only contain lowercase alphanumeric characters, dashes, and underscores.' ) );
+	}
+
+	if ( '' === $comment_type || strlen( $comment_type ) > 20 ) {
+		_doing_it_wrong( __FUNCTION__, __( 'Comment type names must be between 1 and 20 characters in length.' ), '7.3.0' );
+		return new WP_Error( 'comment_type_length_invalid', __( 'Comment type names must be between 1 and 20 characters in length.' ) );
+	}
+
+	// wp_insert_comment() treats an empty() type as 'comment', so '0' could never be stored.
+	if ( '0' === $comment_type ) {
+		_doing_it_wrong( __FUNCTION__, __( 'The "0" comment type name cannot be stored and is not allowed.' ), '7.3.0' );
+		return new WP_Error( 'comment_type_name_invalid', __( 'The "0" comment type name cannot be stored and is not allowed.' ) );
+	}
+
+	if ( isset( $wp_comment_types[ $comment_type ] ) && $wp_comment_types[ $comment_type ]->_builtin ) {
+		_doing_it_wrong(
+			__FUNCTION__,
+			sprintf(
+				/* translators: %s: Comment type key. */
+				__( 'The "%s" comment type is a built-in type and cannot be re-registered.' ),
+				$comment_type
+			),
+			'7.3.0'
+		);
+		return new WP_Error( 'comment_type_builtin', __( 'Built-in comment types cannot be re-registered.' ) );
+	}
+
+	// WP_Comment_Query treats these names as query tokens, not comment_type values.
+	if ( in_array( $comment_type, array( 'all', 'comments', 'pings' ), true ) ) {
+		_doing_it_wrong(
+			__FUNCTION__,
+			sprintf(
+				/* translators: %s: Comment type key. */
+				__( 'The "%s" comment type name is reserved for use by WP_Comment_Query.' ),
+				$comment_type
+			),
+			'7.3.0'
+		);
+		return new WP_Error( 'comment_type_reserved', __( 'This comment type name is reserved.' ) );
+	}
+
+	$comment_type_object = new WP_Comment_Type( $comment_type, $args );
+
+	$wp_comment_types[ $comment_type ] = $comment_type_object;
+
+	/**
+	 * Fires after a comment type is registered.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string          $comment_type        Comment type key.
+	 * @param WP_Comment_Type $comment_type_object Comment type object.
+	 */
+	do_action( 'registered_comment_type', $comment_type, $comment_type_object );
+
+	/**
+	 * Fires after a specific comment type is registered.
+	 *
+	 * The dynamic portion of the hook name, `$comment_type`, refers to the comment type key.
+	 *
+	 * Possible hook names include:
+	 *
+	 *  - `registered_comment_type_comment`
+	 *  - `registered_comment_type_pingback`
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string          $comment_type        Comment type key.
+	 * @param WP_Comment_Type $comment_type_object Comment type object.
+	 */
+	do_action( "registered_comment_type_{$comment_type}", $comment_type, $comment_type_object );
+
+	return $comment_type_object;
+}
+
+/**
+ * Unregisters a comment type.
+ *
+ * Cannot be used to unregister built-in comment types.
+ *
+ * @since 7.3.0
+ *
+ * @global array<string, WP_Comment_Type> $wp_comment_types List of comment types.
+ *
+ * @param string $comment_type Comment type key.
+ * @return true|WP_Error True on success, WP_Error on failure or if the comment type doesn't exist.
+ */
+function unregister_comment_type( string $comment_type ) {
+	global $wp_comment_types;
+
+	$comment_type_object = get_comment_type_object( $comment_type );
+
+	if ( ! $comment_type_object ) {
+		return new WP_Error( 'invalid_comment_type', __( 'Invalid comment type.' ) );
+	}
+
+	// Do not allow unregistering built-in comment types.
+	if ( $comment_type_object->_builtin ) {
+		return new WP_Error( 'invalid_comment_type', __( 'Unregistering a built-in comment type is not allowed.' ) );
+	}
+
+	unset( $wp_comment_types[ $comment_type ] );
+
+	/**
+	 * Fires after a comment type is unregistered.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string $comment_type Comment type key.
+	 */
+	do_action( 'unregistered_comment_type', $comment_type );
+
+	return true;
+}
+
+/**
+ * Retrieves a comment type object by name.
+ *
+ * @since 7.3.0
+ *
+ * @global array<string, WP_Comment_Type> $wp_comment_types List of comment types.
+ *
+ * @param string $comment_type The name of a registered comment type.
+ * @return WP_Comment_Type|null WP_Comment_Type object if it exists, null otherwise.
+ */
+function get_comment_type_object( $comment_type ): ?WP_Comment_Type {
+	global $wp_comment_types;
+
+	if ( ! is_string( $comment_type ) ) {
+		return null;
+	}
+
+	return $wp_comment_types[ $comment_type ] ?? null;
+}
+
+/**
+ * Retrieves a list of registered comment type names or objects.
+ *
+ * @since 7.3.0
+ *
+ * @global array<string, WP_Comment_Type> $wp_comment_types List of comment types.
+ *
+ * @param array<string, mixed> $args     Optional. An array of key => value arguments to match against
+ *                                       the comment type objects. Default empty array.
+ * @param string               $output   Optional. The type of output to return. Either comment type 'names'
+ *                                       or 'objects'. Default 'names'.
+ * @param string               $operator Optional. The logical operation to perform. 'or' means only one
+ *                                       element from the array needs to match; 'and' means all elements
+ *                                       must match; 'not' means no elements may match. Default 'and'.
+ * @return string[]|WP_Comment_Type[] An array of comment type names or objects.
+ *
+ * @phpstan-param 'and'|'AND'|'or'|'OR'|'not'|'NOT' $operator
+ * @phpstan-return ( $output is 'names' ? array<non-falsy-string, non-falsy-string> : array<non-falsy-string, WP_Comment_Type> )
+ */
+function get_comment_types( $args = array(), $output = 'names', $operator = 'and' ): array {
+	global $wp_comment_types;
+
+	$field = ( 'names' === $output ) ? 'name' : false;
+
+	/** @var array<non-falsy-string, non-falsy-string>|array<non-falsy-string, WP_Comment_Type> $comment_types */
+	$comment_types = wp_filter_object_list( $wp_comment_types, $args, $operator, $field );
+
+	return $comment_types;
+}
+
+/**
+ * Determines whether a comment type is registered.
+ *
+ * @since 7.3.0
+ *
+ * @param string $comment_type Comment type name.
+ * @return bool Whether the comment type is registered.
+ */
+function comment_type_exists( $comment_type ): bool {
+	return get_comment_type_object( $comment_type ) instanceof WP_Comment_Type;
+}
+
+/**
+ * Builds an object with all comment type labels out of a comment type object.
+ *
+ * @since 7.3.0
+ *
+ * @param WP_Comment_Type $comment_type_object Comment type object.
+ * @return stdClass {
+ *     Comment type labels object.
+ *
+ *     @type string $name          General name for the comment type, usually plural. Takes precedence
+ *                                 over `$comment_type_object->label`, which is used when this is
+ *                                 not set. Default 'Comments'.
+ *     @type string $singular_name Name for one object of this comment type. Default is the same as
+ *                                 `name` when a name or label is set, so set this explicitly to
+ *                                 avoid a plural. Otherwise 'Comment'.
+ * }
+ *
+ * @phpstan-return object{name: string, singular_name: string}&stdClass
+ */
+function get_comment_type_labels( $comment_type_object ): stdClass {
+	$defaults = WP_Comment_Type::get_default_labels();
+
+	// Drop non-string values, so a null or array label falls back to its default.
+	$labels = array_filter( (array) $comment_type_object->labels, 'is_string' );
+
+	if ( ! empty( $comment_type_object->label ) && empty( $labels['name'] ) ) {
+		$labels['name'] = $comment_type_object->label;
+	}
+
+	if ( ! isset( $labels['singular_name'] ) && isset( $labels['name'] ) ) {
+		$labels['singular_name'] = $labels['name'];
+	}
+
+	$labels = (object) array_merge( $defaults, $labels );
+
+	$comment_type = $comment_type_object->name;
+
+	$default_labels = clone $labels;
+
+	/**
+	 * Filters the labels of a specific comment type.
+	 *
+	 * The dynamic portion of the hook name, `$comment_type`, refers to the comment type slug.
+	 *
+	 * Possible hook names include:
+	 *
+	 *  - `comment_type_labels_comment`
+	 *  - `comment_type_labels_pingback`
+	 *
+	 * Labels are stored unescaped, mirroring the post type and taxonomy label
+	 * contract; callers must escape them on output (for example with esc_html()).
+	 *
+	 * @since 7.3.0
+	 *
+	 * @see get_comment_type_labels() for the full list of comment type labels.
+	 *
+	 * @param object $labels Object with labels for the comment type as member variables.
+	 */
+	$labels = apply_filters( "comment_type_labels_{$comment_type}", $labels );
+
+	/**
+	 * Ensure that the filtered labels contain all required default values.
+	 *
+	 * @var object{name: string, singular_name: string}&stdClass $labels
+	 */
+	$labels = (object) array_merge( (array) $default_labels, array_filter( (array) $labels, 'is_string' ) );
+
+	return $labels;
 }
 
 /**
@@ -402,6 +798,8 @@ function get_default_comment_status( $post_type = 'post', $comment_type = 'comme
  * @since 4.7.0 Replaced caching the modified date in a local static variable
  *              with the Object Cache API.
  * @since 7.2.0 The 'note' and 'reaction' comment types are excluded from the query.
+ * @since 7.3.0 The excluded comment types are derived from the
+ *              {@see 'default_excluded_comment_types'} filter.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -414,27 +812,34 @@ function get_lastcommentmodified( $timezone = 'server' ) {
 	$timezone = strtolower( $timezone );
 	$key      = "lastcommentmodified:$timezone";
 
-	$comment_modified_date = wp_cache_get( $key, 'timeinfo' );
-	if ( false !== $comment_modified_date ) {
+	// Salted with the excluded set, which changes the date without clearing the cache.
+	$salt = md5( serialize( wp_get_default_excluded_comment_types() ) );
+
+	$comment_modified_date = wp_cache_get_salted( $key, 'timeinfo', $salt );
+	if ( is_string( $comment_modified_date ) ) {
 		return $comment_modified_date;
 	}
 
+	$type_not_in = wp_get_excluded_comment_types_where_clause();
+
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $type_not_in is prepared.
 	switch ( $timezone ) {
 		case 'gmt':
-			$comment_modified_date = $wpdb->get_var( "SELECT comment_date_gmt FROM $wpdb->comments WHERE comment_approved = '1' AND comment_type NOT IN ( 'note', 'reaction' ) ORDER BY comment_date_gmt DESC LIMIT 1" );
+			$comment_modified_date = $wpdb->get_var( "SELECT comment_date_gmt FROM $wpdb->comments WHERE comment_approved = '1'$type_not_in ORDER BY comment_date_gmt DESC LIMIT 1" );
 			break;
 		case 'blog':
-			$comment_modified_date = $wpdb->get_var( "SELECT comment_date FROM $wpdb->comments WHERE comment_approved = '1' AND comment_type NOT IN ( 'note', 'reaction' ) ORDER BY comment_date_gmt DESC LIMIT 1" );
+			$comment_modified_date = $wpdb->get_var( "SELECT comment_date FROM $wpdb->comments WHERE comment_approved = '1'$type_not_in ORDER BY comment_date_gmt DESC LIMIT 1" );
 			break;
 		case 'server':
 			$add_seconds_server = gmdate( 'Z' );
 
-			$comment_modified_date = $wpdb->get_var( $wpdb->prepare( "SELECT DATE_ADD(comment_date_gmt, INTERVAL %s SECOND) FROM $wpdb->comments WHERE comment_approved = '1' AND comment_type NOT IN ( 'note', 'reaction' ) ORDER BY comment_date_gmt DESC LIMIT 1", $add_seconds_server ) );
+			$comment_modified_date = $wpdb->get_var( $wpdb->prepare( "SELECT DATE_ADD(comment_date_gmt, INTERVAL %s SECOND) FROM $wpdb->comments WHERE comment_approved = '1'", $add_seconds_server ) . "$type_not_in ORDER BY comment_date_gmt DESC LIMIT 1" );
 			break;
 	}
+	// phpcs:enable
 
 	if ( $comment_modified_date ) {
-		wp_cache_set( $key, $comment_modified_date, 'timeinfo' );
+		wp_cache_set_salted( $key, $comment_modified_date, 'timeinfo', $salt );
 
 		return $comment_modified_date;
 	}
@@ -659,10 +1064,27 @@ function wp_set_comment_cookies( $comment, $user, $cookies_consent = true ) {
 
 	if ( false === $cookies_consent ) {
 		// Remove any existing cookies.
-		$past = time() - YEAR_IN_SECONDS;
-		setcookie( 'comment_author_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( 'comment_author_email_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
-		setcookie( 'comment_author_url_' . COOKIEHASH, ' ', $past, COOKIEPATH, COOKIE_DOMAIN );
+		wp_remove_cookie(
+			'comment_author_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			'comment_author_email_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
+		wp_remove_cookie(
+			'comment_author_url_' . COOKIEHASH,
+			array(
+				'path'   => COOKIEPATH,
+				'domain' => COOKIE_DOMAIN,
+			)
+		);
 
 		return;
 	}
@@ -679,9 +1101,39 @@ function wp_set_comment_cookies( $comment, $user, $cookies_consent = true ) {
 
 	$secure = ( 'https' === parse_url( home_url(), PHP_URL_SCHEME ) );
 
-	setcookie( 'comment_author_' . COOKIEHASH, $comment->comment_author, $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
-	setcookie( 'comment_author_email_' . COOKIEHASH, $comment->comment_author_email, $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
-	setcookie( 'comment_author_url_' . COOKIEHASH, esc_url( $comment->comment_author_url ), $comment_cookie_lifetime, COOKIEPATH, COOKIE_DOMAIN, $secure );
+	wp_set_cookie(
+		'comment_author_' . COOKIEHASH,
+		$comment->comment_author,
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
+	wp_set_cookie(
+		'comment_author_email_' . COOKIEHASH,
+		$comment->comment_author_email,
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
+	wp_set_cookie(
+		'comment_author_url_' . COOKIEHASH,
+		esc_url( $comment->comment_author_url ),
+		array(
+			'expires'  => $comment_cookie_lifetime,
+			'path'     => COOKIEPATH,
+			'domain'   => COOKIE_DOMAIN,
+			'secure'   => $secure,
+			'httponly' => false,
+		)
+	);
 }
 
 /**
@@ -789,7 +1241,7 @@ function wp_allow_comment( $commentdata, $wp_error = false ) {
 		wp_unslash( $commentdata['comment_content'] )
 	);
 
-	$dupe_id = $wpdb->get_var( $dupe );
+	$dupe_id = (int) $wpdb->get_var( $dupe );
 
 	/**
 	 * Filters the ID, if any, of the duplicate comment found when creating a new comment.
@@ -1212,8 +1664,8 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 *                                      (trackbacks and pingbacks), or 'all'. Default 'all'.
 		 *     @type int    $post_id            ID of the post.
 		 *     @type string $fields             Comment fields to return.
-		 *     @type bool   $count              Whether to return a comment count (true) or array
-		 *                                      of comment objects (false).
+		 *     @type true   $count              Required. Whether to return a comment count. Must be
+		 *                                      true, because the page number is calculated from it.
 		 *     @type string $status             Comment status.
 		 *     @type int    $parent             Parent ID of comment to retrieve children of.
 		 *     @type array  $date_query         Date query clauses to limit comments by. See WP_Date_Query.
@@ -1222,6 +1674,9 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 		 * }
 		 */
 		$comment_args = apply_filters( 'get_page_of_comment_query_args', $comment_args );
+
+		// The page number is calculated from a count, whatever the filter returned.
+		$comment_args['count'] = true;
 
 		$comment_query       = new WP_Comment_Query();
 		$older_comment_count = $comment_query->query( $comment_args );
@@ -1256,10 +1711,10 @@ function get_page_of_comment( $comment_id, $args = array() ) {
 	 * @param array $original_args {
 	 *     Array of arguments passed to the function. Some or all of these may not be set.
 	 *
-	 *     @type string $type      Type of comments to count.
-	 *     @type int    $page      Current comment page.
-	 *     @type int    $per_page  Number of comments per page.
-	 *     @type int    $max_depth Maximum comment threading depth allowed.
+	 *     @type string     $type      Type of comments to count.
+	 *     @type int|string $page      Current comment page.
+	 *     @type int|string $per_page  Number of comments per page.
+	 *     @type int|string $max_depth Maximum comment threading depth allowed.
 	 * }
 	 * @param int   $comment_id    ID of the comment.
 	 */
@@ -3006,7 +3461,7 @@ function wp_update_comment( $commentarr, $wp_error = false ) {
 
 	$filter_comment = false;
 	if ( ! has_filter( 'pre_comment_content', 'wp_filter_kses' ) ) {
-		$filter_comment = ! user_can( $comment['user_id'] ?? 0, 'unfiltered_html' );
+		$filter_comment = ! user_can( (int) $comment['user_id'], 'unfiltered_html' );
 	}
 
 	if ( $filter_comment ) {
@@ -3209,9 +3664,95 @@ function wp_update_comment_count( $post_id, $do_deferred = false ) {
 }
 
 /**
+ * Retrieves the comment types that are excluded from queries and counts by default.
+ *
+ * Starts from the types registered with `exclude_by_default`, then applies the
+ * {@see 'default_excluded_comment_types'} filter. The result holds unique, non-empty
+ * strings and never the WP_Comment_Query type aliases ('all', 'comment', 'comments',
+ * 'pings').
+ *
+ * @since 7.3.0
+ *
+ * @return string[] Comment types excluded by default.
+ * @phpstan-return list<non-empty-string>
+ */
+function wp_get_default_excluded_comment_types(): array {
+	/**
+	 * Filters the comment types that are excluded from query results by default.
+	 *
+	 * Excluded types are left out of WP_Comment_Query results unless the query requests
+	 * 'all' types or names the type in 'type' or 'type__in'. The same set is applied to
+	 * the stored post comment count, the pending comment count, the comment feeds and
+	 * get_lastcommentmodified().
+	 *
+	 * Values are literal `comment_type` values. The WP_Comment_Query type aliases
+	 * ('all', 'comment', 'comments', 'pings') and non-scalar values are ignored.
+	 *
+	 * Stored comment counts are only refreshed when a comment changes, so a plugin that
+	 * changes the set for types that already have comments should call
+	 * wp_update_comment_count_now() for the affected posts on activation and deactivation.
+	 *
+	 * This is a default-visibility setting, not access control: excluded types can still
+	 * be queried explicitly, and a single comment of an excluded type is still readable
+	 * wherever its post's comments are, such as `GET /wp/v2/comments/<id>`.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param string[] $excluded_types Comment types excluded by default. Default is the types registered
+	 *                                 with `exclude_by_default`, which include 'note' and 'reaction'.
+	 */
+	$excluded_types = apply_filters( 'default_excluded_comment_types', array_values( get_comment_types( array( 'exclude_by_default' => true ) ) ) );
+
+	// A callback can return anything, and a non-scalar value cannot be cast to a comment type.
+	$excluded_types = array_map( 'strval', array_filter( (array) $excluded_types, 'is_scalar' ) );
+
+	// An alias in the set would exclude types that a query requests explicitly.
+	$excluded_types = array_filter(
+		$excluded_types,
+		static function ( string $excluded_type ): bool {
+			return '' !== $excluded_type && ! in_array( $excluded_type, array( 'all', 'comment', 'comments', 'pings' ), true );
+		}
+	);
+
+	return array_values( array_unique( $excluded_types ) );
+}
+
+/**
+ * Builds the SQL WHERE clause that excludes the default-excluded comment types.
+ *
+ * For comment queries built without WP_Comment_Query.
+ *
+ * @since 7.3.0
+ * @access private
+ *
+ * @global wpdb $wpdb WordPress database abstraction object.
+ *
+ * @param string|null $table_alias Optional. The table for the `comment_type` column to filter on.
+ *                                 Default null, which uses the comments table name.
+ * @return string Prepared ` AND <table>.comment_type NOT IN (...)` condition, or an empty
+ *                string when no comment types are excluded.
+ */
+function wp_get_excluded_comment_types_where_clause( ?string $table_alias = null ): string {
+	global $wpdb;
+
+	$excluded_types = wp_get_default_excluded_comment_types();
+
+	if ( ! $excluded_types ) {
+		return '';
+	}
+
+	$placeholders = implode( ', ', array_fill( 0, count( $excluded_types ), '%s' ) );
+
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- $placeholders holds placeholders only.
+	return (string) $wpdb->prepare( " AND %i.comment_type NOT IN ( $placeholders )", $table_alias ?? $wpdb->comments, ...$excluded_types );
+}
+
+/**
  * Updates the comment count for the post.
  *
  * @since 2.5.0
+ * @since 7.3.0 The excluded comment types are derived from the
+ *              {@see 'default_excluded_comment_types'} filter.
  *
  * @global wpdb $wpdb WordPress database abstraction object.
  *
@@ -3250,7 +3791,14 @@ function wp_update_comment_count_now( $post_id ) {
 	$new = apply_filters( 'pre_wp_update_comment_count_now', null, $old, $post_id );
 
 	if ( is_null( $new ) ) {
-		$new = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $wpdb->comments WHERE comment_post_ID = %d AND comment_approved = '1' AND comment_type NOT IN ( 'note', 'reaction' )", $post_id ) );
+		$type_not_in = wp_get_excluded_comment_types_where_clause();
+
+		$new = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM $wpdb->comments WHERE comment_post_ID = %d AND comment_approved = '1'",
+				$post_id
+			) . $type_not_in
+		);
 	} else {
 		$new = (int) $new;
 	}

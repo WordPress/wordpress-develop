@@ -57,5 +57,46 @@ function wp_tests_canonical_hooks( $value, $context, $type ) {
 	/** This filter is documented in wp-includes/elsewhere.php */
 	$value = apply_filters( 'only_referenced_here', $value );
 
+	/**
+	 * Dynamic filter sharing a pattern with the action below (two parameters).
+	 *
+	 * @param string $value   The value.
+	 * @param string $context The context.
+	 */
+	$value = apply_filters( "edit_item_{$context}", $value, $context );
+
+	/**
+	 * Dynamic action sharing a pattern with the filter above (one parameter).
+	 *
+	 * @param string $type The item type.
+	 */
+	do_action( "edit_item_{$type}", $type );
+
 	return $value;
+}
+
+/**
+ * Declares a PHPStan type alias imported by the hook function below.
+ *
+ * @phpstan-type Canonical_Item array{id: int, name: string}
+ */
+class WP_Tests_Canonical_Alias_Owner {}
+
+/**
+ * Fires a filter whose docblock references a type alias imported on this function.
+ *
+ * @phpstan-import-type Canonical_Item from WP_Tests_Canonical_Alias_Owner
+ *
+ * @param array $item Item data.
+ * @return array
+ */
+function wp_tests_canonical_aliased_hook( $item ) {
+	/**
+	 * Filters an aliased item shape.
+	 *
+	 * @param array $item Item data.
+	 *
+	 * @phpstan-param Canonical_Item $item
+	 */
+	return apply_filters( 'documented_aliased_filter', $item );
 }

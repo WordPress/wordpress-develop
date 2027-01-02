@@ -60,6 +60,8 @@
 	font-size: 11px;
 	line-height: 1.9090909;
 	text-align: center;
+	/* Only visible in Windows High Contrast mode */
+	outline: 1px solid transparent;
 }
 
 .column-response .post-com-count-no-comments::after,
@@ -73,6 +75,16 @@
 	height: 0;
 	border-top: 5px solid #646970;
 	border-right: 5px solid transparent;
+}
+
+/* Keep the comment count bubble tail triangular in forced colors mode. */
+@media (forced-colors: active) {
+	.column-response .post-com-count-no-comments::after,
+	.column-response .post-com-count-approved::after,
+	.column-comments .post-com-count-no-comments::after,
+	.column-comments .post-com-count-approved::after {
+		border-right-color: Canvas;
+	}
 }
 
 .column-response a.post-com-count-approved:hover .comment-count-approved,
@@ -496,6 +508,7 @@ table.media .column-title .filename {
 	-moz-osx-font-smoothing: grayscale;
 	text-decoration: none !important;
 	color: #a7aaad;
+	overflow: hidden;
 }
 
 .sorting-indicator.asc::before {
@@ -528,6 +541,28 @@ th.sorted.asc:hover .sorting-indicator.desc::before,
 th.sorted.desc a:focus .sorting-indicator.asc::before,
 th.sorted.desc:hover .sorting-indicator.asc::before {
 	color: #1d2327;
+}
+
+@media all and (forced-colors: active) {
+	.sorting-indicator::before {
+		color: GrayText;
+	}
+
+	th.sorted.desc .sorting-indicator.desc::before,
+	th.sorted.asc .sorting-indicator.asc::before,
+	th.sorted.asc a:focus .sorting-indicator.desc::before,
+	th.sorted.asc:hover .sorting-indicator.desc::before,
+	th.sorted.desc a:focus .sorting-indicator.asc::before,
+	th.sorted.desc:hover .sorting-indicator.asc::before {
+		color: LinkText;
+	}
+
+	th.sorted.asc a:focus .sorting-indicator.asc::before,
+	th.sorted.asc:hover .sorting-indicator.asc::before,
+	th.sorted.desc a:focus .sorting-indicator.desc::before,
+	th.sorted.desc:hover .sorting-indicator.desc::before {
+		color: GrayText;
+	}
 }
 
 .wp-list-table .toggle-row {
@@ -1680,10 +1715,9 @@ div.action-links,
 	font-weight: 600;
 }
 
-.plugin-card-update-failed .notice-error {
-	margin: 0;
-	padding-left: 16px;
-	box-shadow: 0 -1px 0 #dcdcde;
+/* Takes the footer's place at the bottom of the card. */
+.plugin-card.plugin-card-update-failed .notice-error {
+	margin: auto 20px 20px;
 }
 
 .plugin-card-update-failed .plugin-card-bottom {

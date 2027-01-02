@@ -35,13 +35,6 @@ test.describe( 'Admin', () => {
 				results.timeToFirstByte = [];
 			} );
 
-			test.afterAll( async ( {}, testInfo ) => {
-				await testInfo.attach( 'results', {
-					body: JSON.stringify( results, null, 2 ),
-					contentType: 'application/json',
-				} );
-			} );
-
 			const iterations = Number( process.env.TEST_RUNS );
 			for ( let i = 1; i <= iterations; i++ ) {
 				test( `Measure load time metrics (${ i } of ${ iterations })`, async ( {

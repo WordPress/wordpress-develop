@@ -85,6 +85,9 @@ final class WP_Ability_Category {
 		$properties = $this->prepare_properties( $args );
 
 		foreach ( $properties as $property_name => $property_value ) {
+			// An array key may be an integer, which the strictly typed calls below do not accept.
+			$property_name = (string) $property_name;
+
 			if ( ! property_exists( $this, $property_name ) ) {
 				_doing_it_wrong(
 					__METHOD__,
@@ -145,6 +148,8 @@ final class WP_Ability_Category {
 				__( 'The ability category properties should provide a valid `meta` array.' )
 			);
 		}
+
+		$args['meta'] ??= array();
 
 		return $args;
 	}
