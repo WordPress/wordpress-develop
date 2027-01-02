@@ -738,4 +738,150 @@ class Tests_Canonical extends WP_Canonical_UnitTestCase {
 			),
 		);
 	}
+
+	/**
+	 * Tests redirects between hosts and ports.
+	 *
+	 * @ticket 33821
+	 *
+	 * @dataProvider data_redirect_canonical_host_and_port
+	 *
+	 * @covers ::redirect_canonical
+	 *
+	 * @param string      $home_url     The home and site URL to set.
+	 * @param string      $request_url  The requested URL.
+	 * @param string|null $expected_url The expected redirect URL, or null if no redirect is expected.
+	 */
+	public function test_redirect_canonical_host_and_port( $home_url, $request_url, $expected_url ) {
+		update_option( 'home', $home_url );
+		update_option( 'siteurl', $home_url );
+
+		$_SERVER['HTTP_HOST']   = parse_url( $request_url, PHP_URL_HOST ) . ( parse_url( $request_url, PHP_URL_PORT ) ? ':' . parse_url( $request_url, PHP_URL_PORT ) : '' );
+		$_SERVER['REQUEST_URI'] = parse_url( $request_url, PHP_URL_PATH ) . ( parse_url( $request_url, PHP_URL_QUERY ) ? '?' . parse_url( $request_url, PHP_URL_QUERY ) : '' );
+
+		if ( 'https' === parse_url( $request_url, PHP_URL_SCHEME ) ) {
+			$_SERVER['HTTPS'] = 'on';
+		}
+
+		$redirect = redirect_canonical( $request_url, false );
+
+		unset( $_SERVER['HTTPS'] );
+
+		$this->assertSame( $expected_url, $redirect );
+	}
+
+	/**
+	 * Data provider for test_redirect_canonical_host_and_port().
+	 *
+	 * @return array[]
+	 */
+	public function data_redirect_canonical_host_and_port() {
+		return array(
+			// Different host with a non-default port: redirect to the home URL.
+			'different host with port to home URL'        => array(
+				'home_url'     => 'http://example.com',
+				'request_url'  => 'http://localhost:8889/',
+				'expected_url' => 'http://example.com/',
+			),
+			'different host with port to https home URL'  => array(
+				'home_url'     => 'https://example.com',
+				'request_url'  => 'http://localhost:8889/',
+				'expected_url' => 'https://example.com/',
+			),
+			'different https host with port to home URL'  => array(
+				'home_url'     => 'https://example.com',
+				'request_url'  => 'https://localhost:8890/',
+				'expected_url' => 'https://example.com/',
+			),
+			'different host with port to home URL with port' => array(
+				'home_url'     => 'http://example.com:8080',
+				'request_url'  => 'http://localhost:8889/',
+				'expected_url' => 'http://example.com:8080/',
+			),
+			'different host with port keeps query string' => array(
+				'home_url'     => 'http://example.com',
+				'request_url'  => 'http://localhost:8889/?foo=bar',
+				'expected_url' => 'http://example.com/?foo=bar',
+			),
+
+			// Different host with the same port: unchanged, the host is not redirected.
+			'different host without port'                 => array(
+				'home_url'     => 'http://example.com',
+				'request_url'  => 'http://localhost/',
+				'expected_url' => null,
+			),
+			'different host with same port'               => array(
+				'home_url'     => 'http://example.com:8080',
+				'request_url'  => 'http://localhost:8080/',
+				'expected_url' => null,
+			),
+			'different host with default http port'       => array(
+				'home_url'     => 'http://example.com',
+				'request_url'  => 'http://localhost:80/',
+				'expected_url' => 'http://localhost/',
+			),
+			'different host with default https port'      => array(
+				'home_url'     => 'https://example.com',
+				'request_url'  => 'https://localhost:443/',
+				'expected_url' => 'https://localhost/',
+			),
+			'different host, https request, http home'    => array(
+				'home_url'     => 'http://example.com',
+				'request_url'  => 'https://localhost/',
+				'expected_url' => null,
+			),
+
+			// Same host: unchanged.
+			'different host casing'                       => array(
+				'home_url'     => 'http://example.com',
+				'request_url'  => 'http://Example.com/',
+				'expected_url' => null,
+			),
+			'different host casing with different port'   => array(
+				'home_url'     => 'http://example.com:8080',
+				'request_url'  => 'http://Example.com:10200/',
+				'expected_url' => 'http://Example.com:8080/',
+			),
+			'same host with different port'               => array(
+				'home_url'     => 'http://example.com:8080',
+				'request_url'  => 'http://example.com:10200/',
+				'expected_url' => 'http://example.com:8080/',
+			),
+
+			// www <=> non-www: unchanged, the request scheme is kept.
+			'www to non-www'                              => array(
+				'home_url'     => 'http://example.com',
+				'request_url'  => 'http://www.example.com/',
+				'expected_url' => 'http://example.com/',
+			),
+			'non-www to www'                              => array(
+				'home_url'     => 'http://www.example.com',
+				'request_url'  => 'http://example.com/',
+				'expected_url' => 'http://www.example.com/',
+			),
+			'www to non-www keeps request scheme'         => array(
+				'home_url'     => 'https://example.com',
+				'request_url'  => 'http://www.example.com/',
+				'expected_url' => 'http://example.com/',
+			),
+		);
+	}
+
+	/**
+	 * Tests that the requested URL built from the server variables is redirected to the home URL
+	 * when the site is requested on a different host with a non-default port.
+	 *
+	 * @ticket 33821
+	 *
+	 * @covers ::redirect_canonical
+	 */
+	public function test_redirect_canonical_different_host_and_port_from_server_vars() {
+		update_option( 'home', 'https://example.com' );
+		update_option( 'siteurl', 'https://example.com' );
+
+		$_SERVER['HTTP_HOST']   = 'localhost:8889';
+		$_SERVER['REQUEST_URI'] = '/';
+
+		$this->assertSame( 'https://example.com/', redirect_canonical( null, false ) );
+	}
 }

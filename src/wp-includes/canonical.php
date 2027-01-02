@@ -737,13 +737,46 @@ function redirect_canonical( $requested_url = null, $do_redirect = true ) {
 
 	/*
 	 * Ignore differences in host capitalization, as this can lead to infinite redirects.
-	 * Only redirect no-www <=> yes-www.
+	 * Only redirect no-www <=> yes-www, or to the home URL host when the request was made
+	 * to a different host on a non-default port.
 	 */
 	if ( $original_host_low === $redirect_host_low
 		|| ( 'www.' . $original_host_low !== $redirect_host_low
 			&& 'www.' . $redirect_host_low !== $original_host_low )
 	) {
-		$redirect['host'] = $original['host'];
+		/*
+		 * The port of the home URL has already been applied to the redirect above. If the
+		 * request was made to a different host on a different port (e.g. localhost:8889 for
+		 * a site whose home URL is a custom domain or tunnel), keeping the original host here
+		 * would combine it with the home URL port and produce a broken redirect such as
+		 * http://localhost/. Redirect to the home URL instead, including its scheme.
+		 *
+		 * Default ports (80 for http, 443 for https) are treated the same as no port.
+		 */
+		$original_port = ! empty( $original['port'] ) ? (int) $original['port'] : null;
+		$redirect_port = ! empty( $redirect['port'] ) ? (int) $redirect['port'] : null;
+		$home_scheme   = ! empty( $user_home['scheme'] ) ? $user_home['scheme'] : '';
+
+		if ( ( 80 === $original_port && 'http' === $original['scheme'] )
+			|| ( 443 === $original_port && 'https' === $original['scheme'] )
+		) {
+			$original_port = null;
+		}
+
+		if ( ( 80 === $redirect_port && 'http' === $home_scheme )
+			|| ( 443 === $redirect_port && 'https' === $home_scheme )
+		) {
+			$redirect_port = null;
+		}
+
+		if ( '' === $original_host_low
+			|| $original_host_low === $redirect_host_low
+			|| $original_port === $redirect_port
+		) {
+			$redirect['host'] = $original['host'];
+		} elseif ( '' !== $home_scheme ) {
+			$redirect['scheme'] = $home_scheme;
+		}
 	}
 
 	$compare_original = array( $original['host'], $original['path'] );
