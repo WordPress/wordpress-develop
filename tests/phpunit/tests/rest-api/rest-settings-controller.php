@@ -750,6 +750,51 @@ class WP_Test_REST_Settings_Controller extends WP_Test_REST_Controller_Testcase 
 		);
 	}
 
+	/**
+	 * A value that matches the registered default is stored when no value is stored yet.
+	 *
+	 * @ticket 67139
+	 *
+	 * @covers WP_REST_Settings_Controller::update_item
+	 *
+	 * @dataProvider data_update_item_with_null_responds_with_the_default
+	 *
+	 * @param non-falsy-string $setting  The name of the setting, which is also the name of its option.
+	 * @param mixed            $value    A value other than the default (unused).
+	 * @param mixed            $expected The default.
+	 */
+	public function test_update_item_with_the_default_stores_it_when_no_value_is_stored( string $setting, $value, $expected ) {
+		delete_option( $setting );
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( $setting, $expected );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'The update should succeed.' );
+		$this->assertSame( $expected, $data[ $setting ], 'The response should have the default.' );
+		$this->assertNotNull( get_option( $setting, null ), 'The default should be stored.' );
+	}
+
+	/**
+	 * A value the option rejects is not stored when no value is stored yet.
+	 *
+	 * @ticket 67139
+	 *
+	 * @covers WP_REST_Settings_Controller::update_item
+	 */
+	public function test_update_item_with_rejected_value_leaves_missing_option_unset() {
+		delete_option( 'timezone_string' );
+
+		wp_set_current_user( self::$administrator );
+		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
+		$request->set_param( 'timezone', 'Not/A_TimeZone' );
+		rest_get_server()->dispatch( $request );
+
+		$this->assertNull( get_option( 'timezone_string', null ), 'The rejected value should not be stored.' );
+	}
+
 	public function test_update_item_with_invalid_enum() {
 		wp_set_current_user( self::$administrator );
 		$request = new WP_REST_Request( 'PUT', '/wp/v2/settings' );
