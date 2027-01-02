@@ -59,6 +59,15 @@ class REST_Block_Renderer_Controller_Test extends WP_Test_REST_Controller_Testca
 	protected static $dynamic_block_with_boolean_attributes_block_name = 'core/dynamic-block-with-boolean-attributes';
 
 	/**
+	 * Name of the block which renders its block context.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @var string
+	 */
+	protected static $block_context_block_name = 'core/block-context-test-block';
+
+	/**
 	 * Test API user's ID.
 	 *
 	 * @since 5.0.0
@@ -86,6 +95,33 @@ class REST_Block_Renderer_Controller_Test extends WP_Test_REST_Controller_Testca
 	protected static $author_id;
 
 	/**
+	 * Private post ID, which the author cannot read.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @var int
+	 */
+	protected static $private_post_id;
+
+	/**
+	 * Approved comment ID.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @var int
+	 */
+	protected static $approved_comment_id;
+
+	/**
+	 * Unapproved comment ID.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @var int
+	 */
+	protected static $unapproved_comment_id;
+
+	/**
 	 * Create test data before the tests run.
 	 *
 	 * @since 5.0.0
@@ -110,6 +146,27 @@ class REST_Block_Renderer_Controller_Test extends WP_Test_REST_Controller_Testca
 				'post_title' => 'Test Post',
 			)
 		);
+
+		self::$private_post_id = $factory->post->create(
+			array(
+				'post_status' => 'private',
+				'post_author' => self::$user_id,
+			)
+		);
+
+		self::$approved_comment_id = $factory->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '1',
+			)
+		);
+
+		self::$unapproved_comment_id = $factory->comment->create(
+			array(
+				'comment_post_ID'  => self::$post_id,
+				'comment_approved' => '0',
+			)
+		);
 	}
 
 	/**
@@ -131,6 +188,7 @@ class REST_Block_Renderer_Controller_Test extends WP_Test_REST_Controller_Testca
 
 		$this->register_test_block();
 		$this->register_post_context_test_block();
+		$this->register_block_context_test_block();
 		$this->register_non_dynamic_block();
 		$this->register_dynamic_block_with_boolean_attributes();
 	}
@@ -143,6 +201,7 @@ class REST_Block_Renderer_Controller_Test extends WP_Test_REST_Controller_Testca
 	public function tear_down() {
 		WP_Block_Type_Registry::get_instance()->unregister( self::$block_name );
 		WP_Block_Type_Registry::get_instance()->unregister( self::$context_block_name );
+		WP_Block_Type_Registry::get_instance()->unregister( self::$block_context_block_name );
 		WP_Block_Type_Registry::get_instance()->unregister( self::$non_dynamic_block_name );
 		WP_Block_Type_Registry::get_instance()->unregister( self::$dynamic_block_with_boolean_attributes_block_name );
 		parent::tear_down();
@@ -188,6 +247,23 @@ class REST_Block_Renderer_Controller_Test extends WP_Test_REST_Controller_Testca
 			array(
 				'attributes'      => array(),
 				'render_callback' => array( $this, 'render_post_context_test_block' ),
+			)
+		);
+	}
+
+	/**
+	 * Registers the test block which renders its block context.
+	 *
+	 * @since 7.3.0
+	 */
+	protected function register_block_context_test_block() {
+		register_block_type(
+			self::$block_context_block_name,
+			array(
+				'uses_context'    => array( 'postId', 'commentId', 'showLabel', 'query' ),
+				'render_callback' => static function ( $attributes, $content, $block ) {
+					return wp_json_encode( $block->context );
+				},
 			)
 		);
 	}
@@ -581,6 +657,174 @@ class REST_Block_Renderer_Controller_Test extends WP_Test_REST_Controller_Testca
 	}
 
 	/**
+	 * Requests the block which renders its block context.
+	 *
+	 * @param array $params Request parameters.
+	 * @return WP_REST_Response Response object.
+	 */
+	private function request_block_context_test_block( $params ) {
+		// The block context includes the global post when there is one.
+		$GLOBALS['post'] = null;
+
+		$request = new WP_REST_Request( 'GET', self::$rest_api_route . self::$block_context_block_name );
+		$request->set_query_params( array_merge( array( 'context' => 'edit' ), $params ) );
+
+		return rest_get_server()->dispatch( $request );
+	}
+
+	/**
+	 * Tests the block context that a block renders with.
+	 *
+	 * @ticket 67135
+	 *
+	 * @dataProvider data_get_item_with_block_context
+	 *
+	 * @covers WP_REST_Block_Renderer_Controller::get_item
+	 * @covers WP_REST_Block_Renderer_Controller::sanitize_block_context
+	 *
+	 * @param mixed $block_context The `block_context` parameter.
+	 * @param array $expected      The block context the block renders with.
+	 */
+	public function test_get_item_with_block_context( $block_context, $expected ) {
+		wp_set_current_user( self::$user_id );
+
+		$response = $this->request_block_context_test_block( array( 'block_context' => $block_context ) );
+
+		$this->assertSame( 200, $response->get_status(), 'The request should succeed.' );
+		$this->assertSame( $expected, json_decode( $response->get_data()['rendered'], true ), 'The block should render with the expected block context.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: mixed, 1: array }>
+	 */
+	public function data_get_item_with_block_context() {
+		return array(
+			'no context'                               => array( array(), array() ),
+			'context the block does not use'           => array(
+				array(
+					'showLabel' => '1',
+					'notUsed'   => 'value',
+				),
+				array( 'showLabel' => '1' ),
+			),
+			'a JSON-encoded object keeps its types'    => array(
+				'{"showLabel":false,"query":{"perPage":3,"inherit":true}}',
+				array(
+					'showLabel' => false,
+					'query'     => array(
+						'perPage' => 3,
+						'inherit' => true,
+					),
+				),
+			),
+			'a string that is not JSON'                => array( 'not json', array() ),
+			'a JSON value that is not an object'       => array( '3', array() ),
+			'the negative ID of a placeholder comment' => array( '{"commentId":-4}', array() ),
+			'IDs that are not numbers'                 => array( '{"postId":"theme//slug","commentId":[1]}', array() ),
+		);
+	}
+
+	/**
+	 * @ticket 67135
+	 *
+	 * @covers WP_REST_Block_Renderer_Controller::sanitize_block_context
+	 */
+	public function test_get_item_casts_the_post_id_of_the_block_context() {
+		wp_set_current_user( self::$user_id );
+
+		$response = $this->request_block_context_test_block( array( 'block_context' => array( 'postId' => (string) self::$post_id ) ) );
+
+		$this->assertSame( array( 'postId' => self::$post_id ), json_decode( $response->get_data()['rendered'], true ) );
+	}
+
+	/**
+	 * @ticket 67135
+	 *
+	 * @covers WP_REST_Block_Renderer_Controller::get_item
+	 */
+	public function test_get_item_block_context_takes_precedence_over_post_id() {
+		wp_set_current_user( self::$user_id );
+
+		$response = $this->request_block_context_test_block(
+			array(
+				'post_id'       => self::$private_post_id,
+				'block_context' => array( 'postId' => self::$post_id ),
+			)
+		);
+
+		$this->assertSame( array( 'postId' => self::$post_id ), json_decode( $response->get_data()['rendered'], true ) );
+	}
+
+	/**
+	 * @ticket 67135
+	 *
+	 * @covers WP_REST_Block_Renderer_Controller::get_item
+	 */
+	public function test_get_item_post_request_with_block_context() {
+		wp_set_current_user( self::$user_id );
+
+		$GLOBALS['post'] = null;
+
+		$request = new WP_REST_Request( 'POST', self::$rest_api_route . self::$block_context_block_name );
+		$request->set_param( 'context', 'edit' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( array( 'block_context' => array( 'showLabel' => false ) ) ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( array( 'showLabel' => false ), json_decode( $response->get_data()['rendered'], true ) );
+	}
+
+	/**
+	 * @ticket 67135
+	 *
+	 * @covers WP_REST_Block_Renderer_Controller::get_item_permissions_check
+	 */
+	public function test_get_item_with_block_context_post_the_user_cannot_read() {
+		wp_set_current_user( self::$author_id );
+
+		$response = $this->request_block_context_test_block( array( 'block_context' => array( 'postId' => self::$private_post_id ) ) );
+
+		$this->assertErrorResponse( 'block_cannot_read', $response, 403 );
+	}
+
+	/**
+	 * A user can read a post they cannot edit, unlike with the `post_id` parameter.
+	 *
+	 * @ticket 67135
+	 *
+	 * @covers WP_REST_Block_Renderer_Controller::get_item_permissions_check
+	 */
+	public function test_get_item_with_block_context_post_the_user_can_read() {
+		wp_set_current_user( self::$author_id );
+
+		$response = $this->request_block_context_test_block( array( 'block_context' => array( 'postId' => self::$post_id ) ) );
+
+		$this->assertSame( 200, $response->get_status() );
+	}
+
+	/**
+	 * @ticket 67135
+	 *
+	 * @covers WP_REST_Block_Renderer_Controller::get_item_permissions_check
+	 * @covers WP_REST_Block_Renderer_Controller::can_read_comment
+	 */
+	public function test_get_item_with_block_context_comment_permissions() {
+		$approved   = array( 'block_context' => array( 'commentId' => self::$approved_comment_id ) );
+		$unapproved = array( 'block_context' => array( 'commentId' => self::$unapproved_comment_id ) );
+		$missing    = array( 'block_context' => array( 'commentId' => PHP_INT_MAX ) );
+
+		wp_set_current_user( self::$author_id );
+		$this->assertSame( 200, $this->request_block_context_test_block( $approved )->get_status(), 'An author should be able to read an approved comment.' );
+		$this->assertErrorResponse( 'block_cannot_read', $this->request_block_context_test_block( $unapproved ), 403, 'An author should not be able to read an unapproved comment on the post of another user.' );
+		$this->assertErrorResponse( 'block_cannot_read', $this->request_block_context_test_block( $missing ), 403, 'A comment that does not exist should not be readable.' );
+
+		wp_set_current_user( self::$user_id );
+		$this->assertSame( 200, $this->request_block_context_test_block( $unapproved )->get_status(), 'An editor should be able to read an unapproved comment.' );
+	}
+
+	/**
 	 * Get item schema.
 	 *
 	 * @ticket 45098
@@ -594,7 +838,7 @@ class REST_Block_Renderer_Controller_Test extends WP_Test_REST_Controller_Testca
 
 		$this->assertSameSets( array( 'GET', 'POST' ), $data['endpoints'][0]['methods'] );
 		$this->assertSameSets(
-			array( 'name', 'context', 'attributes', 'post_id' ),
+			array( 'name', 'context', 'attributes', 'block_context', 'post_id' ),
 			array_keys( $data['endpoints'][0]['args'] )
 		);
 		$this->assertSame( 'object', $data['endpoints'][0]['args']['attributes']['type'] );

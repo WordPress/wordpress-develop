@@ -11061,6 +11061,15 @@ mockedApiResponse.Schema = {
                             "default": [],
                             "required": false
                         },
+                        "block_context": {
+                            "description": "Block context values for the block, keyed by context name, as an object or a JSON-encoded object. Only the context the block uses is kept.",
+                            "type": [
+                                "object",
+                                "string"
+                            ],
+                            "default": [],
+                            "required": false
+                        },
                         "post_id": {
                             "description": "ID of the post context.",
                             "type": "integer",
