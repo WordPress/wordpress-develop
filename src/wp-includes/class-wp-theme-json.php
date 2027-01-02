@@ -261,6 +261,7 @@ class WP_Theme_JSON {
 	 *              Added `text-indent` property.
 	 * @since 7.1.0 Added `min-width` and `text-shadow`.
 	 * @since 7.2.0 Added `background-clip`.
+	 * @since 7.3.0 Added `rotate`.
 	 * @var array
 	 */
 	const PROPERTIES_METADATA = array(
@@ -318,6 +319,7 @@ class WP_Theme_JSON {
 		'padding-right'                     => array( 'spacing', 'padding', 'right' ),
 		'padding-bottom'                    => array( 'spacing', 'padding', 'bottom' ),
 		'padding-left'                      => array( 'spacing', 'padding', 'left' ),
+		'rotate'                            => array( 'transform', 'rotate' ),
 		'--wp--style--root--padding'        => array( 'spacing', 'padding' ),
 		'--wp--style--root--padding-top'    => array( 'spacing', 'padding', 'top' ),
 		'--wp--style--root--padding-right'  => array( 'spacing', 'padding', 'right' ),
@@ -435,6 +437,7 @@ class WP_Theme_JSON {
 	 *              Added support for `background.gradient`, `dimensions.minWidth` and `blockVisibility.allowEditing`.
 	 * @since 7.2.0 Added support for `typography.textShadow`, `typography.textShadowPresets`,
 	 *              and `typography.defaultTextShadowPresets`.
+	 * @since 7.3.0 Added support for `transform.rotate`.
 	 * @var array
 	 */
 	const VALID_SETTINGS = array(
@@ -512,6 +515,9 @@ class WP_Theme_JSON {
 			'presets'        => null,
 			'defaultPresets' => null,
 		),
+		'transform'                     => array(
+			'rotate' => null,
+		),
 		'typography'                    => array(
 			'fluid'                    => null,
 			'customFontSize'           => null,
@@ -588,6 +594,7 @@ class WP_Theme_JSON {
 	 * @since 7.1.0 Added support for `background.gradient`,`dimensions.minWidth`,
 	 *              and `typography.textShadow`.
 	 * @since 7.2.0 Added support for `background.backgroundClip`.
+	 * @since 7.3.0 Added support for `transform.rotate`, for blocks and block style variations only.
 	 * @var array
 	 */
 	const VALID_STYLES = array(
@@ -636,6 +643,9 @@ class WP_Theme_JSON {
 			'margin'   => null,
 			'padding'  => null,
 			'blockGap' => null,
+		),
+		'transform'  => array(
+			'rotate' => null,
 		),
 		'typography' => array(
 			'fontFamily'     => null,
@@ -946,6 +956,7 @@ class WP_Theme_JSON {
 	 * @since 7.0.0 Added `dimensions.width` and `dimensions.height`.
 	 * @since 7.1.0 Added `background.gradient`.
 	 *              Added `dimensions.minWidth`.
+	 * @since 7.3.0 Added `transform.rotate`.
 	 * @var array
 	 */
 	const APPEARANCE_TOOLS_OPT_INS = array(
@@ -969,6 +980,7 @@ class WP_Theme_JSON {
 		array( 'spacing', 'blockGap' ),
 		array( 'spacing', 'margin' ),
 		array( 'spacing', 'padding' ),
+		array( 'transform', 'rotate' ),
 		array( 'typography', 'lineHeight' ),
 		array( 'typography', 'textColumns' ),
 	);
@@ -2812,6 +2824,11 @@ class WP_Theme_JSON {
 					$background_size = $styles['background']['backgroundSize'] ?? null;
 					$value           = 'contain' === $background_size ? '50% 50%' : null;
 				}
+			}
+
+			// The style engine validates transform values.
+			if ( 'transform' === $value_path[0] ) {
+				$value = wp_style_engine_get_styles( array( 'transform' => array( $value_path[1] => $value ) ) )['declarations'][ $css_property ] ?? null;
 			}
 
 			// Skip if empty and not "0" or value represents array of longhand values.

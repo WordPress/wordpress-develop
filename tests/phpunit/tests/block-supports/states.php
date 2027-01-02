@@ -1637,6 +1637,50 @@ class Tests_Block_Supports_States extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a responsive element transform is not output, as transforms
+	 * are for blocks only.
+	 *
+	 * @covers ::wp_render_block_states_support
+	 *
+	 * @ticket 66468
+	 */
+	public function test_responsive_element_transform_is_not_output() {
+		$this->ensure_block_registered( 'core/group' );
+
+		$block_content = '<div class="wp-block-group"><p><a href="#">Link</a></p></div>';
+		$block         = array(
+			'blockName' => 'core/group',
+			'attrs'     => array(
+				'style' => array(
+					'@mobile' => array(
+						'elements' => array(
+							'link' => array(
+								'color'     => array(
+									'text' => '#00ff00',
+								),
+								'transform' => array(
+									'rotate' => '10deg',
+								),
+								':hover'    => array(
+									'transform' => array(
+										'rotate' => '20deg',
+									),
+								),
+							),
+						),
+					),
+				),
+			),
+		);
+
+		wp_render_block_states_support( $block_content, $block );
+		$actual_stylesheet = wp_style_engine_get_stylesheet_from_context( 'block-supports', array( 'prettify' => false ) );
+
+		$this->assertStringContainsString( 'color:#00ff00 !important;', $actual_stylesheet );
+		$this->assertStringNotContainsString( 'rotate', $actual_stylesheet );
+	}
+
+	/**
 	 * Tests that a responsive pseudo-state generates media-query scoped CSS.
 	 *
 	 * @ticket 65239
@@ -1677,6 +1721,78 @@ class Tests_Block_Supports_States extends WP_UnitTestCase {
 		$this->assertStringContainsString(
 			'@media (width <= 480px){.' . $matches[0] . ' .wp-block-button__link:hover{background-color:#ff00d0 !important;background-image:unset !important;}}',
 			$actual_stylesheet
+		);
+	}
+
+	/**
+	 * Tests that a rotation in a state outputs the individual `rotate` property
+	 * under the block's transform feature selector, or its root selector.
+	 *
+	 * @covers ::wp_render_block_states_support
+	 *
+	 * @ticket 66468
+	 *
+	 * @dataProvider data_rotation_state_generates_rotate_css
+	 *
+	 * @param string $block_name    Block name.
+	 * @param string $block_content Rendered block content.
+	 * @param array  $style         Block style attribute.
+	 * @param string $expected_css  Expected CSS, with `%s` for the state class.
+	 */
+	public function test_rotation_state_generates_rotate_css( $block_name, $block_content, $style, $expected_css ) {
+		register_block_type(
+			'test/transform-state',
+			array(
+				'api_version' => 3,
+				'selectors'   => array(
+					'transform' => '.wp-block-test-transform-state img',
+				),
+			)
+		);
+
+		$actual = wp_render_block_states_support(
+			$block_content,
+			array(
+				'blockName' => $block_name,
+				'attrs'     => array( 'style' => $style ),
+			)
+		);
+		unregister_block_type( 'test/transform-state' );
+
+		preg_match( '/wp-states-[a-f0-9]{8}/', $actual, $matches );
+		$actual_stylesheet = wp_style_engine_get_stylesheet_from_context( 'block-supports', array( 'prettify' => false ) );
+
+		$this->assertSame( sprintf( $expected_css, $matches[0] ?? '' ), $actual_stylesheet );
+		$this->assertStringNotContainsString( 'transform', $actual_stylesheet );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_rotation_state_generates_rotate_css() {
+		$button = '<div class="wp-block-button"><a class="wp-block-button__link">Click</a></div>';
+
+		return array(
+			'hover'          => array(
+				'core/button',
+				$button,
+				array( ':hover' => array( 'transform' => array( 'rotate' => '10deg' ) ) ),
+				'.%s .wp-block-button__link:hover{rotate:10deg !important;}',
+			),
+			'hover viewport' => array(
+				'core/button',
+				$button,
+				array( '@mobile' => array( ':hover' => array( 'transform' => array( 'rotate' => '-10deg' ) ) ) ),
+				'@media (width <= 480px){.%s .wp-block-button__link:hover{rotate:-10deg !important;}}',
+			),
+			'viewport'       => array(
+				'test/transform-state',
+				'<figure class="wp-block-test-transform-state"><img src="x.png" /><figcaption>Caption</figcaption></figure>',
+				array( '@mobile' => array( 'transform' => array( 'rotate' => '0' ) ) ),
+				'@media (width <= 480px){.%s img{rotate:0 !important;}}',
+			),
 		);
 	}
 
