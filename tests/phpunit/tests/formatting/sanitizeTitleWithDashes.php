@@ -132,6 +132,37 @@ class Tests_Formatting_SanitizeTitleWithDashes extends WP_UnitTestCase {
 	}
 
 	/**
+	 * @ticket 67308
+	 *
+	 * @dataProvider data_variation_selectors
+	 *
+	 * @param string $title    The title to be sanitized.
+	 * @param string $expected Expected sanitized title.
+	 */
+	public function test_strips_variation_selector_only_after_stripped_symbol( $title, $expected ) {
+		$this->assertSame( $expected, sanitize_title_with_dashes( $title, '', 'save' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{ 0: string, 1: string }>
+	 */
+	public static function data_variation_selectors(): array {
+		return array(
+			'copyright, emoji style'       => array( "\u{00A9}\u{FE0F} Just a Slug", 'just-a-slug' ),
+			'copyright, text style'        => array( "\u{00A9}\u{FE0E} Just a Slug", 'just-a-slug' ),
+			'registered, emoji style'      => array( "Just\u{00AE}\u{FE0F} a Slug", 'just-a-slug' ),
+			'registered, text style'       => array( "Just\u{00AE}\u{FE0E} a Slug", 'just-a-slug' ),
+			'trademark, emoji style'       => array( "Just a Slug\u{2122}\u{FE0F}", 'just-a-slug' ),
+			'trademark, text style'        => array( "Just a Slug\u{2122}\u{FE0E}", 'just-a-slug' ),
+			'symbol only'                  => array( "\u{00A9}\u{FE0F}", '' ),
+			'emoji that stays in the slug' => array( "Just \u{2764}\u{FE0F} a Slug", 'just-%e2%9d%a4%ef%b8%8f-a-slug' ),
+			'selector in an existing slug' => array( 'just%ef%b8%8f-a-slug', 'just%ef%b8%8f-a-slug' ),
+		);
+	}
+
+	/**
 	 * @ticket 10792
 	 */
 	public function test_replaces_forward_slash() {
