@@ -337,4 +337,24 @@ class Error_Protection_WpRecoveryModeEmailService_Test extends WP_UnitTestCase {
 		$this->assertSame( 'security@example.com', $sent_email['to'][0][0] );
 		$this->assertSame( 'Customized Urgent Alert', $sent_email['subject'] );
 	}
+
+	/**
+	 * Tests that maybe_send_recovery_mode_email() does not autoload the rate limit option.
+	 *
+	 * @ticket 67214
+	 */
+	public function test_maybe_send_recovery_mode_email_does_not_autoload_rate_limit_option() {
+		global $wpdb;
+
+		$this->service->maybe_send_recovery_mode_email( 3600, array( 'type' => E_ERROR ), array() );
+
+		$autoload = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT autoload FROM $wpdb->options WHERE option_name = %s",
+				WP_Recovery_Mode_Email_Service::RATE_LIMIT_OPTION
+			)
+		);
+
+		$this->assertSame( 'off', $autoload );
+	}
 }
