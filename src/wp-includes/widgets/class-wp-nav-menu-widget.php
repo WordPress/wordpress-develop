@@ -177,7 +177,7 @@ class WP_Nav_Menu_Widget extends WP_Widget {
 		<p class="nav-menu-widget-no-menus-message" <?php echo $not_empty_menus_style; ?>>
 			<?php
 			if ( $wp_customize instanceof WP_Customize_Manager ) {
-				$url = 'javascript: wp.customize.panel( "nav_menus" ).focus();';
+				$url = '#accordion-panel-nav_menus';
 			} else {
 				$url = admin_url( 'nav-menus.php' );
 			}
@@ -185,8 +185,7 @@ class WP_Nav_Menu_Widget extends WP_Widget {
 			printf(
 				/* translators: %s: URL to create a new menu. */
 				__( 'No menus have been created yet. <a href="%s">Create some</a>.' ),
-				// The URL can be a `javascript:` link, so esc_attr() is used here instead of esc_url().
-				esc_attr( $url )
+				esc_url( $url )
 			);
 			?>
 		</p>
