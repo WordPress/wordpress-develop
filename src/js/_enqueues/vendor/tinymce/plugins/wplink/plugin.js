@@ -438,7 +438,7 @@
 						},
 						select: function( event, ui ) {
 							$input.val( ui.item.permalink );
-							$( element.firstChild.nextSibling.nextSibling ).val( ui.item.title );
+							$( element.firstChild.nextSibling.nextSibling ).val( editor.dom.decode( ui.item.title ) );
 
 							if ( 9 === event.keyCode && typeof window.wpLinkL10n !== 'undefined' ) {
 								// Audible confirmation message when a link has been selected.
