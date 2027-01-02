@@ -160,7 +160,7 @@ class Block_Supports_WpRenderDimensionsSupport_Test extends WP_UnitTestCase {
 				'expected_wrapper'    => '<div class="wp-block-test has-aspect-ratio" style="color:red;aspect-ratio:16/9;height:unset;min-height:unset;">Content</div>',
 				'wrapper'             => '<div class="wp-block-test" style="color:red;">Content</div>',
 			),
-			'aspect ratio style is unset if block has min-height set' => array(
+			'aspect ratio style is not unset if block has only min-height set' => array(
 				'theme_name'          => 'block-theme-child-with-fluid-typography',
 				'block_name'          => 'test/dimensions-rules-are-output',
 				'dimensions_settings' => array(
@@ -169,7 +169,7 @@ class Block_Supports_WpRenderDimensionsSupport_Test extends WP_UnitTestCase {
 				'dimensions_style'    => array(
 					'minHeight' => '100px',
 				),
-				'expected_wrapper'    => '<div style="min-height:100px;aspect-ratio:unset;">Content</div>',
+				'expected_wrapper'    => '<div style="min-height:100px">Content</div>',
 				'wrapper'             => '<div style="min-height:100px">Content</div>',
 			),
 			'aspect ratio style is not applied if the block does not support aspect ratio' => array(
@@ -229,5 +229,118 @@ class Block_Supports_WpRenderDimensionsSupport_Test extends WP_UnitTestCase {
 
 		$this->assertStringNotContainsString( 'height:unset', $actual );
 		$this->assertStringNotContainsString( 'min-height:unset', $actual );
+	}
+
+	/**
+	 * A height-only block should not emit aspect-ratio:unset when unused.
+	 *
+	 * @covers ::wp_render_dimensions_support
+	 * @covers ::wp_block_has_global_aspect_ratio
+	 */
+	public function test_min_height_does_not_unset_aspect_ratio_when_unused() {
+		$this->test_block_name = 'test/min-height-does-not-unset-aspect-ratio-when-unused';
+		register_block_type(
+			$this->test_block_name,
+			array(
+				'api_version' => 3,
+				'attributes'  => array(
+					'style' => array(
+						'type' => 'object',
+					),
+				),
+				'supports'    => array(
+					'dimensions' => array(
+						'aspectRatio' => true,
+						'minHeight'   => true,
+					),
+				),
+			)
+		);
+
+		$actual = wp_render_dimensions_support(
+			'<div class="wp-block-test" style="min-height:300px">Hello</div>',
+			array(
+				'blockName' => $this->test_block_name,
+				'attrs'     => array(
+					'style' => array(
+						'dimensions' => array(
+							'minHeight' => '300px',
+						),
+					),
+				),
+			)
+		);
+
+		$this->assertStringNotContainsString( 'aspect-ratio:unset', $actual );
+		$this->assertStringNotContainsString( 'aspect-ratio: unset', $actual );
+	}
+
+	/**
+	 * A Global Styles aspect ratio is cleared when the block sets a minimum height.
+	 *
+	 * @covers ::wp_render_dimensions_support
+	 * @covers ::wp_block_has_global_aspect_ratio
+	 */
+	public function test_min_height_unsets_global_aspect_ratio() {
+		$this->test_block_name = 'test/min-height-unsets-global-aspect-ratio';
+		register_block_type(
+			$this->test_block_name,
+			array(
+				'api_version' => 3,
+				'attributes'  => array(
+					'style' => array(
+						'type' => 'object',
+					),
+				),
+				'supports'    => array(
+					'dimensions' => array(
+						'aspectRatio' => true,
+						'minHeight'   => true,
+					),
+				),
+			)
+		);
+
+		$block_name = $this->test_block_name;
+		$filter     = static function ( $theme_json ) use ( $block_name ) {
+			return $theme_json->update_with(
+				array(
+					'version' => WP_Theme_JSON::LATEST_SCHEMA,
+					'styles'  => array(
+						'blocks' => array(
+							$block_name => array(
+								'dimensions' => array(
+									'aspectRatio' => '1/1',
+								),
+							),
+						),
+					),
+				)
+			);
+		};
+
+		add_filter( 'wp_theme_json_data_theme', $filter );
+		WP_Theme_JSON_Resolver::clean_cached_data();
+
+		try {
+			$actual = wp_render_dimensions_support(
+				'<div class="wp-block-test" style="min-height:180px">Hello</div>',
+				array(
+					'blockName' => $block_name,
+					'attrs'     => array(
+						'style' => array(
+							'dimensions' => array(
+								'minHeight' => '180px',
+							),
+						),
+					),
+				)
+			);
+		} finally {
+			remove_filter( 'wp_theme_json_data_theme', $filter );
+			WP_Theme_JSON_Resolver::clean_cached_data();
+		}
+
+		$this->assertStringContainsString( 'aspect-ratio:unset', $actual );
 	}
 }
