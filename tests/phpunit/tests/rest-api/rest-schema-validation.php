@@ -1147,6 +1147,58 @@ class WP_Test_REST_Schema_Validation extends WP_UnitTestCase {
 			array( 1, 2, false ),
 			array( 2, 1.5, false ),
 			array( 2.1, 1.5, false ),
+			// Decimals without an exact float representation.
+			array( 19.99, 0.01, true ),
+			array( 5, 0.01, true ),
+			array( 0.25, 0.01, true ),
+			array( 0.3, 0.1, true ),
+			array( '19.99', 0.01, true ),
+			array( -19.99, 0.01, true ),
+			array( 0.1 + 0.2, 0.1, true ),
+			array( 1000000.01, 0.01, true ),
+			array( 19.995, 0.01, false ),
+			array( 0.35, 0.1, false ),
+			array( 1.0000001, 0.01, false ),
+			// A tiny value is not a multiple just because its quotient is close to zero.
+			array( 1.0E-20, 0.01, false ),
+			// The error margin does not grow without limit.
+			array( 4503599627370497, 2, false ),
+			// Large whole numbers are checked exactly, as their quotient cannot hold a fraction.
+			array( 100000000000000000, 3, false ),
+			array( '12345678901234567', 7, false ),
+			array( 1.0E+20, 3, false ),
+		);
+	}
+
+	/**
+	 * @dataProvider data_multiple_of_decimal_range
+	 *
+	 * @param float $divisor
+	 * @param int   $steps_per_unit
+	 */
+	public function test_numeric_multiple_of_accepts_every_decimal_multiple( $divisor, $steps_per_unit ) {
+		$schema   = array(
+			'type'       => 'number',
+			'multipleOf' => $divisor,
+		);
+		$rejected = array();
+
+		for ( $i = 1; $i <= 10000; $i++ ) {
+			$value = $i / $steps_per_unit;
+
+			if ( is_wp_error( rest_validate_value_from_schema( $value, $schema ) ) ) {
+				$rejected[] = $value;
+			}
+		}
+
+		$this->assertSame( array(), $rejected );
+	}
+
+	public static function data_multiple_of_decimal_range() {
+		return array(
+			'tenths'      => array( 0.1, 10 ),
+			'hundredths'  => array( 0.01, 100 ),
+			'thousandths' => array( 0.001, 1000 ),
 		);
 	}
 
