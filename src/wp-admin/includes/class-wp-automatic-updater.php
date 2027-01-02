@@ -1916,7 +1916,14 @@ Thanks! -- The WordPress Team"
 			return false;
 		}
 
-		require $maintenance_file;
+		/*
+		 * The file may be removed between the check above and the load below, so load it non-fatally.
+		 * The global is reset first so that a value from an earlier load is not reused.
+		 */
+		$GLOBALS['upgrading'] = null;
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Warning emitted in expected failure case.
+		@include $maintenance_file;
+
 		if ( ! is_int( $upgrading ) ) {
 			return false;
 		}

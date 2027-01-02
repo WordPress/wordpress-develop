@@ -1052,6 +1052,44 @@ class Tests_Admin_WpAutomaticUpdater extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that {@see WP_Automatic_Updater::has_fatal_error()} does not cause a fatal error, or send
+	 * a loopback request, when the `.maintenance` file exists but cannot be loaded.
+	 *
+	 * A directory passes the file_exists() check but cannot be included, which reproduces
+	 * the file being deleted between the check and the load.
+	 *
+	 * @ticket 65911
+	 *
+	 * @covers WP_Automatic_Updater::has_fatal_error
+	 */
+	public function test_has_fatal_error_should_return_false_when_the_maintenance_file_cannot_be_loaded(): void {
+		$maintenance_file = ABSPATH . '.maintenance';
+		$this->assertFileDoesNotExist( $maintenance_file, 'The test requires that no maintenance file exists.' );
+
+		$http_request = new MockAction();
+		add_filter( 'pre_http_request', array( $http_request, 'filter' ) );
+		add_filter( 'pre_http_request', '__return_empty_array', 20 );
+
+		$has_fatal_error = new ReflectionMethod( self::$updater, 'has_fatal_error' );
+		if ( PHP_VERSION_ID < 80100 ) {
+			$has_fatal_error->setAccessible( true );
+		}
+
+		$original_upgrading   = $GLOBALS['upgrading'] ?? null;
+		$GLOBALS['upgrading'] = time();
+		mkdir( $maintenance_file );
+
+		try {
+			$this->assertFalse( $has_fatal_error->invoke( self::$updater ), 'No fatal error should be reported.' );
+		} finally {
+			rmdir( $maintenance_file );
+			$GLOBALS['upgrading'] = $original_upgrading;
+		}
+
+		$this->assertSame( 0, $http_request->get_call_count(), 'No loopback request should be sent.' );
+	}
+
+	/**
 	 * Data provider.
 	 *
 	 * The scrape results mirror those of {@see wp_finalize_scraping_edited_file_errors()}, which

@@ -448,7 +448,17 @@ function wp_is_maintenance_mode() {
 		return false;
 	}
 
-	require ABSPATH . '.maintenance';
+	/*
+	 * The file may be removed between the check above and the load below, so load it non-fatally.
+	 * The global is reset first so that a value from an earlier load is not reused.
+	 */
+	$GLOBALS['upgrading'] = null;
+	// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Warning emitted in expected failure case.
+	@include ABSPATH . '.maintenance';
+
+	if ( ! is_numeric( $upgrading ) ) {
+		return false;
+	}
 
 	// If the $upgrading timestamp is older than 10 minutes, consider maintenance over.
 	if ( ( time() - $upgrading ) >= 10 * MINUTE_IN_SECONDS ) {
