@@ -89,6 +89,64 @@ async function suppressProviderRender( page ) {
 	} );
 }
 
+/**
+ * Check the bundled package independently of the editor's choice of transport.
+ * A missing store or a broken integration must still fail the test.
+ *
+ * @param {import('@playwright/test').Page} page Admin page.
+ * @return {Promise<boolean>} Whether the queue exposes the image edit action.
+ */
+function hasImageEditAction( page ) {
+	return page.evaluate( () => {
+		const actions = window.wp.data.dispatch( window.wp.uploadMedia.store );
+		return typeof actions.addEditedImage === 'function';
+	} );
+}
+
+/**
+ * Wait for the route the installed queue should use. Classic saves return
+ * editor markup or a message, so read the saved attachment separately.
+ *
+ * @param {import('@playwright/test').Page}                             page         Admin page.
+ * @param {import('@wordpress/e2e-test-utils-playwright').RequestUtils} requestUtils REST client.
+ * @param {number}                                                      id           Attachment ID.
+ * @param {string}                                                      action       Classic editor action.
+ * @param {boolean}                                                     client       Whether the queue supports editing.
+ * @return {Promise<Object>} Saved attachment.
+ */
+async function waitForImageSave( page, requestUtils, id, action, client ) {
+	const path = `/wp/v2/media/${ id }`;
+	const finalize = path + '/finalize';
+	const response = await page.waitForResponse( ( res ) => {
+		const request = res.request();
+		if ( request.method() !== 'POST' ) {
+			return false;
+		}
+		if ( decodeURIComponent( res.url() ).includes( finalize ) ) {
+			return true;
+		}
+		if ( ! res.url().includes( '/admin-ajax.php' ) ) {
+			return false;
+		}
+		const data = new URLSearchParams( request.postData() );
+		return (
+			data.get( 'action' ) === 'image-editor' &&
+			data.get( 'do' ) === action &&
+			data.get( 'postid' ) === String( id )
+		);
+	} );
+	expect( decodeURIComponent( response.url() ).includes( finalize ) ).toBe(
+		client
+	);
+	expect( response.ok() ).toBe( true );
+	const result = await response.json();
+	if ( client ) {
+		return result;
+	}
+	expect( result.success ).toBe( true );
+	return requestUtils.rest( { path } );
+}
+
 test.describe( 'Media Library grid client-side uploads', () => {
 	test.skip(
 		( { browserName, browser } ) =>
@@ -186,6 +244,172 @@ test.describe( 'Media Library grid client-side uploads', () => {
 			sizes.thumbnail.source_url
 		);
 		expect( thumbnailResponse.status() ).toBe( 200 );
+	} );
+
+	test( 'rotates the current image and restores the same attachment', async ( {
+		page,
+		admin,
+		attachments,
+		requestUtils,
+	} ) => {
+		const image = await attachments.upload( TEST_IMAGE_PATH );
+		await admin.visitAdminPage( 'upload.php', 'mode=grid' );
+		const client = await hasImageEditAction( page );
+		await page
+			.locator( `.attachments .attachment[data-id="${ image.id }"]` )
+			.click();
+		await page
+			.getByRole( 'button', { name: 'Edit Image', exact: true } )
+			.click();
+		const preview = page.locator( `#image-preview-${ image.id }` );
+		let sourceFetches = 0;
+		page.on( 'request', ( request ) => {
+			if (
+				request.url() === image.source_url &&
+				request.resourceType() === 'fetch'
+			) {
+				sourceFetches++;
+			}
+		} );
+		const serverPreview = /admin-ajax\.php\?action=imgedit-preview/;
+		await expect( preview ).toHaveAttribute(
+			'src',
+			client ? image.source_url : serverPreview
+		);
+		await page.getByRole( 'button', { name: 'Image Rotation' } ).click();
+		await page
+			.getByRole( 'button', { name: 'Rotate 90° right' } )
+			.press( 'Enter' );
+		await expect( preview ).toHaveAttribute(
+			'src',
+			client ? /^blob:/ : /action=imgedit-preview.*&history=%5B/i,
+			{ timeout: 30000 }
+		);
+		if ( client ) {
+			// The first queue with addEditedImage only supported flips. Exercise all
+			// three operations before relying on the bundled worker in Core.
+			const nextPreview = async ( previous ) => {
+				await expect( preview ).not.toHaveAttribute( 'src', previous );
+				await expect( preview ).toHaveAttribute( 'src', /^blob:/ );
+				return preview.getAttribute( 'src' );
+			};
+			const rotated = await preview.getAttribute( 'src' );
+			await page
+				.getByRole( 'button', { name: 'Image Rotation' } )
+				.click();
+			await page
+				.getByRole( 'button', { name: 'Flip horizontal' } )
+				.press( 'Enter' );
+			const flipped = await nextPreview( rotated );
+			await page.locator( `#image-undo-${ image.id }` ).click();
+			const undone = await nextPreview( flipped );
+			await expect(
+				page.getByRole( 'button', { name: 'Save Edits' } )
+			).toBeEnabled();
+			await page.locator( `#image-redo-${ image.id }` ).click();
+			const redone = await nextPreview( undone );
+			await expect( preview ).toHaveJSProperty( 'naturalWidth', 480 );
+			await page
+				.getByRole( 'button', { name: 'Crop', exact: true } )
+				.click();
+			const cropWidth = page.locator(
+				`#imgedit-sel-width-${ image.id }`
+			);
+			const cropHeight = page.locator(
+				`#imgedit-sel-height-${ image.id }`
+			);
+			await cropWidth.fill( '320' );
+			await cropHeight.fill( '240' );
+			await cropHeight.press( 'Tab' );
+			await page.getByRole( 'button', { name: 'Apply Crop' } ).click();
+			await nextPreview( redone );
+			await expect( preview ).toHaveJSProperty( 'naturalWidth', 320 );
+		}
+
+		const [ result ] = await Promise.all( [
+			waitForImageSave( page, requestUtils, image.id, 'save', client ),
+			page.getByRole( 'button', { name: 'Save Edits' } ).click(),
+		] );
+		if ( client ) {
+			expect( sourceFetches ).toBe( 1 );
+			const source = new URL( result.source_url );
+			const name = await page.evaluate( async ( url ) => {
+				const file = await window.wp.mediaUploadPipeline.loadEditSource(
+					url
+				);
+				return file.name;
+			}, source.pathname + source.search );
+			expect( name ).toBe( source.pathname.split( '/' ).pop() );
+		}
+		expect( result.id ).toBe( image.id );
+		expect( result.source_url ).not.toBe( image.source_url );
+		expect( result.media_details.width ).toBe( client ? 320 : 480 );
+		expect( result.media_details.height ).toBe( client ? 240 : 640 );
+		expect( result.media_details.sizes.medium.height ).toBe(
+			client ? 225 : 300
+		);
+
+		await admin.visitAdminPage(
+			'post.php',
+			`post=${ image.id }&action=edit`
+		);
+		await page.locator( `#imgedit-open-btn-${ image.id }` ).click();
+		await expect( preview ).toHaveAttribute(
+			'src',
+			client ? result.source_url : serverPreview
+		);
+		const width = page.locator( `#imgedit-scale-width-${ image.id }` );
+		await expect( width ).toHaveAttribute( 'max', client ? '320' : '480' );
+		await page
+			.getByRole( 'button', { name: 'Restore original image' } )
+			.click();
+		await page.getByRole( 'button', { name: 'Restore image' } ).click();
+		await expect( width ).toHaveAttribute( 'max', '640' );
+		const restored = await requestUtils.rest( {
+			path: `/wp/v2/media/${ image.id }`,
+		} );
+		expect( restored.source_url ).toBe( image.source_url );
+		await expect( preview ).toHaveAttribute(
+			'src',
+			client ? image.source_url : serverPreview
+		);
+	} );
+
+	test( 'scales the same attachment and refreshes the editor', async ( {
+		page,
+		admin,
+		attachments,
+		requestUtils,
+	} ) => {
+		const image = await attachments.upload( TEST_IMAGE_PATH );
+		await admin.visitAdminPage(
+			'post.php',
+			`post=${ image.id }&action=edit`
+		);
+		await page.locator( `#imgedit-open-btn-${ image.id }` ).click();
+		const client = await hasImageEditAction( page );
+		await page.locator( 'button.imgedit-scale' ).click();
+		const width = page.locator( `#imgedit-scale-width-${ image.id }` );
+		await width.fill( '400' );
+		await width.press( 'Tab' );
+		const [ result ] = await Promise.all( [
+			waitForImageSave( page, requestUtils, image.id, 'scale', client ),
+			page.locator( '#imgedit-scale-button' ).click(),
+		] );
+		expect( result.id ).toBe( image.id );
+		expect( result.media_details.width ).toBe( 400 );
+		expect( result.media_details.height ).toBe( 300 );
+		expect( result.media_details.sizes.medium.width ).toBe( 300 );
+		await expect( width ).toHaveAttribute( 'max', '400' );
+		await page
+			.getByRole( 'button', { name: 'Restore original image' } )
+			.click();
+		await page.getByRole( 'button', { name: 'Restore image' } ).click();
+		await expect( width ).toHaveAttribute( 'max', '640' );
+		const restored = await requestUtils.rest( {
+			path: `/wp/v2/media/${ image.id }`,
+		} );
+		expect( restored.source_url ).toBe( image.source_url );
 	} );
 
 	test( 'warns before leaving while a pipeline upload is in flight', async ( {

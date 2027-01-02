@@ -7584,4 +7584,513 @@ class WP_Test_REST_Attachments_Controller extends WP_Test_REST_Post_Type_Control
 			'An unrelated image should have kept its record.'
 		);
 	}
+
+	private function create_image_edit_attachment(): int {
+		$this->enable_client_side_media_processing();
+		wp_set_current_user( self::$author_id );
+		return self::factory()->attachment->create_upload_object( self::$test_file );
+	}
+
+	private function save_first_image_edit( int $id ): void {
+		list( , , $first ) = $this->stage_image_edit( $id, DIR_TESTDATA . '/images/test-square-150.jpg' );
+		$this->assertSame( 200, rest_get_server()->dispatch( $first )->get_status() );
+	}
+
+	/**
+	 * Starts a browser edit, leaving the new file unpublished.
+	 *
+	 * @param int    $id   Attachment ID.
+	 * @param string $path Path to edited JPEG.
+	 * @param string $target Selected sizes.
+	 * @return array Sideload request, response data and corresponding finalize request.
+	 */
+	private function stage_image_edit( int $id, string $path, string $target = 'all' ): array {
+		$edit   = wp_generate_uuid4();
+		$source = _wp_image_edit_revision( $id );
+
+		$request  = new WP_REST_Request( 'POST', "/wp/v2/media/$id/sideload" );
+		$finalize = new WP_REST_Request( 'POST', "/wp/v2/media/$id/finalize" );
+		foreach ( array( $request, $finalize ) as $step ) {
+			$step->set_param( 'image_edit', $edit );
+			$step->set_param( 'edit_source', $source );
+			$step->set_param( 'edit_target', $target );
+		}
+		$request->set_param( 'image_size', 'full' );
+		$request->set_header( 'Content-Type', 'image/jpeg' );
+		$request->set_header( 'Content-Disposition', 'attachment; filename=edited-e' . time() . wp_rand( 100, 999 ) . '.jpg' );
+		$request->set_body( (string) file_get_contents( $path ) );
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 200, $response->get_status() );
+
+		return array( $request, $response->get_data(), $finalize );
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_image_edit_replaces_sizes_and_restores_the_same_attachment(): void {
+		$id     = $this->create_image_edit_attachment();
+		$before = wp_get_attachment_metadata( $id );
+		$path   = DIR_TESTDATA . '/images/test-square-150.jpg';
+
+		list( , $data, $finalize ) = $this->stage_image_edit( $id, $path );
+		list( , $other, $stale )   = $this->stage_image_edit( $id, $path );
+		$this->assertSame( array(), $data['missing_image_sizes'] );
+		$this->assertNotSame( $data['file'], $other['file'] );
+		$this->assertSame( $before, wp_get_attachment_metadata( $id ) );
+
+		$response = rest_get_server()->dispatch( $finalize );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $id, $response->get_data()['id'] );
+		$after = wp_get_attachment_metadata( $id );
+		$this->assertSame( $data['file'], wp_basename( $after['file'] ) );
+		$this->assertSame( 150, $after['width'] );
+		$this->assertSame( array(), $after['sizes'] );
+		$this->assertSame( 409, rest_get_server()->dispatch( $stale )->get_status() );
+		$this->assertSame( $after, wp_get_attachment_metadata( $id ) );
+
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		// A theme or plugin may stop registering a size before Restore.
+		$this->assertArrayHasKey( 'medium', $before['sizes'] );
+		$remove_medium = static function ( $sizes ) {
+			return array_diff( $sizes, array( 'medium' ) );
+		};
+		add_filter( 'intermediate_image_sizes', $remove_medium );
+		try {
+			$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		} finally {
+			remove_filter( 'intermediate_image_sizes', $remove_medium );
+		}
+		$restored = wp_get_attachment_metadata( $id );
+		ksort( $restored['sizes'] );
+		ksort( $before['sizes'] );
+		$this->assertSame( $before, $restored );
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_thumbnail_edit_preserves_full_image_and_invalidates_stale_edits(): void {
+		add_filter( 'image_edit_thumbnails_separately', '__return_true' );
+		$id     = $this->create_image_edit_attachment();
+		$before = wp_get_attachment_metadata( $id );
+		$path   = DIR_TESTDATA . '/images/test-square-150.jpg';
+
+		list( , , $stale )         = $this->stage_image_edit( $id, $path );
+		list( , $data, $finalize ) = $this->stage_image_edit( $id, $path, 'thumbnail' );
+		$this->assertSame( 200, rest_get_server()->dispatch( $finalize )->get_status() );
+		$after = wp_get_attachment_metadata( $id );
+		$this->assertSame( $data['file'], $after['sizes']['thumbnail']['file'] );
+		unset( $after['image_edit_id'] );
+		$after['sizes']['thumbnail'] = $before['sizes']['thumbnail'];
+		$this->assertSame( $before, $after );
+		$this->assertSame( 409, rest_get_server()->dispatch( $stale )->get_status() );
+
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		$this->assertSame( $before, wp_get_attachment_metadata( $id ) );
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_edit_except_thumbnail_preserves_thumbnail_and_rejects_target_switch(): void {
+		add_filter( 'image_edit_thumbnails_separately', '__return_true' );
+		$id     = $this->create_image_edit_attachment();
+		$before = wp_get_attachment_metadata( $id );
+
+		list( , $data, $finalize ) = $this->stage_image_edit( $id, DIR_TESTDATA . '/images/test-square-150.jpg', 'nothumb' );
+		$finalize->set_param( 'edit_target', 'all' );
+		$this->assertSame( 400, rest_get_server()->dispatch( $finalize )->get_status() );
+		$finalize->set_param( 'edit_target', 'nothumb' );
+		$this->assertSame( 200, rest_get_server()->dispatch( $finalize )->get_status() );
+		$after = wp_get_attachment_metadata( $id );
+		$this->assertSame( $data['file'], wp_basename( $after['file'] ) );
+		$this->assertSame( $before['sizes']['thumbnail'], $after['sizes']['thumbnail'] );
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_repeated_image_edit_respects_overwrite_and_restores_original(): void {
+		$overwrite = defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE;
+		$id        = $this->create_image_edit_attachment();
+		$original  = get_attached_file( $id );
+		$hash      = md5_file( $original );
+		$this->save_first_image_edit( $id );
+		$edited = get_attached_file( $id );
+		$this->assertNotSame( $original, $edited );
+		$backups = get_post_meta( $id, '_wp_attachment_backup_sizes', true );
+
+		$smaller            = DIR_TESTDATA . '/images/test-image-1-100x100.jpg';
+		list( , , $second ) = $this->stage_image_edit( $id, $smaller );
+		$this->assertSame( 200, rest_get_server()->dispatch( $second )->get_status() );
+		$current = get_attached_file( $id );
+		$this->assertSame( md5_file( $smaller ), md5_file( $current ) );
+		if ( $overwrite ) {
+			$this->assertSame( $edited, $current );
+			$this->assertSame( $backups, get_post_meta( $id, '_wp_attachment_backup_sizes', true ) );
+		} else {
+			$this->assertNotSame( $edited, $current );
+			$this->assertFileExists( $edited );
+		}
+		$this->assertSame( 409, rest_get_server()->dispatch( $second )->get_status() );
+
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		$this->assertSame( $original, get_attached_file( $id ) );
+		$this->assertSame( $hash, md5_file( $original ) );
+		if ( $overwrite ) {
+			$this->assertFileDoesNotExist( $edited );
+		}
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_incomplete_image_edit_leaves_attachment_unchanged(): void {
+		$id     = $this->create_image_edit_attachment();
+		$before = wp_get_attachment_metadata( $id );
+		$path   = get_attached_file( $id );
+
+		list( $request, $data, $finalize ) = $this->stage_image_edit( $id, self::$test_file );
+		$this->assertContains( 'thumbnail', $data['missing_image_sizes'] );
+		$this->assertSame( 400, rest_get_server()->dispatch( $finalize )->get_status() );
+		$this->assertSame( 400, rest_get_server()->dispatch( $request )->get_status() );
+		$this->assertSame( $before, wp_get_attachment_metadata( $id ) );
+		$this->assertSame( $path, get_attached_file( $id ) );
+		$staged = path_join( dirname( $path ), $data['file'] );
+		$this->assertFileExists( $staged );
+
+		$edit = '_wp_image_edit_' . get_current_user_id() . '_all_' . $request['edit_source'] . '_' . $request['image_edit'];
+		_wp_with_image_edit_lock(
+			$id,
+			static function () use ( $id, $edit ) {
+				do_action( 'wp_cleanup_image_edit', $id, $edit );
+			}
+		);
+		$this->assertFileExists( $staged );
+		$this->assertNotEmpty( get_post_meta( $id, $edit ) );
+		do_action( 'wp_cleanup_image_edit', $id, $edit );
+		$this->assertFalse( file_exists( $staged ) );
+		$this->assertFileExists( $path );
+
+		list( , $second ) = $this->stage_image_edit( $id, self::$test_file );
+		$pending          = path_join( dirname( $path ), $second['file'] );
+		$this->assertFileExists( $pending );
+		wp_delete_attachment( $id, true );
+		$this->assertFalse( file_exists( $pending ) );
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_failed_metadata_write_restores_image_and_allows_retry(): void {
+		$id     = $this->create_image_edit_attachment();
+		$before = wp_get_attachment_metadata( $id );
+		$path   = get_attached_file( $id );
+
+		list( , , $finalize ) = $this->stage_image_edit( $id, DIR_TESTDATA . '/images/test-square-150.jpg' );
+		$fail                 = static function ( $check, $object_id, $key ) use ( $id ) {
+			return $id === $object_id && '_wp_attachment_metadata' === $key ? false : $check;
+		};
+		add_filter( 'update_post_metadata', $fail, 10, 3 );
+		$response = rest_get_server()->dispatch( $finalize );
+		remove_filter( 'update_post_metadata', $fail );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( $before, wp_get_attachment_metadata( $id ) );
+		$this->assertSame( $path, get_attached_file( $id ) );
+		$this->assertFalse( metadata_exists( 'post', $id, '_wp_attachment_backup_sizes' ) );
+		$this->assertSame( 200, rest_get_server()->dispatch( $finalize )->get_status() );
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_image_edit_recovery_retries_interrupted_overwrite(): void {
+		$id = $this->create_image_edit_attachment();
+		$this->save_first_image_edit( $id );
+		$path               = get_attached_file( $id );
+		$before             = md5_file( $path );
+		$smaller            = DIR_TESTDATA . '/images/test-image-1-100x100.jpg';
+		list( , , $second ) = $this->stage_image_edit( $id, $smaller );
+		$stop               = static function ( $check, $object_id, $key ) use ( $id ) {
+			if ( $id === $object_id && '_wp_attachment_metadata' === $key ) {
+				throw new RuntimeException( 'Before commit' );
+			}
+			return $check;
+		};
+		add_filter( 'update_post_metadata', $stop, 10, 3 );
+		try {
+			rest_get_server()->dispatch( $second );
+			$this->fail( 'Expected an interrupted save.' );
+		} catch ( RuntimeException $error ) {
+			$this->assertSame( 'Before commit', $error->getMessage() );
+		} finally {
+			remove_filter( 'update_post_metadata', $stop );
+		}
+		$state = get_post_meta( $id, '_wp_image_edit_recovery', true );
+		$this->assertNotEmpty( $state );
+		if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE ) {
+			list( , $temp ) = reset( $state['moves'] );
+			$copy           = path_join( dirname( $path ), $temp );
+			$this->assertSame( $before, md5_file( $copy ) );
+			rename( $copy, $copy . '.held' );
+			try {
+				$this->assertSame( 500, rest_get_server()->dispatch( $second )->get_status() );
+				$this->assertSame( md5_file( $smaller ), md5_file( $path ) );
+				$this->assertSame( $state, get_post_meta( $id, '_wp_image_edit_recovery', true ) );
+			} finally {
+				rename( $copy . '.held', $copy );
+			}
+			// Resume after restoring the live file but before returning the staged file.
+			rename( $path, $copy . '.retry' );
+			rename( $copy, $path );
+		}
+		$this->assertTrue( _wp_with_image_edit_lock( $id, '__return_true' ) );
+		$this->assertSame( $path, get_attached_file( $id ) );
+		$this->assertSame( $before, md5_file( $path ) );
+		$this->assertFalse( metadata_exists( 'post', $id, '_wp_image_edit_recovery' ) );
+		$this->assertSame( 200, rest_get_server()->dispatch( $second )->get_status() );
+		$this->assertSame( md5_file( $smaller ), md5_file( get_attached_file( $id ) ) );
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_image_edit_recovery_keeps_committed_edit(): void {
+		$id = $this->create_image_edit_attachment();
+		$this->save_first_image_edit( $id );
+		$smaller            = DIR_TESTDATA . '/images/test-image-1-100x100.jpg';
+		list( , , $second ) = $this->stage_image_edit( $id, $smaller );
+		$stop               = static function ( $mid, $object_id, $key ) use ( $id ) {
+			if ( $id === $object_id && '_wp_attachment_metadata' === $key ) {
+				throw new RuntimeException( 'After commit' );
+			}
+		};
+		add_action( 'updated_post_meta', $stop, 10, 3 );
+		try {
+			rest_get_server()->dispatch( $second );
+			$this->fail( 'Expected interrupted cleanup.' );
+		} catch ( RuntimeException $error ) {
+			$this->assertSame( 'After commit', $error->getMessage() );
+		} finally {
+			remove_action( 'updated_post_meta', $stop );
+		}
+		$state = get_post_meta( $id, '_wp_image_edit_recovery', true );
+		$this->assertNotEmpty( $state );
+		$this->assertTrue( _wp_with_image_edit_lock( $id, '__return_true' ) );
+		$this->assertSame( md5_file( $smaller ), md5_file( get_attached_file( $id ) ) );
+		$this->assertFalse( metadata_exists( 'post', $id, '_wp_image_edit_recovery' ) );
+		$this->assertFalse( metadata_exists( 'post', $id, $state['key'] ) );
+		foreach ( $state['moves'] as list( , $temp ) ) {
+			$this->assertFileDoesNotExist( path_join( dirname( get_attached_file( $id ) ), $temp ) );
+		}
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_image_edit_recovery_restore_preserves_files_on_failure(): void {
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		add_filter( 'image_edit_thumbnails_separately', '__return_true' );
+		foreach ( array( 'all', 'thumbnail' ) as $target ) {
+			$id                    = $this->create_image_edit_attachment();
+			$original              = get_attached_file( $id );
+			list( , $data, $save ) = $this->stage_image_edit( $id, DIR_TESTDATA . '/images/test-square-150.jpg', $target );
+			$this->assertSame( 200, rest_get_server()->dispatch( $save )->get_status() );
+			$path    = path_join( dirname( $original ), $data['file'] );
+			$hash    = md5_file( $path );
+			$before  = wp_get_attachment_metadata( $id );
+			$backups = get_post_meta( $id, '_wp_attachment_backup_sizes', true );
+			$locked  = _wp_with_image_edit_lock( $id, 'wp_restore_image' );
+			$this->assertTrue( isset( $locked->error ) );
+			$fail = static function ( $check, $object_id, $key ) use ( $id ) {
+				return $id === $object_id && '_wp_attachment_metadata' === $key ? false : $check;
+			};
+			add_filter( 'update_post_metadata', $fail, 10, 3 );
+			try {
+				$this->assertTrue( isset( wp_restore_image( $id )->error ) );
+			} finally {
+				remove_filter( 'update_post_metadata', $fail );
+			}
+			$this->assertSame( $hash, md5_file( $path ) );
+			$this->assertSame( $before, wp_get_attachment_metadata( $id ) );
+			$this->assertSame( $backups, get_post_meta( $id, '_wp_attachment_backup_sizes', true ) );
+			$this->assertSame( $before['file'], get_post_meta( $id, '_wp_attached_file', true ) );
+			$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+			$this->assertSame( $original, get_attached_file( $id ) );
+		}
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_image_edit_recovery_missing_original_keeps_edited_files(): void {
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		$id       = $this->create_image_edit_attachment();
+		$original = get_attached_file( $id );
+		$this->save_first_image_edit( $id );
+		$edited  = get_attached_file( $id );
+		$before  = wp_get_attachment_metadata( $id );
+		$backups = get_post_meta( $id, '_wp_attachment_backup_sizes', true );
+
+		$thumbnail = path_join( dirname( $original ), $backups['thumbnail-orig']['file'] );
+		foreach ( array( $original, $thumbnail ) as $missing ) {
+			$this->assertTrue( rename( $missing, $missing . '.held' ) );
+			try {
+				$this->assertTrue( isset( wp_restore_image( $id )->error ) );
+				$this->assertFileExists( $edited );
+				$this->assertSame( $edited, get_attached_file( $id ) );
+				$this->assertSame( $before, wp_get_attachment_metadata( $id ) );
+				$this->assertSame( $backups, get_post_meta( $id, '_wp_attachment_backup_sizes', true ) );
+			} finally {
+				rename( $missing . '.held', $missing );
+			}
+		}
+		$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		$this->assertSame( $original, get_attached_file( $id ) );
+	}
+
+	/**
+	 * @ticket 67044
+	 *
+	 * @dataProvider data_image_edit_after_partial_server_edit
+	 *
+	 * @param string $target Browser edit target.
+	 */
+	public function test_image_edit_recovery_missing_thumbnail_backup_after_partial_edit( $target ): void {
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		add_filter( 'image_edit_thumbnails_separately', '__return_true' );
+		$id = $this->create_image_edit_attachment();
+
+		// The server editor leaves unregistered sizes untouched and without a backup.
+		$before                    = wp_get_attachment_metadata( $id );
+		$before['sizes']['custom'] = $before['sizes']['thumbnail'];
+		wp_update_attachment_metadata( $id, $before );
+
+		$request = $_REQUEST;
+		try {
+			$_REQUEST = array(
+				'target'  => 'nothumb',
+				'history' => '[{"r":90}]',
+			);
+			$this->assertFalse( isset( wp_save_image( $id )->error ) );
+		} finally {
+			$_REQUEST = $request;
+		}
+
+		list( , , $save ) = $this->stage_image_edit( $id, DIR_TESTDATA . '/images/test-image-1-100x100.jpg', $target );
+		$this->assertSame( 200, rest_get_server()->dispatch( $save )->get_status() );
+		$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		$restored = wp_get_attachment_metadata( $id );
+		$this->assertSame( $before['sizes']['thumbnail'], $restored['sizes']['thumbnail'] ?? null );
+		$this->assertSame( $before['sizes']['custom'], $restored['sizes']['custom'] ?? null );
+	}
+
+	/**
+	 * @return array[]
+	 */
+	public static function data_image_edit_after_partial_server_edit() {
+		return array(
+			'thumbnail only' => array( 'thumbnail' ),
+			'all sizes'      => array( 'all' ),
+		);
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_image_edit_recovery_restore_respects_filtered_path(): void {
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		$id       = $this->create_image_edit_attachment();
+		$original = get_attached_file( $id );
+		$this->save_first_image_edit( $id );
+
+		add_filter( 'update_attached_file', '_wp_relative_upload_path' );
+		try {
+			$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+			$this->assertSame( $original, get_attached_file( $id ) );
+		} finally {
+			remove_filter( 'update_attached_file', '_wp_relative_upload_path' );
+		}
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_classic_restore_does_not_require_existing_intermediate_files(): void {
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		$this->disable_client_side_media_processing();
+		wp_set_current_user( self::$author_id );
+		$id       = self::factory()->attachment->create_upload_object( self::$test_file );
+		$original = wp_get_attachment_metadata( $id );
+		$file     = get_attached_file( $id );
+		$request  = $_REQUEST;
+		try {
+			$_REQUEST = array(
+				'target'  => 'all',
+				'history' => '[{"r":90}]',
+			);
+			$this->assertFalse( isset( wp_save_image( $id )->error ) );
+		} finally {
+			$_REQUEST = $request;
+		}
+
+		$this->assertArrayNotHasKey( 'image_edit_id', wp_get_attachment_metadata( $id, true ) );
+		$thumbnail = path_join( dirname( $file ), $original['sizes']['thumbnail']['file'] );
+		$this->assertFileExists( $thumbnail );
+		wp_delete_file( $thumbnail );
+		$this->assertFileDoesNotExist( $thumbnail );
+
+		$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		$this->assertSame( $file, get_attached_file( $id ) );
+	}
+
+	/**
+	 * @ticket 67044
+	 */
+	public function test_classic_edit_preserves_client_edit_state(): void {
+		require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+		$id       = $this->create_image_edit_attachment();
+		$original = get_attached_file( $id );
+		$this->save_first_image_edit( $id );
+		$this->disable_client_side_media_processing();
+		$meta = wp_get_attachment_metadata( $id, true );
+		$this->assertArrayHasKey( 'image_edit_id', $meta );
+
+		$hide_marker = static function ( $metadata ) {
+			unset( $metadata['image_edit_id'] );
+			return $metadata;
+		};
+		$request     = $_REQUEST;
+		add_filter( 'wp_get_attachment_metadata', $hide_marker );
+		try {
+			$_REQUEST = array(
+				'target'  => 'all',
+				'history' => '[{"r":90}]',
+			);
+			// A slow edit can still be writing after the first minute.
+			$lock = 'image_edit_' . $id . '.lock';
+			add_option( $lock, time() - 2 * MINUTE_IN_SECONDS );
+			try {
+				$this->assertTrue( isset( wp_save_image( $id )->error ) );
+			} finally {
+				delete_option( $lock );
+			}
+			$this->assertFalse( isset( wp_save_image( $id )->error ) );
+		} finally {
+			$_REQUEST = $request;
+			remove_filter( 'wp_get_attachment_metadata', $hide_marker );
+		}
+		$after = wp_get_attachment_metadata( $id, true );
+		$this->assertArrayHasKey( 'image_edit_id', $after );
+		if ( defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE ) {
+			$this->assertNotSame( $meta['image_edit_id'], $after['image_edit_id'] );
+		}
+
+		$this->assertFalse( isset( wp_restore_image( $id )->error ) );
+		$this->assertSame( $original, get_attached_file( $id ) );
+	}
 }

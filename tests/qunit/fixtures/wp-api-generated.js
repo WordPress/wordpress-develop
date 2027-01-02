@@ -3708,6 +3708,27 @@ mockedApiResponse.Schema = {
                             "type": "integer",
                             "required": false
                         },
+                        "image_edit": {
+                            "description": "Identifier for a set of files replacing an existing image.",
+                            "type": "string",
+                            "format": "uuid",
+                            "required": false
+                        },
+                        "edit_source": {
+                            "description": "Revision of the attachment file opened in the image editor.",
+                            "type": "string",
+                            "required": false
+                        },
+                        "edit_target": {
+                            "description": "Image sizes to edit.",
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "thumbnail",
+                                "nothumb"
+                            ],
+                            "required": false
+                        },
                         "image_size": {
                             "description": "Image size. Can be a single size name or an array of size names to register the same file under multiple sizes.",
                             "type": [
@@ -3746,6 +3767,27 @@ mockedApiResponse.Schema = {
                         "id": {
                             "description": "Unique identifier for the attachment.",
                             "type": "integer",
+                            "required": false
+                        },
+                        "image_edit": {
+                            "description": "Identifier for a set of files replacing an existing image.",
+                            "type": "string",
+                            "format": "uuid",
+                            "required": false
+                        },
+                        "edit_source": {
+                            "description": "Revision of the attachment file opened in the image editor.",
+                            "type": "string",
+                            "required": false
+                        },
+                        "edit_target": {
+                            "description": "Image sizes to edit.",
+                            "type": "string",
+                            "enum": [
+                                "all",
+                                "thumbnail",
+                                "nothumb"
+                            ],
                             "required": false
                         },
                         "sub_sizes": {

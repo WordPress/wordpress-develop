@@ -113,6 +113,21 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		);
 
 		if ( wp_is_client_side_media_processing_enabled() ) {
+			$image_edit  = array(
+				'description' => __( 'Identifier for a set of files replacing an existing image.' ),
+				'type'        => 'string',
+				'format'      => 'uuid',
+			);
+			$edit_target = array(
+				'description' => __( 'Image sizes to edit.' ),
+				'type'        => 'string',
+				'enum'        => array( 'all', 'thumbnail', 'nothumb' ),
+			);
+			$edit_source = array(
+				'description' => __( 'Revision of the attachment file opened in the image editor.' ),
+				'type'        => 'string',
+			);
+
 			register_rest_route(
 				$this->namespace,
 				'/' . $this->rest_base . '/(?P<id>[\d]+)/sideload',
@@ -126,6 +141,9 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 								'description' => __( 'Unique identifier for the attachment.' ),
 								'type'        => 'integer',
 							),
+							'image_edit'     => $image_edit,
+							'edit_source'    => $edit_source,
+							'edit_target'    => $edit_target,
 							'image_size'     => array(
 								'description'       => __( 'Image size. Can be a single size name or an array of size names to register the same file under multiple sizes.' ),
 								'type'              => array( 'string', 'array' ),
@@ -179,11 +197,14 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 						'callback'            => array( $this, 'finalize_item' ),
 						'permission_callback' => array( $this, 'edit_media_item_permissions_check' ),
 						'args'                => array(
-							'id'        => array(
+							'id'          => array(
 								'description' => __( 'Unique identifier for the attachment.' ),
 								'type'        => 'integer',
 							),
-							'sub_sizes' => array(
+							'image_edit'  => $image_edit,
+							'edit_source' => $edit_source,
+							'edit_target' => $edit_target,
+							'sub_sizes'   => array(
 								'description'       => __( 'Array of sub-size metadata collected from sideload responses.' ),
 								'type'              => 'array',
 								'default'           => array(),
@@ -2852,6 +2873,19 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			);
 		}
 
+		if ( isset( $request['image_edit'] ) ) {
+			$edit = $this->get_image_edit_key( $request );
+			if ( is_wp_error( $edit ) ) {
+				return $edit;
+			}
+			$staged = get_post_meta( $attachment_id, $edit, true );
+			if ( array_intersect( (array) $request['image_size'], self::get_special_image_sizes() ) ||
+				( 'full' === $request['image_size'] ) === (bool) $staged
+			) {
+				return new WP_Error( 'rest_invalid_image_edit', __( 'Invalid image size.' ), array( 'status' => 400 ) );
+			}
+		}
+
 		/*
 		 * Sideloaded files are placed in the same directory as the attachment
 		 * they extend, because the file names produced here are later resolved
@@ -2905,7 +2939,7 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		 * See /wp-includes/functions.php.
 		 * With the following filter we can work around this safeguard.
 		 */
-		$attachment_filename = wp_basename( $attached_file );
+		$attachment_filename = $staged['file'] ?? wp_basename( $attached_file );
 
 		$filter_filename = static function ( $filename, $ext, $dir, $unique_filename_callback, $alt_filenames, $number ) use ( $attachment_filename ) {
 			return self::filter_wp_unique_filename( $filename, $dir, $number, $attachment_filename );
@@ -3094,6 +3128,10 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 			$sub_size_data['file']      = wp_basename( $path );
 			$sub_size_data['mime_type'] = $type;
 			$sub_size_data['filesize']  = wp_filesize( $path );
+		}
+
+		if ( isset( $edit ) ) {
+			return $this->stage_image_edit( $attachment_id, $edit, $sub_size_data, $path, $request['edit_target'] ?? 'all' );
 		}
 
 		/*
@@ -3338,6 +3376,239 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 	}
 
 	/**
+	 * Scope staged files to the user and the attachment file they opened.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request $request Edit request.
+	 * @return string|WP_Error Post meta key, or an error for an outdated source.
+	 */
+	private function get_image_edit_key( WP_REST_Request $request ) {
+		$target = $request['edit_target'] ?? 'all';
+		/** This filter is documented in wp-admin/includes/image-edit.php */
+		if ( 'all' !== $target && ! apply_filters( 'image_edit_thumbnails_separately', false ) ) {
+			return new WP_Error( 'rest_invalid_image_edit', __( 'Invalid image size.' ), array( 'status' => 400 ) );
+		}
+		if ( ! wp_is_uuid( $request['image_edit'] ) || _wp_image_edit_revision( (int) $request['id'] ) !== $request['edit_source'] ) {
+			return new WP_Error( 'rest_image_edit_conflict', __( 'The image changed. Reload the page and try again.' ), array( 'status' => 409 ) );
+		}
+		return '_wp_image_edit_' . get_current_user_id() . '_' . $target . '_' . $request['edit_source'] . '_' . $request['image_edit'];
+	}
+
+	/**
+	 * Returns the sizes required for a replacement image, excluding upscales.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param array  $full Edited image dimensions.
+	 * @param string $target Selected sizes.
+	 * @return array Resize dimensions keyed by size name.
+	 */
+	private function get_edit_sizes( array $full, string $target ): array {
+		$sizes = array();
+		foreach ( wp_get_registered_image_subsizes() as $name => $size ) {
+			if ( 'thumbnail' === $target ) {
+				if ( 'thumbnail' !== $name ) {
+					continue;
+				}
+				$size['crop'] = false;
+			} elseif ( 'nothumb' === $target && 'thumbnail' === $name ) {
+				continue;
+			}
+			$dimensions = image_resize_dimensions( $full['width'], $full['height'], $size['width'], $size['height'], $size['crop'] );
+			if ( $dimensions ) {
+				$sizes[ $name ] = $dimensions;
+			}
+		}
+		return $sizes;
+	}
+
+	/**
+	 * Keeps edited files separate from regular uploads until all sizes arrive.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param int    $id   Attachment ID.
+	 * @param string $key  Post meta key for this edit.
+	 * @param array  $data Server-generated file details.
+	 * @param string $path Uploaded file path.
+	 * @param string $target Selected sizes.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private function stage_image_edit( int $id, string $key, array $data, string $path, string $target ) {
+		$meta = wp_get_attachment_metadata( $id, true );
+		$mime = get_post_mime_type( $id );
+		if ( ! isset( $meta['width'], $meta['height'] ) || $data['mime_type'] !== $mime ||
+			wp_get_image_mime( $path ) !== $mime ||
+			! in_array( $data['mime_type'], array( 'image/jpeg', 'image/png' ), true ) ||
+			max( $data['width'], $data['height'] ) > max( $meta['width'], $meta['height'] ) ||
+			min( $data['width'], $data['height'] ) > min( $meta['width'], $meta['height'] ) ||
+			! add_post_meta( $id, $key, wp_slash( $data ) )
+		) {
+			wp_delete_file( $path );
+			return new WP_Error( 'rest_invalid_image_edit', __( 'Could not save the edited image.' ), array( 'status' => 400 ) );
+		}
+
+		if ( 'full' === $data['image_size'] ) {
+			if ( ! wp_schedule_single_event( time() + DAY_IN_SECONDS, 'wp_cleanup_image_edit', array( $id, $key ) ) ) {
+				_wp_cleanup_image_edit( $id, $key );
+				return new WP_Error( 'rest_image_edit_failed', __( 'Could not save the edited image.' ), array( 'status' => 500 ) );
+			}
+			$data['missing_image_sizes'] = array_keys( $this->get_edit_sizes( $data, $target ) );
+		}
+
+		return rest_ensure_response( $data );
+	}
+
+	/**
+	 * Publishes a complete edit on the existing attachment. Only files recorded
+	 * by the server for this edit can replace the main file or its sizes.
+	 *
+	 * @since 7.3.0
+	 *
+	 * @param WP_REST_Request $request Finalize request.
+	 * @return true|WP_Error
+	 */
+	private function finalize_image_edit( WP_REST_Request $request ) {
+		$id  = (int) $request['id'];
+		$key = $this->get_image_edit_key( $request );
+		if ( is_wp_error( $key ) ) {
+			return $key;
+		}
+
+		$files   = get_post_meta( $id, $key );
+		$full    = array_shift( $files );
+		$meta    = wp_get_attachment_metadata( $id, true );
+		$invalid = new WP_Error( 'rest_incomplete_image_edit', __( 'Could not save all image sizes. Please try again.' ), array( 'status' => 400 ) );
+
+		$dir = dirname( get_attached_file( $id, true ) );
+		if ( ! $meta || ! $full || 'full' !== $full['image_size'] || ! is_file( path_join( $dir, $full['file'] ) ) ) {
+			return $invalid;
+		}
+
+		$target     = $request['edit_target'] ?? 'all';
+		$thumb_only = 'thumbnail' === $target;
+		if ( 'all' !== $target && ( ! isset( $meta['sizes']['thumbnail'] ) || ! isset( wp_get_registered_image_subsizes()['thumbnail'] ) ) ) {
+			return $invalid;
+		}
+		$expected = $this->get_edit_sizes( $full, $target );
+		$next     = $meta;
+		if ( ! $thumb_only ) {
+			$next['sizes'] = 'nothumb' === $target ? array_intersect_key( $meta['sizes'] ?? array(), array( 'thumbnail' => true ) ) : array();
+		} elseif ( ! $expected ) {
+			// The selection already fits. Use the edited bytes without upscaling.
+			$full['image_size']    = 'thumbnail';
+			$expected['thumbnail'] = array(
+				4 => $full['width'],
+				5 => $full['height'],
+			);
+			$files[]               = $full;
+		}
+		foreach ( $files as $file ) {
+			if ( ! is_file( path_join( $dir, $file['file'] ) ) ) {
+				return $invalid;
+			}
+			$names = (array) $file['image_size'];
+			unset( $file['image_size'] );
+			$file['mime-type'] = $file['mime_type'];
+			unset( $file['mime_type'] );
+			foreach ( $names as $name ) {
+				if ( ! isset( $expected[ $name ] ) ||
+					abs( $file['width'] - $expected[ $name ][4] ) > 1 ||
+					abs( $file['height'] - $expected[ $name ][5] ) > 1
+				) {
+					return $invalid;
+				}
+				$next['sizes'][ $name ] = $file;
+				unset( $expected[ $name ] );
+			}
+		}
+		if ( $expected ) {
+			return $invalid;
+		}
+
+		$old_file = get_post_meta( $id, '_wp_attached_file', true );
+		$path     = path_join( $dir, $full['file'] );
+		if ( ! $thumb_only ) {
+			foreach ( array( 'width', 'height', 'filesize' ) as $field ) {
+				$next[ $field ] = $full[ $field ];
+			}
+			$next['file'] = _wp_relative_upload_path( $path );
+		}
+
+		$backups         = get_post_meta( $id, '_wp_attachment_backup_sizes', true );
+		$backups         = is_array( $backups ) ? $backups : array();
+		$overwrite       = defined( 'IMAGE_EDIT_OVERWRITE' ) && IMAGE_EDIT_OVERWRITE;
+		$current         = $meta['sizes'] ?? array();
+		$current['full'] = array(
+			'file'     => wp_basename( $old_file ),
+			'width'    => $meta['width'],
+			'height'   => $meta['height'],
+			'filesize' => $meta['filesize'] ?? wp_filesize( get_attached_file( $id ) ),
+		);
+		$first           = ! isset( $backups['full-orig'] );
+		foreach ( $current as $name => $size ) {
+			// A server edit can leave the thumbnail or an unregistered size untouched and unrecorded.
+			if ( $first || ! preg_match( '/-e[0-9]{13}(?:-|\.)/', $size['file'] ) ) {
+				$backups[ "$name-orig" ] ??= $size;
+			}
+			$new_file = 'full' === $name ? wp_basename( $next['file'] ) : ( $next['sizes'][ $name ]['file'] ?? '' );
+			if ( ! $overwrite && $size['file'] !== $new_file && ( $backups[ "$name-orig" ]['file'] ?? '' ) !== $size['file'] ) {
+				$backups[ "$name-" . $request['image_edit'] ] = $size;
+			}
+		}
+		$next['image_edit_id'] = $request['image_edit'];
+		$replacements         = array();
+		if ( $overwrite ) {
+			// A second edit must keep the edited URL without ever overwriting the original.
+			$basename = wp_basename( $old_file );
+			if ( ! $thumb_only && $basename !== $backups['full-orig']['file'] ) {
+				$protected = wp_list_pluck( $backups, 'file' );
+				if ( in_array( $basename, $protected, true ) || ! preg_match( '/-e[0-9]{13}\./', $basename ) || ! is_file( path_join( $dir, $basename ) ) ) {
+					return $invalid;
+				}
+				$next['file']                  = $old_file;
+				$replacements[ $full['file'] ] = $basename;
+				// Match Core's edit suffix so srcset contains the new sizes.
+				$stem = pathinfo( $basename, PATHINFO_FILENAME );
+				if ( 'nothumb' === $target ) {
+					$protected[] = $meta['sizes']['thumbnail']['file'];
+				}
+				foreach ( $next['sizes'] as $name => $size ) {
+					if ( 'nothumb' === $target && 'thumbnail' === $name ) {
+						continue;
+					}
+					$file    = $size['file'];
+					$new     = $stem . '-' . $size['width'] . 'x' . $size['height'] . '.' . pathinfo( $file, PATHINFO_EXTENSION );
+					$current = $meta['sizes'][ $name ]['file'] ?? '';
+					if ( isset( $replacements[ $file ] ) ) {
+						$new = $replacements[ $file ];
+					} elseif ( in_array( $new, $replacements, true ) || in_array( $new, $protected, true ) ||
+						( $new !== $current && file_exists( path_join( $dir, $new ) ) ) ) {
+						$new = wp_unique_filename( $dir, $new );
+					}
+					$replacements[ $file ]          = $new;
+					$next['sizes'][ $name ]['file'] = $new;
+				}
+			}
+		}
+
+		// Run the standard filter before publishing. An empty result must not delete the old metadata.
+		/** This filter is documented in wp-includes/post.php */
+		$filtered = apply_filters( 'wp_update_attachment_metadata', $next, $id );
+		if ( ! is_array( $filtered['sizes'] ?? null ) || ! isset( $filtered['file'] ) || $next['file'] !== $filtered['file'] ||
+			( $filtered['image_edit_id'] ?? '' ) !== $next['image_edit_id'] ||
+			wp_list_pluck( $next['sizes'], 'file' ) !== wp_list_pluck( $filtered['sizes'], 'file' ) ) {
+			return $invalid;
+		}
+
+		if ( $old_file !== $meta['file'] || _wp_image_edit_revision( $id ) !== $request['edit_source'] ) {
+			return new WP_Error( 'rest_image_edit_conflict', __( 'The image changed. Reload the page and try again.' ), array( 'status' => 409 ) );
+		}
+		return _wp_commit_image_edit( $id, $next['file'], $filtered, $backups, $replacements, $key ) ? true : $invalid;
+	}
+
+	/**
 	 * Finalizes an attachment after client-side media processing.
 	 *
 	 * Applies the sub-size metadata collected from sideload responses in a
@@ -3357,6 +3628,20 @@ class WP_REST_Attachments_Controller extends WP_REST_Posts_Controller {
 		$post = $this->get_post( $attachment_id );
 		if ( is_wp_error( $post ) ) {
 			return $post;
+		}
+
+		if ( isset( $request['image_edit'] ) ) {
+			$result = _wp_with_image_edit_lock(
+				$attachment_id,
+				function () use ( $request ) {
+					return $this->finalize_image_edit( $request );
+				}
+			);
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			$request['context'] = 'edit';
+			return $this->prepare_item_for_response( $post, $request );
 		}
 
 		/**
