@@ -159,7 +159,10 @@ if ( 'grid' === $mode ) {
 	$ignore     = array( 'mode', 'post_type', 'post_status', 'posts_per_page' );
 
 	foreach ( $query_vars as $key => $value ) {
-		if ( ! $value || in_array( $key, $ignore, true ) ) {
+		// An `uploadedTo` value of 0 is the "Unattached" filter.
+		$is_unattached = 'uploadedTo' === $key && '0' === $value;
+
+		if ( ( ! $value && ! $is_unattached ) || in_array( $key, $ignore, true ) ) {
 			unset( $query_vars[ $key ] );
 		}
 	}

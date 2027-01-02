@@ -10,15 +10,49 @@
  */
 var Router = Backbone.Router.extend(/** @lends wp.media.view.MediaFrame.Manage.Router.prototype */{
 	routes: {
-		'upload.php?item=:slug&mode=edit': 'editItem',
-		'upload.php?item=:slug':           'showItem',
-		'upload.php?search=:query':        'search',
-		'upload.php':                      'reset'
+		'upload.php': 'openQuery'
 	},
 
-	// Map routes against the page URL.
+	// Map routes against the page URL, including the active library filters.
 	baseUrl: function( url ) {
-		return 'upload.php' + url;
+		var props = wp.media.frames.browse.state().get( 'library' ).props,
+			defaults = { orderby: 'date', order: 'DESC' },
+			params = new URLSearchParams( url );
+
+		_.each( [ 'type', 'year', 'monthnum', 'uploadedTo', 'author', 'status', 'orderby', 'order' ], function( key ) {
+			var value = props.get( key );
+
+			// `uploadedTo` is 0 for unattached files.
+			if ( ( value || 0 === value ) && value !== defaults[ key ] ) {
+				params.set( key, value );
+			} else {
+				params.delete( key );
+			}
+		} );
+
+		url = params.toString();
+		return 'upload.php' + ( url ? '?' + url : '' );
+	},
+
+	/**
+	 * Opens an attachment, searches, or resets the grid, depending on the URL query string.
+	 *
+	 * @param {string} query The URL query string.
+	 */
+	openQuery: function( query ) {
+		var params = new URLSearchParams( query || '' ),
+			item = params.get( 'item' ),
+			value = item || params.get( 'search' ),
+			route = value ? 'search' : 'reset';
+
+		if ( item ) {
+			route = 'edit' === params.get( 'mode' ) ? 'editItem' : 'showItem';
+		}
+
+		this[ route ]( value );
+
+		// Keep firing the event for each action, as separate routes would.
+		this.trigger( 'route:' + route, value );
 	},
 
 	reset: function() {

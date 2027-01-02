@@ -22,10 +22,12 @@ import {
 test.describe( 'Media library', () => {
 	let ids;
 	let prefix;
+	let userId;
 
 	test.beforeEach( async () => {
 		ids = [];
 		prefix = `e2e-media-${ randomUUID() }`;
+		userId = undefined;
 	} );
 
 	test.afterEach( async ( { requestUtils } ) => {
@@ -42,6 +44,19 @@ test.describe( 'Media library', () => {
 		} );
 		for ( const item of remaining ) {
 			await requestUtils.deleteMedia( item.id );
+		}
+	} );
+
+	test.afterEach( async ( { requestUtils } ) => {
+		if ( userId ) {
+			const adminUser = await requestUtils.rest( {
+				path: '/wp/v2/users/me',
+			} );
+			await requestUtils.rest( {
+				method: 'DELETE',
+				path: `/wp/v2/users/${ userId }`,
+				params: { force: true, reassign: adminUser.id },
+			} );
 		}
 	} );
 
@@ -166,6 +181,110 @@ test.describe( 'Media library', () => {
 			.selectOption( 'image' );
 		await expect( imageTile ).toBeVisible();
 		await expect( audioTile ).toBeHidden();
+	} );
+
+	test( 'preserves filters after returning from attachment editing', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const image = await upload( requestUtils, 'filtered-image' );
+		const audio = await upload(
+			requestUtils,
+			'filtered-audio',
+			'uploads/small-audio.mp3'
+		);
+		const otherMonth = await upload( requestUtils, 'other-month' );
+		for ( const id of [ image, audio ] ) {
+			await requestUtils.rest( {
+				method: 'POST',
+				path: `/wp/v2/media/${ id }`,
+				data: { date: '2024-06-15T12:00:00' },
+			} );
+		}
+		await requestUtils.rest( {
+			method: 'POST',
+			path: `/wp/v2/media/${ otherMonth }`,
+			data: { date: '2024-07-15T12:00:00' },
+		} );
+		// Media view mode is a user option, shared by otherwise isolated contexts.
+		const password = randomUUID();
+		const user = await requestUtils.createUser( {
+			username: prefix,
+			email: `${ prefix }@example.org`,
+			password,
+			roles: [ 'administrator' ],
+		} );
+		userId = user.id;
+		await page.request.post( 'wp-login.php', {
+			form: { log: prefix, pwd: password },
+		} );
+		await admin.visitAdminPage( '/upload.php', 'mode=grid' );
+		await page.waitForFunction( () => window.Backbone?.History.started );
+		const typeFilter = page.getByRole( 'combobox', {
+			name: 'Filter by type',
+			exact: true,
+		} );
+		const dateFilter = page.getByRole( 'combobox', {
+			name: 'Filter by date',
+			exact: true,
+		} );
+		await typeFilter.selectOption( 'image' );
+		await dateFilter.selectOption( { label: 'June 2024' } );
+		const imageTile = page.locator( `.attachment[data-id="${ image }"]` );
+		const audioTile = page.locator( `.attachment[data-id="${ audio }"]` );
+		const otherMonthTile = page.locator(
+			`.attachment[data-id="${ otherMonth }"]`
+		);
+		await expect( imageTile ).toBeVisible();
+		await expect( audioTile ).toBeHidden();
+		await expect( otherMonthTile ).toBeHidden();
+		await imageTile.click();
+		await expect( page ).toHaveURL(
+			new RegExp( `[?&]item=${ image }(&|$)` )
+		);
+		await page.getByRole( 'link', { name: 'Edit more details' } ).click();
+		await expect( page.getByLabel( 'Add title' ) ).toBeVisible();
+		await page.goBack();
+		await page
+			.getByRole( 'button', { name: 'Close', exact: true } )
+			.click();
+		await expect( imageTile ).toBeVisible();
+		await expect( typeFilter ).toHaveValue( 'image' );
+		await expect( audioTile ).toBeHidden();
+		await expect( dateFilter.locator( 'option:checked' ) ).toHaveText(
+			'June 2024'
+		);
+		await expect( otherMonthTile ).toBeHidden();
+		await typeFilter.selectOption( 'all' );
+		await dateFilter.selectOption( 'all' );
+		await expect( audioTile ).toBeVisible();
+		await expect( otherMonthTile ).toBeVisible();
+	} );
+
+	test( 'restores the unattached filter and search from the URL', async ( {
+		admin,
+		page,
+	} ) => {
+		const search = `${ prefix } a&b+c`;
+		const filter = page.getByRole( 'combobox', {
+			name: 'Filter by type',
+			exact: true,
+		} );
+		const searchInput = page.locator( '#media-search-input' );
+
+		await admin.visitAdminPage( '/upload.php', 'mode=grid' );
+		await page.waitForFunction( () => window.Backbone?.History.started );
+		await filter.selectOption( 'unattached' );
+		await searchInput.fill( search );
+		await expect
+			.poll( () => new URL( page.url() ).searchParams.get( 'search' ) )
+			.toBe( search );
+
+		// Searching drops the mode, which other tests can change for this user.
+		await page.goto( `${ page.url() }&mode=grid` );
+		await expect( filter ).toHaveValue( 'unattached' );
+		await expect( searchInput ).toHaveValue( search );
 	} );
 
 	test( 'searches for an existing image', async ( {
