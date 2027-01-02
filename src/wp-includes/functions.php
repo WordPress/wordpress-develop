@@ -300,7 +300,7 @@ function wp_date( $format, $timestamp = null, $timezone = null ) {
 					$new_format .= $format[ $i ];
 
 					// If character follows a slash, we add it without translating.
-					if ( $i < $format_length ) {
+					if ( $i + 1 < $format_length ) {
 						$new_format .= $format[ ++$i ];
 					}
 					break;
