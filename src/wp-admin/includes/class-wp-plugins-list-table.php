@@ -1225,6 +1225,13 @@ class WP_Plugins_List_Table extends WP_List_Table {
 			! $compatible_wp
 		) {
 			$class .= ' update';
+		} elseif (
+			( ! is_multisite() || $screen->in_admin( 'network' ) ) &&
+			current_user_can( 'update_plugins' ) &&
+			wp_get_plugin_closure( $plugin_file )
+		) {
+			// A notice row follows for a plugin that was closed on WordPress.org.
+			$class .= ' update';
 		}
 
 		$paused = ! $screen->in_admin( 'network' ) && is_plugin_paused( $plugin_file );

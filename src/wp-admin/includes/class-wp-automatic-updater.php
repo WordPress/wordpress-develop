@@ -27,9 +27,10 @@
  *     slug: string,
  *     plugin: string,
  *     new_version: string,
+ *     package?: string,
  *     current_version?: string|false,
  *     requires_php?: string|false|null,
- *     autoupdate?: bool,
+ *     autoupdate?: bool|array<int, array<string, mixed>|object>,
  *     disable_autoupdate?: bool,
  * }&stdClass
  * @phpstan-type Theme_Update_Offer object{
@@ -498,7 +499,36 @@ class WP_Automatic_Updater {
 		}
 
 		// Determine whether we can and should perform this update.
-		if ( ! $this->should_update( $type, $item, $context ) ) {
+		$should_update     = false;
+		$forced_autoupdate = false;
+		if ( ! empty( $item->autoupdate ) && is_array( $item->autoupdate ) ) {
+			/*
+			 * Version 1.2 of the plugin update-check API offers the latest version as the update,
+			 * and lists forced security updates, which can be older, under `autoupdate`.
+			 */
+			$autoupdates = $item->autoupdate;
+			unset( $item->autoupdate );
+
+			// Check if the full update should be used first.
+			if ( $this->should_update( $type, $item, $context ) ) {
+				$should_update = true;
+			} else {
+				// Try the autoupdates.
+				foreach ( $autoupdates as $autoupdate_item ) {
+					$autoupdate_item = (object) array_merge( (array) $item, (array) $autoupdate_item, array( 'autoupdate' => true ) );
+					if ( $this->should_update( $type, $autoupdate_item, $context ) ) {
+						$item              = $autoupdate_item;
+						$should_update     = true;
+						$forced_autoupdate = true;
+						break;
+					}
+				}
+			}
+		} else {
+			$should_update = $this->should_update( $type, $item, $context );
+		}
+
+		if ( ! $should_update ) {
 			return false;
 		}
 
@@ -598,6 +628,24 @@ class WP_Automatic_Updater {
 			$upgrader->maintenance_mode( true );
 		}
 
+		/*
+		 * Plugin_Upgrader::upgrade() takes the package from the update_plugins transient,
+		 * which holds the latest version. A forced security update can be an older version,
+		 * so make sure its own package is installed.
+		 */
+		$use_autoupdate_package = null;
+		if ( $forced_autoupdate && 'plugin' === $type && ! empty( $item->package ) ) {
+			$use_autoupdate_package = static function ( $options ) use ( $item ) {
+				if ( isset( $options['hook_extra']['plugin'] ) && $item->plugin === $options['hook_extra']['plugin'] ) {
+					$options['package'] = $item->package;
+				}
+
+				return $options;
+			};
+
+			add_filter( 'upgrader_package_options', $use_autoupdate_package );
+		}
+
 		// Boom, this site's about to get a whole new splash of paint!
 		$upgrade_result = $upgrader->upgrade(
 			$upgrader_item,
@@ -611,6 +659,10 @@ class WP_Automatic_Updater {
 				'allow_relaxed_file_ownership' => $allow_relaxed_file_ownership,
 			)
 		);
+
+		if ( $use_autoupdate_package ) {
+			remove_filter( 'upgrader_package_options', $use_autoupdate_package );
+		}
 
 		/*
 		 * After WP_Upgrader::upgrade() completes, maintenance mode is disabled.

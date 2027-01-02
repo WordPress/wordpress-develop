@@ -349,6 +349,9 @@ function wp_version_check( $extra_stats = array(), $force_check = false ) {
  * if WordPress isn't installing.
  *
  * @since 2.3.0
+ * @since 7.3.0 Uses version 1.2 of the update-check API, and stores closed plugins in the
+ *              `closed` property of the transient: those closed on WordPress.org, and those
+ *              that an `update_plugins_{$hostname}` filter reports as closed.
  *
  * @param array $extra_stats Extra statistics to report to the WordPress.org API.
  */
@@ -452,7 +455,6 @@ function wp_update_plugins( $extra_stats = array() ) {
 			'plugins'      => wp_json_encode( $to_send ),
 			'translations' => wp_json_encode( $translations ),
 			'locale'       => wp_json_encode( $locales ),
-			'all'          => wp_json_encode( true ),
 		),
 		'user-agent' => 'WordPress/' . wp_get_wp_version() . '; ' . home_url( '/' ),
 	);
@@ -461,7 +463,7 @@ function wp_update_plugins( $extra_stats = array() ) {
 		$options['body']['update_stats'] = wp_json_encode( $extra_stats );
 	}
 
-	$url      = 'http://api.wordpress.org/plugins/update-check/1.1/';
+	$url      = 'http://api.wordpress.org/plugins/update-check/1.2/';
 	$http_url = $url;
 	$ssl      = wp_http_supports( array( 'ssl' ) );
 
@@ -493,6 +495,7 @@ function wp_update_plugins( $extra_stats = array() ) {
 	$updates->response     = array();
 	$updates->translations = array();
 	$updates->no_update    = array();
+	$updates->closed       = array();
 	foreach ( $plugins as $file => $p ) {
 		$updates->checked[ $file ] = $p['Version'];
 	}
@@ -500,9 +503,29 @@ function wp_update_plugins( $extra_stats = array() ) {
 	$response = json_decode( wp_remote_retrieve_body( $raw_response ), true );
 
 	if ( $response && is_array( $response ) ) {
-		$updates->response     = $response['plugins'];
-		$updates->translations = $response['translations'];
-		$updates->no_update    = $response['no_update'];
+		$updates->response     = $response['plugins'] ?? array();
+		$updates->translations = $response['translations'] ?? array();
+		$updates->no_update    = $response['no_update'] ?? array();
+
+		// Plugins that have been closed on WordPress.org, keyed by plugin file.
+		if ( ! empty( $response['closed'] ) && is_array( $response['closed'] ) ) {
+			foreach ( $response['closed'] as $plugin_file => $closure ) {
+				if ( ! isset( $plugins[ $plugin_file ] ) || ! is_array( $closure ) ) {
+					continue;
+				}
+
+				// A plugin that gets its updates from elsewhere is not affected by a closure on WordPress.org.
+				if ( ! empty( $plugins[ $plugin_file ]['UpdateURI'] ) ) {
+					$hostname = wp_parse_url( sanitize_url( $plugins[ $plugin_file ]['UpdateURI'] ), PHP_URL_HOST );
+
+					if ( ! in_array( $hostname, array( 'w.org', 'wordpress.org' ), true ) ) {
+						continue;
+					}
+				}
+
+				$updates->closed[ $plugin_file ] = (object) $closure;
+			}
+		}
 	}
 
 	// Support updates for any plugins using the `Update URI` header field.
@@ -524,18 +547,24 @@ function wp_update_plugins( $extra_stats = array() ) {
 		 * @param array|false $update {
 		 *     The plugin update data with the latest details. Default false.
 		 *
-		 *     @type string   $id           Optional. ID of the plugin for update purposes, should be a URI
-		 *                                  specified in the `Update URI` header field.
-		 *     @type string   $slug         Slug of the plugin.
-		 *     @type string   $version      The version of the plugin.
-		 *     @type string   $url          The URL for details of the plugin.
-		 *     @type string   $package      Optional. The update ZIP for the plugin.
-		 *     @type string   $tested       Optional. The version of WordPress the plugin is tested against.
-		 *     @type string   $requires_php Optional. The version of PHP which the plugin requires.
-		 *     @type bool     $autoupdate   Optional. Whether the plugin should automatically update.
-		 *     @type string[] $icons        Optional. Array of plugin icons.
-		 *     @type string[] $banners      Optional. Array of plugin banners.
-		 *     @type string[] $banners_rtl  Optional. Array of plugin RTL banners.
+		 *     @type string   $id            Optional. ID of the plugin for update purposes, should be a URI
+		 *                                   specified in the `Update URI` header field.
+		 *     @type string   $slug          Slug of the plugin.
+		 *     @type string   $version       The version of the plugin.
+		 *     @type string   $url           The URL for details of the plugin.
+		 *     @type string   $package       Optional. The update ZIP for the plugin.
+		 *     @type string   $tested        Optional. The version of WordPress the plugin is tested against.
+		 *     @type string   $requires_php  Optional. The version of PHP which the plugin requires.
+		 *     @type bool     $autoupdate    Optional. Whether the plugin should automatically update.
+		 *     @type bool     $closed        Optional. Whether the plugin has been closed. A closed plugin
+		 *                                   needs no version. Since 7.3.0.
+		 *     @type string   $closed_on     Optional. The date the plugin was closed, in `YYYY-MM-DD` format.
+		 *                                   Since 7.3.0.
+		 *     @type string   $closed_reason Optional. A code for the reason the plugin was closed, such as
+		 *                                   `author-request`. A notice is only shown when it is set. Since 7.3.0.
+		 *     @type string[] $icons         Optional. Array of plugin icons.
+		 *     @type string[] $banners       Optional. Array of plugin banners.
+		 *     @type string[] $banners_rtl   Optional. Array of plugin RTL banners.
 		 *     @type array    $translations {
 		 *         Optional. List of translation updates for the plugin.
 		 *
@@ -560,8 +589,8 @@ function wp_update_plugins( $extra_stats = array() ) {
 
 		$update = (object) $update;
 
-		// Is it valid? We require at least a version.
-		if ( ! isset( $update->version ) ) {
+		// Is it valid? We require at least a version for non-closed plugins.
+		if ( ! isset( $update->version ) && empty( $update->closed ) ) {
 			continue;
 		}
 
@@ -570,7 +599,7 @@ function wp_update_plugins( $extra_stats = array() ) {
 		$update->plugin = $plugin_file;
 
 		// WordPress needs the version field specified as 'new_version'.
-		if ( ! isset( $update->new_version ) ) {
+		if ( ! isset( $update->new_version ) && isset( $update->version ) ) {
 			$update->new_version = $update->version;
 		}
 
@@ -588,7 +617,9 @@ function wp_update_plugins( $extra_stats = array() ) {
 
 		unset( $updates->no_update[ $plugin_file ], $updates->response[ $plugin_file ] );
 
-		if ( version_compare( $update->new_version, $plugin_data['Version'], '>' ) ) {
+		if ( ! empty( $update->closed ) ) {
+			$updates->closed[ $plugin_file ] = $update;
+		} elseif ( version_compare( $update->new_version, $plugin_data['Version'], '>' ) ) {
 			$updates->response[ $plugin_file ] = $update;
 		} else {
 			$updates->no_update[ $plugin_file ] = $update;
@@ -605,6 +636,7 @@ function wp_update_plugins( $extra_stats = array() ) {
 
 	array_walk( $updates->response, $sanitize_plugin_update_payload );
 	array_walk( $updates->no_update, $sanitize_plugin_update_payload );
+	array_walk( $updates->closed, $sanitize_plugin_update_payload );
 
 	set_site_transient( 'update_plugins', $updates );
 }
