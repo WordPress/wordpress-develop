@@ -272,7 +272,15 @@ class Tests_Admin_wpPostsListTable extends WP_UnitTestCase {
 
 		// Mimic the behavior of `wp_edit_posts_query()`:
 		if ( ! isset( $args['orderby'] ) ) {
-			$args['orderby']                = 'menu_order title';
+			/*
+			 * Several fixture pages share a title, so add the ID as a tiebreaker. Without it,
+			 * the database may return pages with the same title in any order.
+			 */
+			$args['orderby']                = array(
+				'menu_order' => 'ASC',
+				'title'      => 'ASC',
+				'ID'         => 'ASC',
+			);
 			$args['order']                  = 'asc';
 			$args['posts_per_page']         = -1;
 			$args['posts_per_archive_page'] = -1;
