@@ -335,4 +335,189 @@ OPTIONS;
 			'a note request is dropped with an empty set' => array( array(), 'note', array( 'comment', 'note', 'private' ) ),
 		);
 	}
+
+	/**
+	 * The Empty Trash form carries the listed comment type in its own field.
+	 *
+	 * The type drop-down has no option for a type that is not registered with it,
+	 * or that has no approved or pending comments, so it submits an empty value.
+	 *
+	 * @ticket 67133
+	 *
+	 * @covers WP_Comments_List_Table::extra_tablenav
+	 *
+	 * @dataProvider data_listed_comment_types
+	 *
+	 * @param string $comment_type Listed comment type.
+	 */
+	public function test_empty_trash_form_submits_the_listed_comment_type( string $comment_type ): void {
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::factory()->post->create(),
+				'comment_type'     => $comment_type,
+				'comment_approved' => 'trash',
+			)
+		);
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$_REQUEST['comment_status'] = 'trash';
+		$_REQUEST['comment_type']   = wp_slash( $comment_type );
+		$this->table->prepare_items();
+
+		ob_start();
+		$this->table->extra_tablenav( 'top' );
+		$output = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'id="delete_all"', $output, 'The Empty Trash button should be shown.' );
+		$this->assertStringNotContainsString( "<option value='" . htmlspecialchars( $comment_type, ENT_QUOTES ) . "'", $output, 'The type drop-down should have no option for the listed type.' );
+		$this->assertStringContainsString(
+			'<input type="hidden" name="listed_comment_type" value="' . htmlspecialchars( $comment_type, ENT_QUOTES ) . '" />',
+			$output,
+			'The listed comment type should be submitted in its own field.'
+		);
+	}
+
+	/**
+	 * Data provider for test_empty_trash_form_submits_the_listed_comment_type().
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public function data_listed_comment_types(): array {
+		return array(
+			'a type'                     => array( 'private' ),
+			'a type with an HTML entity' => array( 'acme&amp;review' ),
+		);
+	}
+
+	/**
+	 * The Empty Spam form carries the listed search term in its own field.
+	 *
+	 * The search box can be edited without searching again, so it may not hold
+	 * the term that produced the list.
+	 *
+	 * @ticket 67133
+	 *
+	 * @covers WP_Comments_List_Table::extra_tablenav
+	 *
+	 * @dataProvider data_listed_search_terms
+	 *
+	 * @param string $search Search term.
+	 */
+	public function test_empty_spam_form_submits_the_listed_search( string $search ): void {
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::factory()->post->create(),
+				'comment_approved' => 'spam',
+			)
+		);
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		// Show the comment whatever the term, as the button needs a listed comment.
+		add_filter(
+			'comments_list_table_query_args',
+			static function ( array $args ): array {
+				$args['search'] = '';
+				return $args;
+			}
+		);
+
+		$_REQUEST['comment_status'] = 'spam';
+		$_REQUEST['s']              = wp_slash( $search );
+		$this->table->prepare_items();
+
+		ob_start();
+		$this->table->display();
+		$output = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'id="delete_all"', $output, 'The Empty Spam button should be shown.' );
+		$this->assertStringContainsString(
+			'<input type="hidden" name="listed_search" value="' . htmlspecialchars( $search, ENT_QUOTES ) . '" />',
+			$output,
+			'The listed search term should be submitted unslashed in its own field.'
+		);
+	}
+
+	/**
+	 * Data provider for test_empty_spam_form_submits_the_listed_search().
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public function data_listed_search_terms(): array {
+		return array(
+			'a term'                  => array( 'widgets' ),
+			'no search'               => array( '' ),
+			'a quote and a backslash' => array( 'O\'Br\\ien "x"' ),
+			'an HTML entity'          => array( '&amp;' ),
+		);
+	}
+
+	/**
+	 * The Empty Trash form carries the listed author filter in its own field.
+	 *
+	 * @ticket 67133
+	 *
+	 * @covers WP_Comments_List_Table::extra_tablenav
+	 *
+	 * @dataProvider data_listed_users
+	 *
+	 * @param string|string[]|null $user_id  Requested user ID, or null for no filter.
+	 * @param string[]             $expected Expected hidden fields.
+	 */
+	public function test_empty_trash_form_submits_the_listed_users( $user_id, array $expected ): void {
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => self::factory()->post->create(),
+				'comment_approved' => 'trash',
+			)
+		);
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		// Show the comment whatever the author, as the button needs a listed comment.
+		add_filter(
+			'comments_list_table_query_args',
+			static function ( array $args ): array {
+				$args['user_id'] = '';
+				return $args;
+			}
+		);
+
+		$_REQUEST['comment_status'] = 'trash';
+		if ( null !== $user_id ) {
+			$_REQUEST['user_id'] = $user_id;
+		}
+		$this->table->prepare_items();
+
+		ob_start();
+		$this->table->__call( 'extra_tablenav', array( 'top' ) );
+		$output = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'id="delete_all"', $output, 'The Empty Trash button should be shown.' );
+
+		preg_match_all( '/<input type="hidden" name="listed_user_id[^>]*>/', $output, $matches );
+		$this->assertSame( $expected, $matches[0], 'The listed author filter should be submitted in its own fields.' );
+	}
+
+	/**
+	 * Data provider for test_empty_trash_form_submits_the_listed_users().
+	 *
+	 * @return array<string, array{string|string[]|null, string[]}>
+	 */
+	public function data_listed_users(): array {
+		return array(
+			'no filter'         => array( null, array() ),
+			'an empty filter'   => array( '', array() ),
+			'one user'          => array( '5', array( '<input type="hidden" name="listed_user_id" value="5" />' ) ),
+			'logged-out users'  => array( '0', array( '<input type="hidden" name="listed_user_id" value="0" />' ) ),
+			'an array of users' => array(
+				array( '5', '7' ),
+				array(
+					'<input type="hidden" name="listed_user_id[]" value="5" />',
+					'<input type="hidden" name="listed_user_id[]" value="7" />',
+				),
+			),
+		);
+	}
 }
