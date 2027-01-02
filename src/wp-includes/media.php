@@ -3284,7 +3284,9 @@ function wp_playlist_shortcode( $attr ) {
 		$post_parent = get_post( $id );
 
 		// Terminate the shortcode execution if the user cannot read the post or it is password-protected.
-		if ( ! current_user_can( 'read_post', $post_parent->ID ) || post_password_required( $post_parent ) ) {
+		if ( ! is_post_publicly_viewable( $post_parent->ID ) && ! current_user_can( 'read_post', $post_parent->ID )
+			|| post_password_required( $post_parent )
+		) {
 			return '';
 		}
 	}
