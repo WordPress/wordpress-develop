@@ -150,14 +150,42 @@ jQuery( function($) {
 
 			// Post the entered data to save it.
 			$.post( t.attr( 'action' ), t.serializeArray(), function( data ) {
+				var title = $( '#title' ).val(),
+					content = $( '#content' ).val(),
+					$response = $( '<div>' ).append( $.parseHTML( data ) );
+
+				// Without the form in the response, for example after the session expired, keep what was typed.
+				if ( ! $response.find( '#quick-press' ).length ) {
+					showError();
+					return;
+				}
+
 				// Replace the form, and prepend the published post.
 				$( '#dashboard_quick_press .inside' ).html( data );
+
+				if ( $( '#quick-press .notice-error' ).length ) {
+					$( '#title' ).val( title );
+					$( '#content' ).val( content );
+				}
+
 				quickPressLoad();
 				highlightLatestPost();
 
 				// Focus the title to allow for quickly drafting another post.
 				$( '#title' ).trigger( 'focus');
-			} );
+			} ).fail( showError );
+
+			/**
+			 * Shows an error and keeps the form, so that no text is lost.
+			 */
+			function showError() {
+				var message = wp.i18n.__( 'An error occurred. Please try again.' );
+
+				$( '#quick-press .notice' ).remove();
+				$( '#quick-press' ).prepend( $( '<div class="notice notice-error" role="alert">' ).append( $( '<p>' ).text( message ) ) );
+				$( '#quick-press .submit input[type="submit"]' ).prop( 'disabled', false );
+				$( '#title' ).trigger( 'focus' );
+			}
 
 			/**
 			 * Highlights the latest post for one second.

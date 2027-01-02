@@ -223,6 +223,91 @@ test.describe( 'Quick Draft', () => {
 				.getByText( 'Draft', { exact: true } )
 		).toBeVisible();
 	} );
+
+	test( 'should keep the Title and Content when the form is rejected', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( '/' );
+
+		const quickPress = page.locator( '#quick-press' );
+		const title = quickPress.getByRole( 'textbox', { name: 'Title' } );
+		const content = quickPress.getByRole( 'textbox', { name: 'Content' } );
+
+		await title.fill( 'Quick Draft test title' );
+		await content.fill( 'Quick Draft test content' );
+
+		// An outdated nonce, as after signing in again in another tab.
+		await quickPress
+			.locator( 'input[name="_wpnonce"]' )
+			.evaluate( ( input ) => ( input.value = 'outdated' ) );
+
+		await quickPress.getByRole( 'button', { name: 'Save Draft' } ).click();
+
+		await expect( quickPress.getByRole( 'alert' ) ).toHaveText(
+			'Unable to submit this form, please refresh and try again.'
+		);
+		await expect( title ).toHaveValue( 'Quick Draft test title' );
+		await expect( content ).toHaveValue( 'Quick Draft test content' );
+	} );
+
+	test( 'should keep the Title and Content when the session has expired', async ( {
+		admin,
+		context,
+		page,
+	} ) => {
+		await admin.visitAdminPage( '/' );
+
+		const quickPress = page.locator( '#quick-press' );
+		const title = quickPress.getByRole( 'textbox', { name: 'Title' } );
+		const content = quickPress.getByRole( 'textbox', { name: 'Content' } );
+		const saveDraftButton = quickPress.getByRole( 'button', {
+			name: 'Save Draft',
+		} );
+
+		await title.fill( 'Quick Draft test title' );
+		await content.fill( 'Quick Draft test content' );
+
+		// The request is redirected to the login screen.
+		await context.clearCookies();
+		await saveDraftButton.click();
+
+		await expect( quickPress.getByRole( 'alert' ) ).toHaveText(
+			'An error occurred. Please try again.'
+		);
+		await expect( title ).toHaveValue( 'Quick Draft test title' );
+		await expect( content ).toHaveValue( 'Quick Draft test content' );
+		await expect( saveDraftButton ).toBeEnabled();
+		await expect( title ).toBeFocused();
+	} );
+
+	test( 'should keep the Title and Content when the request fails', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( '/' );
+
+		const quickPress = page.locator( '#quick-press' );
+		const title = quickPress.getByRole( 'textbox', { name: 'Title' } );
+		const content = quickPress.getByRole( 'textbox', { name: 'Content' } );
+		const saveDraftButton = quickPress.getByRole( 'button', {
+			name: 'Save Draft',
+		} );
+
+		await title.fill( 'Quick Draft test title' );
+		await content.fill( 'Quick Draft test content' );
+
+		await page.route( '**/wp-admin/post.php', ( route ) => route.abort() );
+		await saveDraftButton.click();
+
+		await expect( quickPress.getByRole( 'alert' ) ).toHaveText(
+			'An error occurred. Please try again.'
+		);
+		await expect( title ).toHaveValue( 'Quick Draft test title' );
+		await expect( content ).toHaveValue( 'Quick Draft test content' );
+		await expect( saveDraftButton ).toBeEnabled();
+		await expect( title ).toBeFocused();
+	} );
 } );
 
 // Wait for the matching save before reloading, rather than racing the Ajax request.
