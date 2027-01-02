@@ -72,14 +72,15 @@ use PhpParser\NodeVisitorAbstract;
  * - Anything else is replaced by the placeholder `{?}`, for a part whose text
  *   is unknown.
  *
- * The search for a variable's value gives up, making the whole value unknown,
- * when the variable is written in a way that may not be straight-line: by a
- * statement nested in a preceding block, or by an enclosing loop or other block
- * (other than an `if`) which the call is in. A nested statement which only
- * appends to the variable is the exception: since text it appends can only
- * follow what came before, it is taken as an unknown suffix, and the start of
- * the query, which holds its select list, stays known. A write through another
- * variable is not seen where the reference was made before the assignment.
+ * The search for a variable's value gives up, making it unknown but for any text
+ * which is seen to be appended after that, when the variable is written in a way
+ * that may not be straight-line: by a statement nested in a preceding block, or
+ * by an enclosing loop or other block (other than an `if`) which the call is in.
+ * A nested statement which only appends to the variable is the exception: since
+ * text it appends can only follow what came before, it is taken as an unknown
+ * suffix, and the start of the query, which holds its select list, stays known.
+ * A write through another variable is not seen where the reference was made
+ * before the assignment.
  *
  * The text is only used to read the select list and the tables in the query,
  * or the statement it begins with, so an unknown part elsewhere, like in the
@@ -120,7 +121,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	public const METHODS = array( 'get_var', 'get_row', 'get_col', 'get_results', 'query' );
 
 	/**
-	 * Maximum number of variables followed in reconstructing one query.
+	 * Maximum number of variables followed one from another, as where each is assigned a value holding the next.
 	 */
 	private const MAX_DEPTH = 10;
 
@@ -230,7 +231,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	 *
 	 * @param Expr                                 $expr     Expression.
 	 * @param list<array{ 0: list<Node>, 1: int }> $position Position of the statement the expression is in.
-	 * @param int                                  $depth    Number of variables followed so far.
+	 * @param int                                  $depth    Number of variables followed to reach the expression.
 	 * @return string Text, with `{wpdb:<table>}` for a table and `{?}` for each unknown part.
 	 */
 	private function evaluate( Expr $expr, array $position, int $depth ): string {
@@ -338,7 +339,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 	 *
 	 * @param string                               $name     Variable name.
 	 * @param list<array{ 0: list<Node>, 1: int }> $position Position of the statement reading the variable.
-	 * @param int                                  $depth    Number of variables followed so far, including this one.
+	 * @param int                                  $depth    Number of variables followed to reach this one, including it.
 	 * @return string Text, with `{wpdb:<table>}` for a table and `{?}` for each unknown part.
 	 */
 	private function resolve_variable( string $name, array $position, int $depth ): string {
@@ -382,7 +383,7 @@ final class WpdbQueryVisitor extends NodeVisitorAbstract {
 			}
 		}
 
-		// The variable is not assigned in the function, so it is a parameter, global or the like.
+		// The variable is not assigned in the function, so it is a parameter, a global, or the like.
 		return self::UNKNOWN . $appended;
 	}
 

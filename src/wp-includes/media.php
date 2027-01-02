@@ -5757,7 +5757,7 @@ function attachment_url_to_postid( $url ) {
 	 *
 	 * @since 4.2.0
 	 *
-	 * @param int|string|null $post_id The post_id (if any) found by the function, which is a numeric string.
+	 * @param int|string|null $post_id The post_id (if any) found by the function, as a numeric string.
 	 * @param string          $url     The URL being looked up.
 	 *
 	 * @phpstan-param int|numeric-string|null $post_id

@@ -35,7 +35,7 @@ namespace WordPress\PHPStan;
  *   after a `LEFT JOIN`, or after unknown text which may hold one, since it
  *   may have no row to match.
  * - `COUNT()` is a `decimal-int-string`, `SUM()` and `AVG()` are a
- *   `numeric-string` or null, and `MIN()` and `MAX()` of a core column are the
+ *   `numeric-string` or null, and `MIN()` and `MAX()` of a known column are the
  *   column's type or null.
  * - `YEAR()`, `MONTH()`, `DAY()`, `DAYOFMONTH()`, `HOUR()`, `MINUTE()`, and
  *   `SECOND()` are a `decimal-int-string`, or null as well unless of a date or
@@ -50,10 +50,10 @@ namespace WordPress\PHPStan;
  * name holding a part whose text is not known.
  *
  * The columns are incomplete from the first one whose count is not known: a
- * `*` over a table that is not known, or over a core table unless the core
- * tables are taken to have only the columns of the schema, or a
- * select expression with an unknown part outside any parentheses, since that
- * part could hold several columns.
+ * `*` over a table that is not known, or which is qualified by its database, or
+ * over a core table unless the core tables are taken to have only the columns
+ * of the schema, or a select expression with an unknown part outside any
+ * parentheses, since that part could hold several columns.
  *
  * A union, and a query with `WITH ROLLUP` or a `RIGHT`, `NATURAL`, or `USING`
  * join, is not read at all.
@@ -62,7 +62,7 @@ namespace WordPress\PHPStan;
  * @phpstan-type Columns array{ columns: list<Column>, complete: bool }
  * @phpstan-type Token array{ text: string, offset: int }
  * @phpstan-type Table array{ name: string|null, nullable: bool }
- * @phpstan-import-type Column from WpdbSchema as SchemaColumn
+ * @phpstan-import-type Column from WpdbSchema as Schema_Column
  */
 final class WpdbSelectParser {
 
@@ -180,7 +180,7 @@ final class WpdbSelectParser {
 	);
 
 	/**
-	 * Schema of the core tables.
+	 * Schema of the known tables.
 	 *
 	 * @var WpdbSchema
 	 */
@@ -204,7 +204,7 @@ final class WpdbSelectParser {
 	/**
 	 * Constructor.
 	 *
-	 * @param WpdbSchema $schema              Schema of the core tables.
+	 * @param WpdbSchema $schema              Schema of the known tables.
 	 * @param bool       $tables_match_schema Whether the core tables have only the columns of the core schema. If not,
 	 *                                        as where plugins may have added columns, a `*` over one of them is not
 	 *                                        expanded, since it may select more columns.
@@ -674,7 +674,7 @@ final class WpdbSelectParser {
 	 * @param string                                                    $name      Column name.
 	 * @return array{ name: non-empty-string, type: non-empty-string, optional: bool }|null Column, or null if unknown.
 	 * @phpstan-param array<string, Table> $tables
-	 * @phpstan-return SchemaColumn|null
+	 * @phpstan-return Schema_Column|null
 	 */
 	private function find_column( array $tables, ?string $qualifier, string $name ): ?array {
 		if ( null !== $qualifier ) {
@@ -698,12 +698,12 @@ final class WpdbSelectParser {
 	/**
 	 * Makes a column's type nullable if its table is on the outer side of a join.
 	 *
-	 * @param array{ name: non-empty-string, type: non-empty-string, optional: bool } $column Column of a core table.
+	 * @param array{ name: non-empty-string, type: non-empty-string, optional: bool } $column Column of a known table.
 	 * @param array{ name: string|null, nullable: bool }                             $table  Table the column is in.
 	 * @return array{ name: non-empty-string, type: non-empty-string, optional: bool } Column.
-	 * @phpstan-param SchemaColumn $column
+	 * @phpstan-param Schema_Column $column
 	 * @phpstan-param Table $table
-	 * @phpstan-return SchemaColumn
+	 * @phpstan-return Schema_Column
 	 */
 	private static function apply_nullable( array $column, array $table ): array {
 		if ( $table['nullable'] ) {

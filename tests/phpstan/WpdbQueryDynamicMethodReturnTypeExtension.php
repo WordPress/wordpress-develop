@@ -87,7 +87,7 @@ class WpdbQueryDynamicMethodReturnTypeExtension implements DynamicMethodReturnTy
 	private TypeStringResolver $type_string_resolver;
 
 	/**
-	 * Schema of the core tables.
+	 * Schema of the known tables.
 	 *
 	 * @var WpdbSchema
 	 */
