@@ -625,7 +625,8 @@
 					callback();
 				}
 
-				if ( $('#imgedit-history-' + postid).val() && $('#imgedit-undone-' + postid).val() === '0' ) {
+				// Allow saving while any edit is left after undoing.
+				if ( event.data.history ) {
 					$('button.imgedit-submit-btn', '#imgedit-panel-' + postid).prop('disabled', false);
 				} else {
 					$('button.imgedit-submit-btn', '#imgedit-panel-' + postid).prop('disabled', true);
