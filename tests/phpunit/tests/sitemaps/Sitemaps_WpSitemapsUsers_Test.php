@@ -378,6 +378,68 @@ class Sitemaps_WpSitemapsUsers_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the URL list query does not ask the database to count every matching user.
+	 *
+	 * @ticket 67216
+	 *
+	 * @covers WP_Sitemaps_Users::get_url_list
+	 */
+	public function test_get_url_list_does_not_count_total_users() {
+		$this->create_posts_for_users( array( self::$editor_id ) );
+
+		$queries = $this->record_user_queries();
+
+		$user_provider = new WP_Sitemaps_Users();
+		$user_provider->get_url_list( 1 );
+
+		$this->assertCount( 1, $queries, 'One user query should run.' );
+		$this->assertStringNotContainsString( 'SQL_CALC_FOUND_ROWS', $queries[0]['fields'] );
+		$this->assertSame( 'LIMIT 0, 2000', $queries[0]['limit'], 'The page size should be unchanged.' );
+	}
+
+	/**
+	 * Tests that counting the sitemap pages fetches a single user ID rather than a page of full rows.
+	 *
+	 * @ticket 67216
+	 *
+	 * @covers WP_Sitemaps_Users::get_max_num_pages
+	 */
+	public function test_get_max_num_pages_fetches_a_single_id() {
+		$this->create_posts_for_users( array_slice( self::$users, 0, 5 ) );
+		$this->limit_sitemaps_to_two_urls();
+
+		$queries = $this->record_user_queries();
+
+		$user_provider = new WP_Sitemaps_Users();
+
+		$this->assertSame( 3, $user_provider->get_max_num_pages(), 'The page count should be unchanged.' );
+		$this->assertCount( 1, $queries, 'One user query should run.' );
+		$this->assertSame( "SQL_CALC_FOUND_ROWS {$GLOBALS['wpdb']->users}.ID", $queries[0]['fields'] );
+		$this->assertSame( 'LIMIT 0, 1', $queries[0]['limit'] );
+	}
+
+	/**
+	 * Records the SELECT fields and LIMIT clause of each user query.
+	 *
+	 * @return ArrayObject Recorded queries.
+	 */
+	private function record_user_queries() {
+		$queries = new ArrayObject();
+
+		add_action(
+			'pre_user_query',
+			static function ( $query ) use ( $queries ) {
+				$queries[] = array(
+					'fields' => $query->query_fields,
+					'limit'  => $query->query_limit,
+				);
+			}
+		);
+
+		return $queries;
+	}
+
+	/**
 	 * Data provider.
 	 *
 	 * @return array[]

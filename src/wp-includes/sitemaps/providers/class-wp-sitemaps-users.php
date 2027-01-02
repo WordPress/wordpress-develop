@@ -58,8 +58,9 @@ class WP_Sitemaps_Users extends WP_Sitemaps_Provider {
 			return $url_list;
 		}
 
-		$args          = $this->get_users_query_args();
-		$args['paged'] = $page_num;
+		$args                = $this->get_users_query_args();
+		$args['paged']       = $page_num;
+		$args['count_total'] = false;
 
 		$query    = new WP_User_Query( $args );
 		$users    = $query->get_results();
@@ -114,7 +115,12 @@ class WP_Sitemaps_Users extends WP_Sitemaps_Provider {
 			return $max_num_pages;
 		}
 
-		$args  = $this->get_users_query_args();
+		$args = $this->get_users_query_args();
+
+		// Only the total is needed, so fetch a single ID rather than a page of full user rows.
+		$args['fields'] = 'ID';
+		$args['number'] = 1;
+
 		$query = new WP_User_Query( $args );
 
 		$total_users = $query->get_total();
