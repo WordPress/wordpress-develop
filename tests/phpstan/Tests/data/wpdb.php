@@ -110,6 +110,12 @@ function wp_tests_wpdb_schema( wpdb $wpdb, string $unknown ): void {
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT wordpress.wp_posts.* FROM wordpress.wp_posts", ARRAY_A ) );
 	assertType( 'list<mixed>|null', $wpdb->get_row( "SELECT wordpress.{$wpdb->posts}.* FROM wordpress.$wpdb->posts", ARRAY_N ) );
 
+	// A keyword after a dot is a name.
+	assertType( 'array{ID: decimal-int-string, order: string|null, name: string|null}|null', $wpdb->get_row( "SELECT p.ID, t.order, t.name FROM $wpdb->posts p JOIN {$wpdb->prefix}custom t ON t.id = p.ID", ARRAY_A ) );
+	assertType( 'array{ID: decimal-int-string, comment_ID: decimal-int-string}|null', $wpdb->get_row( "SELECT p.ID, c.comment_ID FROM $wpdb->posts p JOIN {$wpdb->prefix}custom t ON t.order = p.ID AND t.left = t.right JOIN $wpdb->comments c ON c.comment_post_ID = p.ID", ARRAY_A ) );
+	assertType( 'array{x: string|null, ID: decimal-int-string}|null', $wpdb->get_row( "SELECT 1. AS x, ID FROM $wpdb->posts", ARRAY_A ) );
+	assertType( 'decimal-int-string|null', $wpdb->get_var( "SELECT ID, 1. FROM $wpdb->posts" ) );
+
 	// Unknown text in the `FROM` clause may join more tables, whose columns `*` would include.
 	assertType( 'array<mixed>|null', $wpdb->get_row( "SELECT * FROM $wpdb->terms $unknown WHERE 1=1", ARRAY_A ) );
 	assertType( 'array{term_id: decimal-int-string, name: string, slug: string, term_group: decimal-int-string}|null', $wpdb->get_row( "SELECT t.* FROM $wpdb->terms t $unknown WHERE 1=1", ARRAY_A ) );

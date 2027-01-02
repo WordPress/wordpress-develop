@@ -776,6 +776,9 @@ final class WpdbSelectParser {
 	 *
 	 * A literal may be more than one token, as `1.5` and `x'41'` are.
 	 *
+	 * A name after a dot is given backticks, since MySQL takes even a reserved word there as a name, as in `t.order`.
+	 * This is not so after a number, as in `SELECT 1. FROM`.
+	 *
 	 * @param string $query Query.
 	 * @return list<array{ text: string, offset: int }>|null Tokens, or null if the query has a comment.
 	 * @phpstan-return list<Token>|null
@@ -788,7 +791,9 @@ final class WpdbSelectParser {
 			PREG_OFFSET_CAPTURE
 		);
 
-		$tokens = array();
+		$tokens          = array();
+		$previous        = '';
+		$before_previous = '';
 		foreach ( $matches[0] as $match ) {
 			list( $text, $offset ) = $match;
 			if ( in_array( $text, array( '--', '#', '/*' ), true ) ) {
@@ -797,7 +802,12 @@ final class WpdbSelectParser {
 			if ( '' === trim( $text ) ) {
 				continue;
 			}
-			$tokens[] = array(
+			if ( '.' === $previous && ! ctype_digit( $before_previous ) && preg_match( '/^[A-Za-z_$][\w$]*$/', $text ) ) {
+				$text = '`' . $text . '`';
+			}
+			$before_previous = $previous;
+			$previous        = $text;
+			$tokens[]        = array(
 				'text'   => $text,
 				'offset' => $offset,
 			);
