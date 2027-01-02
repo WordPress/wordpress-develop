@@ -287,6 +287,37 @@ EOF;
 		$this->assertEqualHTML( $expected, wp_kses( $content, $allowedposttags ) );
 	}
 
+	/**
+	 * Tests that a numeric character reference larger than the integer range does not
+	 * raise an error when decoded.
+	 *
+	 * Before PHP 8.6 the oversized value reached chr() and, from PHP 8.0, raised a
+	 * TypeError. esc_url(), esc_url_raw() and wp_kses_bad_protocol() decode the scheme
+	 * portion of a URL this way, so untrusted input could trigger it.
+	 *
+	 * @ticket 67298
+	 *
+	 * @dataProvider data_wp_kses_decode_entities_out_of_range
+	 *
+	 * @param string $input A URL containing an out-of-range numeric character reference.
+	 */
+	public function test_wp_kses_decode_entities_handles_out_of_range_numeric_reference( $input ) {
+		$this->assertIsString( esc_url_raw( $input ), 'esc_url_raw() should return a string.' );
+		$this->assertIsString( wp_kses_bad_protocol( $input, wp_allowed_protocols() ), 'wp_kses_bad_protocol() should return a string.' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array[]
+	 */
+	public function data_wp_kses_decode_entities_out_of_range() {
+		return array(
+			'decimal above PHP_INT_MAX' => array( 'java&#' . str_repeat( '9', 25 ) . ';script:alert(1)' ),
+			'hex above PHP_INT_MAX'     => array( 'java&#x' . str_repeat( 'f', 22 ) . ';script:alert(1)' ),
+		);
+	}
+
 	public function test_wp_kses_bad_protocol() {
 		$bad = array(
 			'dummy:alert(1)',
